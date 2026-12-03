@@ -1,6 +1,7 @@
-# Swap a SimRail screen module for a tap module, or restore the original.
+# Swap a SimRail screen module for a locally built copy (an instrumented build
+# from tools/instrument.mjs), or restore the original.
 #
-#   .\tools\swap-module.ps1 -Module traxx_renderer -Tap build\tap-pyscreen-io.wasm
+#   .\tools\swap-module.ps1 -Module traxx_renderer -Tap build\traxx_renderer.instrumented.wasm
 #   .\tools\swap-module.ps1 -Module traxx_renderer -Restore
 #
 # The original is kept next to it as <module>.wasm.orig. Steam's "Verify
