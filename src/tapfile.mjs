@@ -11,6 +11,23 @@ function findMagic(dv, from) {
   return -1;
 }
 
+// Records of one capture block: [prologue, ring] streams (either may be missing).
+// The ring repeats the prologue: if it starts at the same bytes (it hasn't
+// wrapped), the prologue is skipped; otherwise ring records older than the
+// prologue's last one are dropped.
+export function* blockRecords(streams) {
+  const [pro, ring] = streams;
+  const prefix = pro && ring && ring.length >= pro.length && pro.every((b, i) => ring[i] === b);
+  let last = -1n;
+  for (const stream of prefix ? [ring] : streams) {
+    for (const r of records(stream)) {
+      if (r.timer < last) continue;
+      last = r.timer;
+      yield r;
+    }
+  }
+}
+
 // Captures from memtap can start mid-record (ring overrun), so skip ahead to
 // the next record magic whenever the stream isn't aligned.
 export function* records(buf, onSkip = () => {}) {
