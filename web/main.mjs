@@ -8,6 +8,7 @@
 //   block, from, to, speed, loop   passed to the capture stream
 //   scale   canvas pixels per display unit (default 1)
 //   maxtex  pretend MAX_TEXTURE_SIZE is lower (tests atlas downsampling)
+//   input=1 forward touches to the module (web/input.mjs); input=tap ignores swipes
 import { loadScreen } from '../src/host/screen.mjs';
 import { ManualClock } from '../src/host/timers.mjs';
 import { Bus } from '../src/host/bus.mjs';
@@ -17,6 +18,7 @@ import { QUEUE_LIMIT } from '../src/host/base_abi.mjs';
 import { HttpFileSource } from './files.mjs';
 import { WebGLRenderer } from './renderer.mjs';
 import { httpTapStream, isLiveFeed, reloadWhenLive } from './feed.mjs';
+import { attachInput } from './input.mjs';
 
 // Screen regions on the 2048x2048 E186 sheet (x, y, w, h).
 const REGIONS = {
@@ -74,7 +76,9 @@ async function main() {
   });
   if (!screen.ui) throw new Error(`${moduleName} has no UI (simrail_ui_v1)`);
   screen.start();
-  window.cabview = { screen, renderer, files, stats, clock, get lastDraw() { return lastDraw; } };
+  const input = q.has('input') && q.get('input') !== '0'
+    ? attachInput(canvas, screen, { view, scale, draw: () => lastDraw, mode: q.get('input') === 'tap' ? 'tap' : 'direct' }) : null;
+  window.cabview = { screen, renderer, files, stats, clock, input, get lastDraw() { return lastDraw; } };
 
   // Records arrive asynchronously; push() only queues them (the next step()
   // delivers), so the guest is never entered from the stream reader.
@@ -94,7 +98,7 @@ async function main() {
   let last = performance.now();
   const tick = now => {
     // Clamped: after a hidden tab, don't replay every periodic timer tick.
-    step(clock, [screen], Math.min(Math.max(0, now - last), 250));
+    step(clock, [screen], Math.min(Math.max(0, now - last), 250), { beforeFrame: () => input?.flush() });
     last = now;
     show(`${moduleName} ${regionArg} | frames ${stats.frames} | records ${stats.records}` +
       (files.misses.length ? ` | sync reads ${files.misses.length}` : '') + (stats.error ? ` | feed: ${stats.error.message}` : '') +
