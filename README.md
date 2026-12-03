@@ -15,13 +15,40 @@ and assets from your local install at runtime.
 | `tools/wasm_iface.py` | Lists a module's imports (with signatures) and exports |
 | `tools/wasm_names.py` | Greps a module's debug function names (`name` section) |
 | `tools/pe_exports.py` | Lists a native DLL's exports |
+| `tools/wasm_functype.py` | Prints wasm type signatures of functions by debug name |
+| `tools/wat_func.mjs` | Prints the WebAssembly text of small glue functions by name |
+| `tools/build_tap.mjs` | Builds a **tap module**: speaks the screen ABI, joins bus sockets and records all traffic via `write_file` |
+| `tools/read_tap.mjs` | Decodes `tap_NNNNN.bin` capture files |
+| `tools/swap-module.ps1` | Swaps a game screen module for a tap (keeps `.wasm.orig`), or restores it |
+| `tools/find-captures.ps1` | Searches likely places for capture files after a session |
 
 ```powershell
+npm install
 node src/probe.mjs "<SimRail>\SimRail_Data\StreamingAssets\screens\traxx_renderer.wasm"
-# env: SIMRAIL_SCREENS=<screens dir>  FRAMES=<n>  SEND_EMPTY=1  TIMER_SCALE=<units/s>
+# env: SIMRAIL_SCREENS=<screens dir>  FRAMES=<n>  SEND_EMPTY=1  SIMULATE=1  OUT_DIR=<dir>  TIMER_SCALE=<units/s>
 python -I tools/wasm_iface.py <module.wasm>
 python -I tools/wasm_names.py <module.wasm> "<regex>"
 ```
+
+## Capturing bus traffic with a tap module
+
+The game runs whatever `.wasm` sits in the screens folder, so a tap module
+temporarily standing in for one display can record that display's bus
+traffic. No injection or mod loader is needed. The display is blank while the tap is installed.
+
+```powershell
+node tools/build_tap.mjs build/tap-pyscreen-io.wasm pyscreen:DIS_ io:PNL_
+node src/probe.mjs build/tap-pyscreen-io.wasm      # with $env:SIMULATE=1 to self-test
+.\tools\swap-module.ps1 -Module traxx_renderer -Tap build\tap-pyscreen-io.wasm
+# ...drive an E186 in single player for a few minutes, then quit...
+.\tools\swap-module.ps1 -Module traxx_renderer -Restore
+.\tools\find-captures.ps1
+node tools/read_tap.mjs <dir with tap_*.bin> --sockets pyscreen,io
+```
+
+Prebuilt variants: `tap-pyscreen-io` (traxx_renderer, 36wed, dragon2),
+`tap-pyscreen` (en76/en96 renderers, pendolino, cd_163, radios),
+`tap-evc-dmi` (dmi: the EVC to DMI traffic). Use them in single player only.
 
 ## What we know so far
 
@@ -63,8 +90,8 @@ first argument. Modules re-register after each call.
 | `write_file` | `(path_ptr, path_len, data_ptr, data_len) -> i32` | untested |
 | `delay` | `(ms, fn, cancel, fulfiller)` | timer callback |
 | `on_quit_request` / `on_quit` | `(fn, cancel, fulfiller)` | |
-| `open_socket` | `(name_ptr, name_len, tag) -> handle` | `tag` is a 4-char code |
-| `socket_receive` | `(sock, fn, cancel, fulfiller)` | `fn` takes 6 params; payload is `variant<Join, Leave, Message>` |
+| `open_socket` | `(name_ptr, name_len, tag) -> handle` | `tag` is a big-endian 4-char client id: `DIS_` (pyscreen), `PNL_` (io), `DMI_` (evc_dmi), `EVC_` (evc_*) |
+| `socket_receive` | `(sock, fn, cancel, fulfiller)` | `fn(fulfiller, kind, peer_lo, peer_hi, data, len)`: kind 1 = join, 2 = leave, 3 = message; peer is a u64; the guest copies `data`, so the host owns the buffer |
 | `socket_send_to` / `socket_broadcast` / `socket_broadcast_tid` / `socket_close` | | untested |
 | `texture_create` | `(w, h, rgba_ptr) -> id` | uploads an RGBA8 image; the first one is the 512x65 font atlas |
 | `present` | `(ptr)` | not seen yet; likely draw data |
@@ -82,10 +109,11 @@ first argument. Modules re-register after each call.
 
 ## Next steps
 
-1. Decode the `socket_receive` callback's 6 arguments (join/leave/message, sender id, payload).
-2. Get real bus traffic. Write a small MelonLoader mod that opens its own socket
-   on the train's bus and logs or relays every message. That avoids hand-writing
-   the private message format.
+1. ~~Decode the `socket_receive` callback~~ (done, see the ABI table).
+2. Get real bus traffic with the tap module (above). Open questions it answers:
+   does the game persist `write_file`, and where; does it run a module that
+   never presents. If `write_file` is sandboxed, fall back to a MelonLoader mod
+   that opens its own socket on the train's bus.
 3. Replay the captured traffic into `probe.mjs` until `present()` fires, then
    decode the draw data and render it to a PNG.
 4. Port the host to the browser (WebGL renderer for the draw lists, pointer

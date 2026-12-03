@@ -3,7 +3,7 @@
 //
 // usage: node src/probe.mjs <module.wasm>
 import { readFile } from 'node:fs/promises';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 
 const path = process.argv[2];
 if (!path) {
@@ -39,7 +39,7 @@ const SCREENS = process.env.SIMRAIL_SCREENS ?? 'E:\\SteamLibrary\\steamapps\\com
 // The game sets a file root per module; cab screens use res/, the ETCS pair uses etcs/.
 const ROOTS = ['res', 'etcs'].map(d => `${SCREENS}\\${d}`);
 const findFile = p => { for (const r of ROOTS) { try { return readFileSync(`${r}\\${p}`); } catch {} } };
-const READ_OK = Number(process.env.READ_OK ?? 0);
+const OUT_DIR = process.env.OUT_DIR ?? 'build/files';
 let nextSocket = 1;
 let nextTexture = 1;
 const dump = (ptr, n = 16) => [...mem().subarray(ptr, ptr + n)].map(b => b.toString(16).padStart(2, '0')).join(' ');
@@ -69,6 +69,13 @@ const OVERRIDES = {
     console.log(`    ${data.length} bytes at ${buf}`);
     return 0;
   },
+  write_file: (ptr, len, data, size) => {
+    const out = `${OUT_DIR}/${str(ptr, len)}`;
+    mkdirSync(OUT_DIR, { recursive: true });
+    writeFileSync(out, mem().slice(data, data + size));
+    console.log(`    wrote ${size} bytes to ${out}`);
+    return 0;
+  },
 };
 
 instance = await WebAssembly.instantiate(module, imports);
@@ -81,8 +88,31 @@ ex._initialize?.();
 console.log(`init(${'0, '.repeat(ex.init.length).slice(0, -2)})`);
 console.log('  ->', ex.init(...Array(ex.init.length).fill(0)));
 
-// Fire the registered present-request callback once, like the host would per frame.
 const table = ex.__indirect_function_table;
+
+// Deliver a fake join + message to every socket the module listens on,
+// then fire pending delay timers. Messages are host-allocated and freed after.
+if (process.env.SIMULATE) {
+  const deliver = (sock, kind, payload = new Uint8Array()) => {
+    const r = calls.findLast(c => c.name === 'socket_receive' && c.args[0] === sock);
+    const buf = ex.alloc_mem(Math.max(payload.length, 1));
+    mem().set(payload, buf);
+    console.log(`deliver kind=${kind} len=${payload.length} to socket ${sock}`);
+    table.get(r.args[1])(r.args[3], kind, 7, 0, buf, payload.length);
+    ex.free_mem(buf);
+  };
+  const socks = [...new Set(calls.filter(c => c.name === 'socket_receive').map(c => c.args[0]))];
+  for (const s of socks) {
+    deliver(s, 1);
+    deliver(s, 3, new TextEncoder().encode(`hello socket ${s}`));
+  }
+  for (const d of calls.filter(c => c.name === 'delay')) {
+    console.log(`fire delay(${d.args[0]}): table[${d.args[1]}](${d.args[3]})`);
+    table.get(d.args[1])(d.args[3]);
+  }
+}
+
+// Fire the registered present-request callback once, like the host would per frame.
 const reg = calls.find(c => c.name === 'on_present_request');
 if (reg) {
   const [cb, aux, ud] = reg.args;
