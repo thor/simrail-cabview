@@ -1,0 +1,45 @@
+// Coordinate mapping of web/input.mjs. Run: node --test web/
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { toModule } from './input.mjs';
+
+const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
+
+test('DMI, whole display, canvas at scale 1 shown 1:1', () => {
+  const display = { x: 0, y: 0, w: 640, h: 480 };
+  const at = (cx, cy) => toModule(cx, cy, { rect: { left: 0, top: 0, width: 640, height: 480 }, canvas: [640, 480], display });
+  // dmi_taps.mjs: DMI pixel (194, 325) is area C1; the ABI wants x / 640, 1 - y / 480.
+  const p = at(194, 325);
+  near(p.x, 194 / 640); near(p.y, 1 - 325 / 480); assert.ok(p.inside);
+  near(at(0, 0).y, 1); near(at(0, 480).y, 0);
+});
+
+test('cropped region, scale 1.5, letterboxed (object-fit: contain), offset rect', () => {
+  // E186 sheet 2048x2048, region "radio" = 1280,12,480,292 drawn at scale 1.5:
+  // canvas 720x438, shown in a 1440x1000 CSS box at (10, 20) -> factor 2,
+  // content 1440x876, letterbox 62 px top and bottom.
+  const display = { x: 0, y: 0, w: 2048, h: 2048 };
+  const view = { x: 1280, y: 12, w: 480, h: 292 };
+  const opts = { rect: { left: 10, top: 20, width: 1440, height: 1000 }, canvas: [720, 438], view, scale: 1.5, display };
+  // Display point (1400, 100): canvas px ((1400-1280)*1.5, (100-12)*1.5) = (180, 132),
+  // CSS (10 + 180*2, 20 + 62 + 132*2) = (370, 346).
+  const p = toModule(370, 346, opts);
+  near(p.x, 1400 / 2048); near(p.y, 1 - 100 / 2048); assert.ok(p.inside);
+  // Top-left of the content is the region's corner.
+  const c = toModule(10, 82, opts);
+  near(c.x, 1280 / 2048); near(c.y, 1 - 12 / 2048);
+  // The letterbox is outside.
+  assert.equal(toModule(370, 50, opts).inside, false);
+});
+
+test('object-fit: fill stretches each axis on its own', () => {
+  const display = { x: 0, y: 0, w: 640, h: 480 };
+  const p = toModule(500, 150, { rect: { left: 0, top: 0, width: 1000, height: 300 }, canvas: [640, 480], fit: 'fill', display });
+  near(p.x, 0.5); near(p.y, 0.5);
+});
+
+test('canvas sized for devicePixelRatio 2 (scale 2) maps the same display point', () => {
+  const display = { x: 0, y: 0, w: 640, h: 480 };
+  const p = toModule(320, 240, { rect: { left: 0, top: 0, width: 640, height: 480 }, canvas: [1280, 960], scale: 2, display });
+  near(p.x, 0.5); near(p.y, 0.5);
+});
