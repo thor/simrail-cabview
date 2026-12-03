@@ -5,7 +5,8 @@
 #   .\tools\memtap.ps1 -Seconds 60
 #   node tools/read_tap.mjs captures\<session>
 #
-# One file per ring block (display instance): captures\<session>\ring_<addr>.bin
+# Per ring block (display instance): captures\<session>\prologue_<addr>.bin
+# (start-up records) and ring_<addr>.bin (everything from when it was found).
 param(
     [int] $Seconds = 0,
     [string] $Out = (Join-Path $PSScriptRoot '..\captures'),
@@ -33,6 +34,10 @@ try {
             foreach ($a in [MemTap]::Scan($h)) {
                 $pos = 0L; $count = 0u
                 if ([MemTap]::Header($h, $a, [ref]$pos, [ref]$count)) {
+                    $pro = [IO.File]::Create((Join-Path $session ('prologue_{0:x}.bin' -f $a)))
+                    $proBytes = [MemTap]::SavePrologue($h, $a, $pro)
+                    $pro.Dispose()
+                    Write-Host ('Saved {0:N0} prologue bytes' -f $proBytes)
                     $file = Join-Path $session ('ring_{0:x}.bin' -f $a)
                     # Start from the oldest bytes still in the ring.
                     $start = [Math]::Max(0L, $pos - 0x100000)

@@ -126,13 +126,15 @@ if (process.env.RING) {
     if (!marker.every((b, k) => m[i + k] === b)) continue;
     const dv = new DataView(m.buffer, i);
     const size = dv.getUint32(16, true), count = dv.getUint32(20, true), pos = Number(dv.getBigUint64(24, true));
-    const ring = m.subarray(i + 32 + 16 * 8, i + 32 + 16 * 8 + size);
+    const proSize = dv.getUint32(32, true), proUsed = dv.getUint32(36, true);
+    const ring = m.subarray(i + 192 + proSize, i + 192 + proSize + size);
     const start = Math.max(0, pos - size);
     const bytes = new Uint8Array(pos - start);
     for (let k = 0; k < bytes.length; k++) bytes[k] = ring[(start + k) % size];
     mkdirSync(OUT_DIR, { recursive: true });
     writeFileSync(`${OUT_DIR}/ring_${i}.bin`, bytes);
-    console.log(`ring at ${i}: size=${size} records=${count} pos=${pos} -> ${OUT_DIR}/ring_${i}.bin`);
+    writeFileSync(`${OUT_DIR}/prologue_${i}.bin`, m.slice(i + 192, i + 192 + proUsed));
+    console.log(`ring at ${i}: size=${size} records=${count} pos=${pos} prologue=${proUsed} -> ${OUT_DIR}`);
   }
 }
 

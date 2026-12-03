@@ -11,7 +11,8 @@ public static class MemTap
     const uint PROCESS_QUERY_INFORMATION = 0x0400, PROCESS_VM_READ = 0x0010;
     const uint MEM_COMMIT = 0x1000, PAGE_GUARD = 0x100, PAGE_NOACCESS = 0x01;
     const uint READABLE = 0x02 | 0x04 | 0x08 | 0x20 | 0x40 | 0x80;
-    const int HEADER = 32, MAP = 16 * 8, RING_SIZE = 0x100000;
+    // Block layout: see instrument.mjs.
+    const int HEADER = 40, PROLOGUE = 192, RING_SIZE = 0x100000;
     static readonly byte[] Marker = Encoding.ASCII.GetBytes("SIMRAIL-CABVIEW1");
 
     [StructLayout(LayoutKind.Sequential)]
@@ -94,6 +95,26 @@ public static class MemTap
         return true;
     }
 
+    // Writes the prologue (first records, never overwritten) to the stream.
+    public static int SavePrologue(IntPtr h, long block, Stream output)
+    {
+        var hdr = new byte[HEADER];
+        if (!Read(h, block, hdr, HEADER)) throw new IOException("header read failed");
+        int used = (int)BitConverter.ToUInt32(hdr, 36);
+        var buf = new byte[used];
+        if (used > 0 && !Read(h, block + PROLOGUE, buf, used)) throw new IOException("prologue read failed");
+        output.Write(buf, 0, used);
+        output.Flush();
+        return used;
+    }
+
+    static long RingBase(IntPtr h, long block)
+    {
+        var hdr = new byte[HEADER];
+        if (!Read(h, block, hdr, HEADER)) throw new IOException("header read failed");
+        return block + PROLOGUE + BitConverter.ToUInt32(hdr, 32);
+    }
+
     // Copies ring bytes [from, to) to the stream. Returns the number of bytes
     // lost to overrun (writer lapped the reader), 0 normally.
     public static long Drain(IntPtr h, long block, long from, long to, Stream output)
@@ -101,7 +122,7 @@ public static class MemTap
         long lost = 0;
         if (to - from > RING_SIZE) { lost = to - from - RING_SIZE; from = to - RING_SIZE; }
         var buf = new byte[RING_SIZE];
-        long ring = block + HEADER + MAP;
+        long ring = RingBase(h, block);
         while (from < to)
         {
             int off = (int)(from % RING_SIZE);

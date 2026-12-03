@@ -1,13 +1,15 @@
-// Decode tap_NNNNN.bin capture files written by the tap module (see build_tap.mjs).
+// Decode tap capture files (tap_NNNNN.bin from build_tap.mjs, ring_*.bin from memtap.ps1).
 //
-// usage: node tools/read_tap.mjs <file-or-dir> [--sockets pyscreen,io] [--hex N]
+// usage: node tools/read_tap.mjs <file-or-dir> [--sockets pyscreen,io] [--hex N] [--summary]
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { records as recordsOf, KIND } from '../src/tapfile.mjs';
 
 const args = process.argv.slice(2);
 const opt = (name, def) => { const i = args.indexOf(name); return i >= 0 ? args.splice(i, 2)[1] : def; };
 const sockets = opt('--sockets', '').split(',').filter(Boolean);
 const hexBytes = Number(opt('--hex', 48));
+const summaryMode = args.includes('--summary') && args.splice(args.indexOf('--summary'), 1);
 const target = args[0];
 if (!target) {
   console.error('usage: node tools/read_tap.mjs <file-or-dir> [--sockets a,b] [--hex N]');
@@ -18,25 +20,30 @@ const files = statSync(target).isDirectory()
   ? readdirSync(target).filter(f => /\.bin$/.test(f)).sort().map(f => join(target, f))
   : [target];
 
-export function* records(buf) {
-  const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
-  for (let o = 0; o + 28 <= buf.length;) {
-    if (dv.getUint32(o, true) !== 0x50545253) throw new Error(`bad magic at ${o}`);
-    const len = dv.getUint32(o + 24, true);
-    yield {
-      sock: dv.getUint8(o + 4),
-      kind: dv.getUint8(o + 5),
-      timer: dv.getBigInt64(o + 8, true),
-      peer: dv.getBigUint64(o + 16, true),
-      data: buf.subarray(o + 28, o + 28 + len),
-    };
-    o += 28 + len;
-  }
-}
-
-const KIND = { 1: 'join', 2: 'leave', 3: 'msg', 4: 'input' };
+const records = buf => recordsOf(buf, (n, at) => console.error(`skipped ${n} bytes to resync at ${at}`));
 const hex = b => [...b].map(x => x.toString(16).padStart(2, '0')).join(' ');
 const ascii = b => [...b].map(x => (x >= 32 && x < 127 ? String.fromCharCode(x) : '.')).join('');
+
+if (summaryMode) {
+  for (const f of files) {
+    const groups = new Map();
+    let first, last;
+    for (const r of records(readFileSync(f))) {
+      first ??= r.timer; last = r.timer;
+      const key = `${r.sock}/${KIND[r.kind] ?? r.kind}`;
+      const g = groups.get(key) ?? { n: 0, bytes: 0, sizes: new Map(), peers: new Set() };
+      g.n++; g.bytes += r.data.length; g.peers.add(r.peer);
+      g.sizes.set(r.data.length, (g.sizes.get(r.data.length) ?? 0) + 1);
+      groups.set(key, g);
+    }
+    console.log(`== ${f}  timer ${first}..${last}`);
+    for (const [key, g] of groups) {
+      const sizes = [...g.sizes].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([s, n]) => `${s}x${n}`).join(' ');
+      console.log(`  sock/kind ${key.padEnd(10)} n=${g.n} bytes=${g.bytes} peers=${[...g.peers].join(',')} sizes: ${sizes}`);
+    }
+  }
+  process.exit(0);
+}
 
 for (const f of files) {
   console.log(`== ${f}`);
