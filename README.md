@@ -32,9 +32,10 @@ built locally (into `build/`, which is gitignored like `captures/`).
 - **ETCS Level 2 / FS offline**: `src/evc_replay.mjs` replays the Impuls 2
   capture into a fresh evc up to Level 2 / FS, and cohost reaches it with no
   capture, using a scripted RBC and balise group (`RBC`, `BALISE`, `DRIVE`).
-- **Not yet:** input into the game (cab buttons, DMI touch). memtap lost
-  data on fast rings (36wed cab screens); the fix is on branch
-  `fix/memtap-resync`. See [docs/backlog.md](docs/backlog.md).
+- **Not yet:** input into the game (cab buttons, DMI touch), and a clean
+  capture of the 36wed cab screens (memtap lost data on fast rings; fixed
+  and self-tested offline, not yet re-captured in the game). See
+  [docs/backlog.md](docs/backlog.md).
 
 ## Quick start
 
