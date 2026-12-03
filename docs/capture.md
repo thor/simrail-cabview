@@ -72,13 +72,24 @@ node tools/decode_pyscreen.mjs captures\<session> --changes
 | `20261203-043012` | 36WEd, two `dmi` blocks (`1aa6ca25e60`, `1ac6ca25e60`), **no evc block** (memtap then stopped scanning after the first blocks); ETCS set up on the touch screen and driven into Level 2 / FS. See [protocol-etcs.md](protocol-etcs.md) |
 | `20261203-135454` | 36WEd (Impuls 2) with the **evc ring**: `evc` (`1e28c9390d0`, incl. `rbc_4847343786`), two `dmi` (`1de89345e60`, `1e089815e60`), 36wed `pyscreen` + `io` (`1dc894ca270`). SB, SN (SHP), balises, RBC session, Level 2 / FS. See [protocol-etcs.md](protocol-etcs.md#in-game-session-with-the-evc-capture-20261203-135454-36wed). evc and dmi rings are clean; the 36wed ring lost ~36 % and has torn records (see below) |
 
-## Known issue: memtap on fast rings
+## Known issue: memtap on fast rings (fixed on `fix/memtap-resync`)
 
 Found in `20261203-135454`: `read_tap.mjs` prints "skipped 460 bytes to
 resync" every ~5 MB of `ring_1dc894ca270.bin` (36wed). The cause is memtap
 (`MemTap.cs` `Drain` and the `memtap.ps1` loop). `read_tap` and the
-instrumented ring writer are fine. A fix is in progress (branch
-`fix/memtap-resync`).
+instrumented ring writer are fine.
+
+**Fix** (branch `fix/memtap-resync`, not merged yet): the scan for new blocks
+runs on a worker thread while memtap keeps draining. A drain re-reads the
+write position after copying and keeps only whole records the game can't have
+overwritten during the read. An overrun now shows as a gap (counted as lost),
+never as torn or reordered records. Offline check, no game or wasm needed:
+`.\tools\memtap_selftest.ps1`. It runs `ring_stress.mjs`, then memtap, then
+`check_ring_seq.mjs`, at 4 MiB/s and at 64 MiB/s with forced overruns, and
+prints PASS/FAIL. It fails on the unfixed memtap with the same pattern as the
+game capture and passes with the fix. Not yet verified in SimRail with 36wed.
+
+What follows describes captures made before the fix.
 
 - **Loss** (verified): `memtap.ps1` runs `[MemTap]::Scan` (the search for new
   blocks) in the loop that drains the rings. A scan takes ~4-6 s ("Rescan took
@@ -102,7 +113,7 @@ instrumented ring writer are fine. A fix is in progress (branch
   reading the 36wed ring, drop the one newest record before each torn tail,
   or sort by timer and remove exact duplicates. `blockRecords()` replays in
   file order today.
-- **Workaround for new captures until the fix lands**: `-RescanSeconds 0`
+- **Workaround for new captures without the fix**: `-RescanSeconds 0`
   stops scanning once something is found (start memtap after all screens are
   up), or a large `-RescanSeconds` (e.g. 60) makes the gaps rarer.
 

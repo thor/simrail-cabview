@@ -10,10 +10,14 @@ Next steps, roughly in order, and known issues. Background:
    peer's statements, the state timeline and the RBC channel
    (`rbc_<phone>`, binary Subset-026 messages) are in
    [protocol-etcs.md](protocol-etcs.md#in-game-session-with-the-evc-capture-20261203-135454-36wed).
-2. **Fix memtap on fast rings** (in progress, branch `fix/memtap-resync`):
-   scanning blocks draining, and `Drain` races the writer after an overrun
-   ([capture.md](capture.md#known-issue-memtap-on-fast-rings)). Needed before
-   any 36wed cab-screen capture is usable for replay or live relay.
+2. **Fix memtap on fast rings**: done on branch `fix/memtap-resync` (to
+   merge). Background scan, drains keep only whole, unoverwritten records, and
+   `tools/memtap_selftest.ps1` checks it offline
+   ([capture.md](capture.md#known-issue-memtap-on-fast-rings-fixed-on-fixmemtap-resync)).
+   Open: re-capture the 36wed cab screens with it and confirm 0 lost in the
+   game. Optional: a bigger ring in `instrument.mjs` (e.g. 8 MiB) for pauses
+   such as GC, and make `blockRecords()` / the live relay drop the reordered
+   records of old captures (sort by timer, or skip after a resync).
 3. **RBC and balise decoder**: done (`tools/decode_rbc.mjs`; findings in
    [protocol-etcs.md](protocol-etcs.md#in-game-session-with-the-evc-capture-20261203-135454-36wed)).
    Open: field-level decoding of packets 3, 44, 68, 88 and the rest of 72.
@@ -66,8 +70,9 @@ Next steps, roughly in order, and known issues. Background:
 - **Level 2 / FS offline**: needs items 3-5 (the capture now has the RBC and
   balise traffic); selecting Level 2 in cohost
   makes the EVC ask for RBC data (`EnterRBCdata()`) and nothing answers.
-- **memtap on fast rings** loses data and writes torn, reordered and duplicate
-  records (item 2, [capture.md](capture.md#known-issue-memtap-on-fast-rings)).
+- **memtap on fast rings**: captures made before `fix/memtap-resync` lose data
+  and contain torn, reordered and duplicate records on fast rings (item 2,
+  [capture.md](capture.md#known-issue-memtap-on-fast-rings-fixed-on-fixmemtap-resync)).
 - `blockRecords` keeps ring records whose timer equals the prologue's last one,
   so the records at that one timestamp can be delivered twice (in the 36WEd
   capture, one 18-byte message at 6250156 for block `1ac`). The live relay

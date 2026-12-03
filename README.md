@@ -30,9 +30,10 @@ built locally (into `build/`, which is gitignored like `captures/`).
   interactive ETCS DMI with no capture. Input into the running game doesn't
   exist yet ([docs/input.md](docs/input.md)).
 - **Not yet:** input into the game (cab buttons, DMI touch), and Level 2 / FS
-  without a capture. The Impuls 2 capture now has the evc_sim, balise and
-  RBC traffic to build it from. memtap loses data on fast rings (36wed cab
-  screens); a fix is in progress. See [docs/backlog.md](docs/backlog.md).
+  without a capture. The Impuls 2 capture has the evc_sim, balise and RBC
+  traffic, and `src/evc_replay.mjs` replays it into a fresh evc up to
+  Level 2 / FS. memtap lost data on fast rings (36wed cab screens); the fix is
+  on branch `fix/memtap-resync`. See [docs/backlog.md](docs/backlog.md).
 
 ## Quick start
 
