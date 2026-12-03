@@ -9,7 +9,7 @@
 //   --block    only the block whose address contains this string
 // Kinds: join, leave, msg (received), send_to, broadcast, broadcast_tid (sent).
 import { readFileSync, readdirSync } from 'node:fs';
-import { records } from '../src/tapfile.mjs';
+import { blockRecords } from '../src/tapfile.mjs';
 import { tagName, tagValue } from '../src/host/bus.mjs';
 
 const argv = process.argv.slice(2);
@@ -51,16 +51,9 @@ function* tsvRecords(file, as = 'DMI_') {
 const files = tsv ? [] : readdirSync(dir).filter(f => /^(prologue|ring)_.*\.bin$/.test(f)).sort();
 const blocks = tsv ? [dir] : [...new Set(files.map(f => f.replace(/^(prologue|ring)_/, '')))]
   .filter(b => !only || b.includes(only));
-function* blockRecords(block) {
+function* recordsOf(block) {
   if (tsv) return yield* tsvRecords(block);
-  let last = -1n;
-  for (const f of [`prologue_${block}`, `ring_${block}`].filter(f => files.includes(f))) {
-    for (const r of records(readFileSync(`${dir}/${f}`))) {
-      if (r.timer < last) continue; // the ring repeats the prologue
-      last = r.timer;
-      yield r;
-    }
-  }
+  yield* blockRecords([`prologue_${block}`, `ring_${block}`].map(f => (files.includes(f) ? readFileSync(`${dir}/${f}`) : undefined)).filter(Boolean));
 }
 
 // Flatten a json value into path -> printable value. Arrays stay whole.
@@ -76,7 +69,7 @@ const stateJson = text => text.startsWith('json({"ActiveWindow"') ? JSON.parse(t
 for (const block of blocks) {
   if (blocks.length > 1) console.log(`== block ${block}`);
   let prev = {}, prevVset;
-  for (const r of blockRecords(block)) {
+  for (const r of recordsOf(block)) {
     const lo = Number(r.peer & 0xffffffffn), hi = Number(r.peer >> 32n);
     // Received events carry the sender as {tag, index}; send_to a peer index; broadcast_tid a tag.
     const peer = r.kind === 5 ? `#${lo}` : r.kind === 7 ? tagName(lo) : r.kind === 6 ? '*' : `${tagName(lo)}#${hi}`;

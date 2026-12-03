@@ -14,7 +14,7 @@
 //   24   u64       ring write position (total bytes; ring offset = pos % size)
 //   32   u32       prologue size
 //   36   u32       prologue bytes used
-//   64   map       SOCK_SLOTS x {u32 fulfiller, u32 socket handle}
+//   64   map       SOCK_SLOTS x {u32 fulfiller, u32 socket handle + 1} (0 = free)
 //   192  prologue  PROLOGUE_SIZE bytes
 //   ...  ring      RING_SIZE bytes
 // Records use the tap format: u32 'SRTP', u8 socket handle, u8 kind, u16 0,
@@ -110,22 +110,43 @@ const tap = `
     ;; marker last, so a reader never sees a half-initialised block
     (i64.store offset=8 (global.get $tap) (i64.const 0x${marker.readBigUInt64LE(8).toString(16)}))
     (i64.store (global.get $tap) (i64.const 0x${marker.readBigUInt64LE(0).toString(16)})))
-  (func $tap_slot (param $ful i32) (result i32)
-    (i32.add (i32.add (global.get $tap) (i32.const ${LAYOUT.MAP}))
-      (i32.shl (i32.rem_u (i32.shr_u (local.get $ful) (i32.const 3)) (i32.const ${SOCK_SLOTS})) (i32.const 3))))
+  ;; Fulfiller -> socket map: one slot per socket {u32 fulfiller, u32 socket + 1}
+  ;; (0 = free). A socket has one pending receive at a time, so registering
+  ;; overwrites that socket's slot; a fulfiller address reused by another
+  ;; socket evicts the stale entry. Lookups search all slots.
   (func $tap_socket_receive (param $sock i32) (param $fn i32) (param $cancel i32) (param $ful i32)
-    (local $slot i32)
+    (local $p i32) (local $end i32) (local $key i32) (local $own i32) (local $free i32)
     (call $tap_init)
-    (local.set $slot (call $tap_slot (local.get $ful)))
-    (i32.store (local.get $slot) (local.get $ful))
-    (i32.store offset=4 (local.get $slot) (local.get $sock))
+    (local.set $key (i32.add (local.get $sock) (i32.const 1)))
+    (local.set $p (i32.add (global.get $tap) (i32.const ${LAYOUT.MAP})))
+    (local.set $end (i32.add (local.get $p) (i32.const ${SOCK_SLOTS * 8})))
+    (loop $next
+      (if (i32.and (i32.eq (i32.load (local.get $p)) (local.get $ful))
+                   (i32.ne (i32.load offset=4 (local.get $p)) (local.get $key)))
+        (then (i64.store (local.get $p) (i64.const 0))))
+      (if (i32.eq (i32.load offset=4 (local.get $p)) (local.get $key))
+        (then (local.set $own (local.get $p))))
+      (if (i32.and (i32.eqz (local.get $free)) (i32.eqz (i32.load offset=4 (local.get $p))))
+        (then (local.set $free (local.get $p))))
+      (local.set $p (i32.add (local.get $p) (i32.const 8)))
+      (br_if $next (i32.lt_u (local.get $p) (local.get $end))))
+    (if (local.get $own) (then (local.set $free (local.get $own))))
+    (if (local.get $free)
+      (then
+        (i32.store (local.get $free) (local.get $ful))
+        (i32.store offset=4 (local.get $free) (local.get $key))))
     (call ${IMP.socket_receive} (local.get $sock) (local.get $fn) (local.get $cancel) (local.get $ful)))
   (func $tap_sock_of (param $ful i32) (result i32)
-    (local $slot i32)
-    (local.set $slot (call $tap_slot (local.get $ful)))
-    (if (result i32) (i32.eq (i32.load (local.get $slot)) (local.get $ful))
-      (then (i32.load offset=4 (local.get $slot)))
-      (else (i32.const 255))))
+    (local $p i32) (local $end i32)
+    (local.set $p (i32.add (global.get $tap) (i32.const ${LAYOUT.MAP})))
+    (local.set $end (i32.add (local.get $p) (i32.const ${SOCK_SLOTS * 8})))
+    (loop $next
+      (if (i32.and (i32.eq (i32.load (local.get $p)) (local.get $ful))
+                   (i32.ne (i32.load offset=4 (local.get $p)) (i32.const 0)))
+        (then (return (i32.sub (i32.load offset=4 (local.get $p)) (i32.const 1)))))
+      (local.set $p (i32.add (local.get $p) (i32.const 8)))
+      (br_if $next (i32.lt_u (local.get $p) (local.get $end))))
+    (i32.const 255))
   (func $tap_send_to (param $sock i32) (param $tid i32) (param $data i32) (param $len i32)
     (call $tap_put (local.get $sock) (i32.const 5) (local.get $tid) (i32.const 0) (local.get $data) (local.get $len))
     (call ${IMP.socket_send_to} (local.get $sock) (local.get $tid) (local.get $data) (local.get $len)))

@@ -1,20 +1,13 @@
 // Replay recorded bus traffic (tap capture streams) into a loaded screen.
 // Environment-neutral: the caller supplies the stream bytes.
-import { records } from './tapfile.mjs';
+import { blockRecords } from './tapfile.mjs';
 
 const SNAPSHOT = 2; // pyscreen type 2; snapshots before `from` are skipped
 
-// Received events (joins, leaves, messages) of one capture block in recorded
-// order; the ring repeats the prologue, so records that go back in time are dropped.
+// Received events (joins, leaves, messages) of one capture block
+// ([prologue, ring] streams) in recorded order.
 export function* receivedRecords(streams) {
-  let last = -1n;
-  for (const stream of streams) {
-    for (const r of records(stream)) {
-      if (r.timer < last || r.kind < 1 || r.kind > 3) continue;
-      last = r.timer;
-      yield r;
-    }
-  }
+  for (const r of blockRecords(streams)) if (r.kind >= 1 && r.kind <= 3) yield r;
 }
 
 const inject = (base, r) => base.inject(r.sock, { kind: r.kind, tag: Number(r.peer & 0xffffffffn), index: Number(r.peer >> 32n), data: r.data });
