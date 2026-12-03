@@ -70,22 +70,53 @@ export function* records(buf, onSkip = () => {}) {
   }
 }
 
-// Records of one capture block: [prologue, ring] streams (either may be
-// missing). The ring repeats the prologue: if it starts with the same bytes
-// (it hasn't wrapped), the prologue is skipped; otherwise ring records older
-// than the prologue's last one are dropped.
-export function* blockRecords(streams) {
-  const [pro, ring] = streams;
-  const prefix = pro && ring && ring.length >= pro.length && pro.every((b, i) => ring[i] === b);
-  let last = -1n;
-  for (const stream of prefix ? [ring] : streams) {
-    if (!stream) continue;
-    for (const r of records(stream)) {
-      if (r.timer < last) continue;
-      last = r.timer;
-      yield r;
-    }
+const sameBytes = (a, b) => {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+};
+const sameRecord = (a, b) => a.sock === b.sock && a.kind === b.kind && a.timer === b.timer && a.peer === b.peer && sameBytes(a.data, b.data);
+
+// The ring repeats the prologue until it wraps. Returns a filter for ring
+// records that is false for each one the prologue already holds, matched by
+// content (socket, kind, timer, peer, data) as a multiset: each prologue record
+// absorbs one ring copy, so the module's own repeats survive. Stateful: pass
+// the ring records through it once, in order (the live relay keeps it for the
+// records that arrive later).
+//
+// Not by time: a nearly full prologue keeps taking small records only, so its
+// last time can lie far past what it covers (a sparse prologue tail), and the
+// ring records older than it are not all in it.
+export function prologueOverlap(prologue) {
+  const left = new Map(); // sock/kind/timer/peer/len -> prologue records not yet matched
+  const head = r => `${r.sock}/${r.kind}/${r.timer}/${r.peer}/${r.data.length}`;
+  for (const r of prologue) {
+    const k = head(r);
+    if (left.has(k)) left.get(k).push(r); else left.set(k, [r]);
   }
+  return r => {
+    const k = head(r), same = left.get(k);
+    const i = same ? same.findIndex(p => sameRecord(p, r)) : -1;
+    if (i < 0) return true;
+    if (same.length === 1) left.delete(k); else same.splice(i, 1);
+    return false;
+  };
+}
+
+// Stable sort by timer: records of one ms keep their order.
+export const byTimer = list => list.map((r, i) => [r, i])
+  .sort((a, b) => (a[0].timer < b[0].timer ? -1 : a[0].timer > b[0].timer ? 1 : a[1] - b[1]))
+  .map(([r]) => r);
+
+// Every record of a block once: the prologue, then each ring record the
+// prologue doesn't already hold (prologueOverlap), in time order.
+export const mergeBlock = (prologue, ring) => byTimer([...prologue, ...ring.filter(prologueOverlap(prologue))]);
+
+// Records of one capture block: [prologue, ring] streams (either may be
+// missing), merged by mergeBlock().
+export function blockRecords(streams) {
+  const [pro, ring] = streams.map(s => (s ? [...records(s)] : []));
+  return mergeBlock(pro, ring);
 }
 
 export function encodeRecord({ sock, kind, timer, peer = 0n, data = new Uint8Array() }) {

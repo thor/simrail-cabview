@@ -30,13 +30,13 @@ test('ring records overlapping the prologue are merged once', () => {
   assert.equal(r.clean, true);
 });
 
-test('a sparse prologue tail: what blockRecords drops is counted', () => {
+test('a sparse prologue tail: blockRecords misses nothing', () => {
   // the prologue filled up: it took the small record at 100 but not the big one at 50
   const prologue = cat([rec(1, 'big'.repeat(50)), rec(100, 's')]);
   const ring = cat([rec(1, 'big'.repeat(50)), rec(50, 'big2'.repeat(50)), rec(100, 's'), rec(101, 'x')]);
   const r = checkBlock({ prologue, ring });
   assert.equal(r.records.merged, 4);
-  assert.equal(r.records.blockRecordsMissing, 1); // the record at 50
+  assert.equal(r.records.blockRecordsMissing, 0); // it used to drop the record at 50
 });
 
 test("the module's own repeats in the prologue don't make a block unclean", () => {
