@@ -55,7 +55,7 @@ try {
   await call('Page.navigate', { url });
   await sleep(Number(o.wait));
   const info = await call('Runtime.evaluate', {
-    expression: `JSON.stringify({ title: document.title, status: document.getElementById('status')?.textContent,
+    expression: `JSON.stringify({ title: document.title, feeds: performance.getEntriesByType('resource').filter(e => e.name.includes('/feed/')).length, navs: performance.getEntriesByType('navigation').map(n => n.type), status: document.getElementById('status')?.textContent,
       gl: (() => { const g = document.createElement('canvas').getContext('webgl'); const d = g?.getExtension('WEBGL_debug_renderer_info'); return g ? g.getParameter(d ? d.UNMASKED_RENDERER_WEBGL : g.RENDERER) : 'none'; })() })`,
   });
   console.log(info.result.result.value);

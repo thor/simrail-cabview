@@ -22,15 +22,35 @@ and assets from your local install, and instrumented copies are built locally.
 - Bitmaps were missing earlier because `draw_image` emits its quads with
   **negated UVs** (see the `present` row below) and the rasterizer clamped
   them to texel (0,0). The atlas flags were fine all along.
-- `dmi.wasm` (ETCS) crashed in the text path with the old, wrong `read_file`;
-  not retested since the fix.
+- **The browser view works** (`server/`, `web/`): the original `traxx_renderer`
+  runs in the page on the same host core as the Node harness, is fed a capture
+  replay over a chunked HTTP stream and draws with WebGL. Checked in headless
+  Edge (SwiftShader WebGL): at the same capture moment it matches the
+  software-rendered harness PNG except for anti-aliased edges (0.12% of pixels
+  differ by more than 8/255, from LINEAR vs nearest texture filtering).
+- The host is split into an environment-neutral core (`src/host/`) with Node
+  (`src/node/`) and browser (`web/`) adapters; `probe.mjs` runs on it and
+  renders byte-identical PNGs to before.
+- `dmi.wasm` (ETCS) now starts and presents a 640x480 frame in the harness
+  (`SIMULATE=1`); no `evc_dmi` traffic captured yet.
 
 ## Layout
 
 | Path | What |
 |---|---|
-| `src/probe.mjs` | Node host for one screen module: logs host calls, simulates, replays captures, renders PNGs |
-| `src/tapfile.mjs` | Parser for tap capture streams |
+| `src/host/module.mjs` | Instantiates a module from import providers (`{namespace, bind(guest)}`); `Guest` memory access; one-shot `Callback` futures |
+| `src/host/base.mjs` | `simrail_base_v1` over an injected FileSource `{read, write?}`, Clock `{now}` and bus hooks `{onOpen, onSend}`; `sockets.deliver` (queued until the guest re-registers), timers, `dispose` |
+| `src/host/ui.mjs` | `simrail_ui_v1` over an injected TextureStore `{create, destroy}` and `onPresent(drawData)`; bound only if the module imports it (evc doesn't) |
+| `src/host/screen.mjs` | Composes base + ui into one running screen (`loadScreen`) |
+| `src/host/feed.mjs`, `clock.mjs`, `textures.mjs` | `FeedPlayer` (tap records -> sockets), capture replay order (`replayable`); manual and wall clocks; in-memory texture store |
+| `src/tap.mjs` | Tap record format without Buffer: parser, `encodeRecord`, incremental `TapStreamParser` (`src/tapfile.mjs` re-exports it for the tools) |
+| `src/node/files.mjs`, `src/node/capture.mjs` | Node file source over `res/` and `etcs/`; capture session reader |
+| `src/probe.mjs` | Node harness on the host core: logs host calls, simulates, replays captures, renders PNGs |
+| `server/main.mjs` | HTTP server for the browser view (`node:http`, 127.0.0.1 unless `--lan`) |
+| `server/assets.mjs` | Read-only game module/file access confined to `screens/`; start-up file manifest from a Node dry run |
+| `server/capture-stream.mjs` | Capture replay paced by its timer, sent as a chunked tap-record stream |
+| `web/` | Browser view: `main.mjs` (wiring, rAF loop), `renderer.mjs` (WebGL), `files.mjs` (preloading file source), `feed.mjs` (record stream) |
+| `tools/screenshot.mjs` | Headless Edge screenshot over DevTools after a real-time wait (SwiftShader WebGL) |
 | `src/pyscreen.mjs` | Decoder for the `pyscreen` schema and snapshots |
 | `src/imgui_draw.mjs` | Reads `ImDrawData` out of module memory |
 | `src/raster.mjs`, `src/png.mjs` | Software rasterizer and PNG encoder for draw data |
@@ -71,6 +91,50 @@ $env:REPLAY = "captures\<session>"; $env:REPLAY_N = 3000; $env:REPLAY_EVERY = 10
 $env:REPLAY_FROM = 40000           # ms; skip early snapshots (schema is always sent)
 $env:PNG = "build/frame.png"       # PNG_SCALE (default 0.5), DUMP_TEXTURES=1, UVSTATS=1
 node src/probe.mjs "$screens\traxx_renderer.wasm"
+```
+
+## Browser view
+
+```powershell
+node server/main.mjs --capture captures\<session> [--port 8080] [--lan] [--screens <...\screens>]
+# open http://127.0.0.1:8080/web/index.html?from=40000
+```
+
+URL parameters: `region=full|main|speedo|radio` (or `x,y,w,h` on the 2048
+sheet), `scale` (canvas pixels per display unit), `from`/`to` (capture ms),
+`speed`, `loop=0`, `status=0` (hide the status line), `module`, `feed`.
+
+The server binds to 127.0.0.1. `--lan` binds to all interfaces so a tablet on
+the same network can open `http://<pc-ip>:<port>/`; there is no
+authentication, so use it only on a trusted network. Windows Firewall allow
+rules are per node.exe path; if the tablet can't connect, allow the port on the
+private profile (admin PowerShell):
+
+```powershell
+New-NetFirewallRule -DisplayName "simrail-cabview 8080" -Direction Inbound -Protocol TCP -LocalPort 8080 -Action Allow -Profile Private
+```
+
+How it fits together: the page fetches `/game/manifest/<module>` (the files
+the module reads during start-up, found by a dry run on the server) and
+preloads them, because `read_file` is synchronous; anything else falls back to
+a synchronous XHR. It then compiles `/game/module/<module>.wasm`, starts it on
+the host core with a wall clock and the WebGL renderer as texture store, reads
+tap records from `/feed/capture` and asks for a frame on every animation
+frame. The feed is just an async iterable of tap records, so a live relay can
+replace the capture stream without touching the rest.
+
+The capture stream sends the records before `from` at once (minus pyscreen
+snapshots), then paces the rest by their timer at `speed`, shortening gaps over
+250 ms (the prologue-to-ring gap), and loops unless `loop=0` or `to` is given.
+
+To check a frame against the harness:
+
+```powershell
+$env:REPLAY = "captures\<session>"; $env:REPLAY_N = 3000; $env:REPLAY_FROM = 40000
+$env:PNG = "build/harness.png"; $env:PNG_SCALE = 1
+node src/probe.mjs "$screens\traxx_renderer.wasm"
+# the 3000th message after from=40000 has timer 75093 in capture 20261203-033154
+node tools/screenshot.mjs "http://127.0.0.1:8080/web/index.html?from=40000&to=75093&speed=10&loop=0&status=0" build/browser.png --size 2048x2048 --wait 9000
 ```
 
 ## What we know
@@ -146,10 +210,14 @@ first argument. Modules re-register after each call.
 
 ## Next steps
 
-1. Retest `dmi.wasm` with the corrected `read_file`, and capture `evc_dmi` traffic.
-2. Port the host to the browser: a WebGL renderer for the draw lists (sample
-   bitmap quads at `abs(uv)`) and a
-   WebSocket relay fed by `memtap` (live, instead of files).
-3. Tablet input: buttons go through the game's input system
+1. Live feed: a relay that follows `memtap` and serves the same tap-record
+   stream (`writeTapStream` in `server/capture-stream.mjs` takes any async
+   iterable of record batches), plus a reconnecting feed in `web/feed.mjs`.
+2. Converge with the evc+dmi co-hosting branch: a shared in-process bus that
+   owns peer ids and routes `onSend` (which now says `to`/`broadcast_tid`/
+   `broadcast`) into the other guest's `sockets.deliver`; capture `evc_dmi` traffic.
+3. Tablet: test on a real tablet (atlas is 1141x7336, needs MAX_TEXTURE_SIZE
+   >= 8192), fullscreen/wake lock, and pick regions per device.
+4. Tablet input: buttons go through the game's input system
    (`physics_input_traxx_e186/display1_F1`...), not the bus, so the tablet
    needs a way to trigger them, for example via SimRailConnect's commands.
