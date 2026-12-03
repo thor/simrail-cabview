@@ -41,14 +41,20 @@ $deadline = if ($Seconds) { (Get-Date).AddSeconds($Seconds) } else { [datetime]:
 $lastScan = [datetime]::MinValue
 $lastReport = Get-Date
 $lastPrologueCheck = Get-Date
+$scan = $null   # running background scan (a scan of SimRail takes seconds; rings keep draining meanwhile)
 
 try {
     while ((Get-Date) -lt $deadline -and -not $proc.HasExited) {
         # Scan every 2 s until something is found, then every $RescanSeconds.
         $interval = if ($blocks.Count -eq 0) { 2 } else { $RescanSeconds }
-        if ($interval -gt 0 -and ((Get-Date) - $lastScan).TotalSeconds -ge $interval) {
+        if (-not $scan -and $interval -gt 0 -and ((Get-Date) - $lastScan).TotalSeconds -ge $interval) {
             $sw = [Diagnostics.Stopwatch]::StartNew()
-            foreach ($a in [MemTap]::Scan($h)) {
+            $scan = [MemTap]::ScanAsync($h)
+        }
+        if ($scan -and $scan.IsCompleted) {
+            $found = $scan.GetAwaiter().GetResult()
+            $scan = $null
+            foreach ($a in $found) {
                 if ($blocks.ContainsKey($a)) { continue }
                 $pos = 0L; $count = 0u
                 if ([MemTap]::Header($h, $a, [ref]$pos, [ref]$count)) {
@@ -66,7 +72,6 @@ try {
                 }
             }
             if ($blocks.Count -eq 0) { Write-Host "No ring found (scan took $($sw.ElapsedMilliseconds) ms); is an instrumented cab loaded?" }
-            elseif ($sw.ElapsedMilliseconds -gt 2000) { Write-Host "Rescan took $($sw.ElapsedMilliseconds) ms; raise -RescanSeconds if rings overrun" }
             $lastScan = Get-Date
         }
 
@@ -100,6 +105,8 @@ try {
     }
 }
 finally {
+    # Let a running scan finish before the handle closes under it.
+    if ($scan) { try { [void]$scan.Wait(30000) } catch {} }
     foreach ($b in $blocks.Values) {
         $b.Stream.Dispose()
         # Save the prologue once more at the end, if the block is still there.
