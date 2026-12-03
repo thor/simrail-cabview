@@ -6,16 +6,16 @@ Next steps, roughly in order, and known issues. Background:
 
 ## Now
 
-A. **Test capture + live relay in the game** (the user wants to test it; do
-   this first). memtap with the fast-ring fix has only run offline. Follow
-   [capture.md](capture.md) (instrument from the originals, `swap-module.ps1`,
-   single player, always `-Restore`) and
-   [browser-view.md](browser-view.md#live-relay) (`node server/main.mjs --live
-   captures`, then `http://<pc>:8080/`, the live picker). Check: memtap reports 0 lost
-   on every block (36wed's fast ring included), `node tools/check_capture.mjs
-   captures\<session>` finds the blocks clean, latency on the tablet, and the
-   open points of item 7 below.
-B. **Fix the sparse prologue tail**: done (branch `fix/sparse-prologue-tail`).
+A. **Test capture + live relay in the game**: done for the Impuls 2
+   (`20261203-150934`, verdict in [capture.md](capture.md#existing-captures);
+   the user now runs it with `mise run live:lan`). No block has resyncs,
+   reversals or torn records with the fixed memtap; the evc after the cab
+   reload is clean; the relay took over the reloaded cab's blocks by itself.
+   Open: the 36wed display's long silences (item E); the dmi blocks' 3 shared
+   gaps (largest 91 s, memtap 0 lost, evc not silent: a quiet bus? not
+   verified); latency on a real tablet with the sharp renderer and the hidden
+   catch-up; E186 on the live feed (item 7).
+B. **Fix the sparse prologue tail**: done (merged).
    A nearly full prologue keeps taking small records only, so its last time
    lies past what it covers, and `blockRecords()` and the live relay's history
    dropped every ring record older than it. Both now use `mergeBlock()` /
@@ -63,6 +63,21 @@ D. **Pick the locomotive when starting `mise run live`** (user request). Today
    `pendolino`, `radio_vo67`) still to be mapped. `live:restore` should then
    restore every module that has a `.orig` (today only the default three or
    `-Modules`).
+E. **Find why the 36wed (Impuls 2) display stops getting records for minutes
+   while driving.** Seen live in `20261203-163055` (user driving, `mise run
+   live:lan`): `ring_1f39a3ea270.bin` (36wed) did not grow from 17:30:03 to
+   ~17:32:20 while the dmi rings (+94 KB/10 s) and the evc ring (+171 KB/10 s)
+   kept growing; then it resumed. Matches `150934`'s 36wed block `1dee4afa270`:
+   11 gaps > 1 s (largest 229 s), 2 ring duplicates, memtap 10,756 B lost.
+   Not yet known whether the module receives nothing (the game stops sending
+   `pyscreen` / `io`: screen off, menu page, cab state, distance-based
+   updates?), stops running (not ticked), or memtap stops draining that one
+   block (ring header unreadable, "went away"/rescan, file not flushed). Look
+   at: memtap's console during a silence, the ring header's write position
+   over time (read-only), the last records before and first after each gap
+   (`tools/read_tap.mjs --block`, `decode_pyscreen.mjs --block` for which
+   fields changed), and what the cab was doing then. The live view freezes
+   during these gaps.
 
 ## Next steps
 
@@ -73,8 +88,8 @@ D. **Pick the locomotive when starting `mise run live`** (user request). Today
 2. **Fix memtap on fast rings**: done. Background scan, drains keep only
    whole, unoverwritten records, and `tools/memtap_selftest.ps1` checks it
    offline ([capture.md](capture.md#memtap-on-fast-rings-fixed)).
-   Open: re-capture the 36wed cab screens with it and confirm 0 lost in the
-   game. Optional: a bigger ring in `instrument.mjs` (e.g. 8 MiB) for pauses
+   In the game (`20261203-150934`): no torn or reordered records; the 36wed
+   block's silences and 10,756 B lost are item E. Optional: a bigger ring in `instrument.mjs` (e.g. 8 MiB) for pauses
    such as GC. `blockRecords()` and the live relay now sort the reordered
    records of old captures by timer; they still deliver memtap's ring
    duplicates (13 in the 36wed ring of `135454`).
