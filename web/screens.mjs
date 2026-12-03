@@ -36,13 +36,16 @@ export function parseSelection(text) {
 
 export const selectionText = screens => screens.map(s => `${s.module}:${s.id}`).join(',');
 
-// Feed URL for a module: `feed` (default /feed/capture) plus the stream
-// parameters, each overridable per module as `<module>.<param>` (e.g.
-// dmi.block=1ac when one capture holds several modules).
+// Feed URL for a module: `feed` (default /feed/capture, `live` = /feed/live)
+// plus the stream parameters, each overridable per module as
+// `<module>.<param>` (e.g. dmi.block=1ac when one capture holds several
+// modules), and the module, from which the live relay picks its block.
 const FEED_PARAMS = ['block', 'from', 'to', 'speed', 'loop'];
 export function feedUrlFor(module, q, base = location.href) {
   const get = k => q.get(`${module}.${k}`) ?? q.get(k);
-  const url = new URL(get('feed') ?? '/feed/capture', base);
+  const feed = get('feed') ?? '/feed/capture';
+  const url = new URL(feed === 'live' ? '/feed/live' : feed, base);
   for (const k of FEED_PARAMS) if (get(k) !== null) url.searchParams.set(k, get(k));
+  url.searchParams.set('module', module);
   return url;
 }
