@@ -2,7 +2,7 @@
 //
 // Record: u32 'SRTP', u8 socket, u8 kind, u16 0, i64 timer, u64 peer, u32 len, data.
 
-export const KIND = { 1: 'join', 2: 'leave', 3: 'msg', 4: 'input' };
+export const KIND = { 1: 'join', 2: 'leave', 3: 'msg', 4: 'input', 5: 'send_to', 6: 'broadcast', 7: 'broadcast_tid', 8: 'open' };
 const MAGIC = 0x50545253;
 
 // Works on any Uint8Array (Buffer or not), so the parser runs in browsers too.

@@ -19,7 +19,8 @@
 //   ...  ring      RING_SIZE bytes
 // Records use the tap format: u32 'SRTP', u8 socket handle, u8 kind, u16 0,
 // i64 timer, u64 peer, u32 len, data. Kinds: 1 join, 2 leave, 3 received,
-// 5 send_to, 6 broadcast, 7 broadcast_tid (peer = target id for 5 and 7).
+// 5 send_to, 6 broadcast, 7 broadcast_tid (peer = target id for 5 and 7),
+// 8 open_socket (peer = own tag, data = channel name).
 //
 // Works on your local copy at build time; the result is for local use only.
 //
@@ -56,7 +57,7 @@ const exportIndex = name => {
   if (!m) throw new Error(`export ${name} not found`);
   return Number(m[1]);
 };
-const IMP = Object.fromEntries(['socket_receive', 'socket_send_to', 'socket_broadcast', 'socket_broadcast_tid', 'get_timer']
+const IMP = Object.fromEntries(['open_socket', 'socket_receive', 'socket_send_to', 'socket_broadcast', 'socket_broadcast_tid', 'get_timer']
   .map(n => [n, importIndex(n)]));
 const ALLOC = exportIndex('alloc_mem');
 
@@ -84,6 +85,7 @@ const reroute = (index, wrapper) => {
   return n;
 };
 const sites = {
+  open_socket: reroute(IMP.open_socket, '$tap_open_socket'),
   receive: reroute(IMP.socket_receive, '$tap_socket_receive'),
   send_to: reroute(IMP.socket_send_to, '$tap_send_to'),
   broadcast: reroute(IMP.socket_broadcast, '$tap_broadcast'),
@@ -147,6 +149,12 @@ const tap = `
       (local.set $p (i32.add (local.get $p) (i32.const 8)))
       (br_if $next (i32.lt_u (local.get $p) (local.get $end))))
     (i32.const 255))
+  ;; Record which channel name and tag each socket handle belongs to (kind 8).
+  (func $tap_open_socket (param $name i32) (param $len i32) (param $tag i32) (result i32)
+    (local $sock i32)
+    (local.set $sock (call ${IMP.open_socket} (local.get $name) (local.get $len) (local.get $tag)))
+    (call $tap_put (local.get $sock) (i32.const 8) (local.get $tag) (i32.const 0) (local.get $name) (local.get $len))
+    (local.get $sock))
   (func $tap_send_to (param $sock i32) (param $tid i32) (param $data i32) (param $len i32)
     (call $tap_put (local.get $sock) (i32.const 5) (local.get $tid) (i32.const 0) (local.get $data) (local.get $len))
     (call ${IMP.socket_send_to} (local.get $sock) (local.get $tid) (local.get $data) (local.get $len)))

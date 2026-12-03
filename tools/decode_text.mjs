@@ -7,7 +7,8 @@
 //              print only the fields that changed (WallClockTime and the
 //              continuous speed/distance values are left out)
 //   --block    only the block whose address contains this string
-// Kinds: join, leave, msg (received), send_to, broadcast, broadcast_tid (sent).
+// Kinds: join, leave, msg (received), send_to, broadcast, broadcast_tid (sent),
+// open (open_socket: own tag and channel name; instrument.mjs builds from 2026-12).
 import { readFileSync, readdirSync } from 'node:fs';
 import { blockRecords } from '../src/tapfile.mjs';
 import { tagName, tagValue } from '../src/host/bus.mjs';
@@ -24,7 +25,7 @@ if (!dir) {
   process.exit(1);
 }
 const re = pattern ? new RegExp(pattern) : undefined;
-const KINDS = { 1: 'join', 2: 'leave', 3: 'msg', 5: 'send_to', 6: 'broadcast', 7: 'broadcast_tid' };
+const KINDS = { 1: 'join', 2: 'leave', 3: 'msg', 5: 'send_to', 6: 'broadcast', 7: 'broadcast_tid', 8: 'open' };
 
 // A cohost traffic.tsv (time, channel, route, from->to, len, hex) is shown as
 // the first DMI_ peer would have recorded it, so it compares with a capture.
@@ -72,7 +73,7 @@ for (const block of blocks) {
   for (const r of recordsOf(block)) {
     const lo = Number(r.peer & 0xffffffffn), hi = Number(r.peer >> 32n);
     // Received events carry the sender as {tag, index}; send_to a peer index; broadcast_tid a tag.
-    const peer = r.kind === 5 ? `#${lo}` : r.kind === 7 ? tagName(lo) : r.kind === 6 ? '*' : `${tagName(lo)}#${hi}`;
+    const peer = r.kind === 5 ? `#${lo}` : r.kind === 7 || r.kind === 8 ? tagName(lo) : r.kind === 6 ? '*' : `${tagName(lo)}#${hi}`;
     const text = new TextDecoder().decode(r.data);
     if (re && !re.test(text)) continue;
     const head = `${r.timer}\tsock${r.sock}\t${KINDS[r.kind] ?? r.kind}\t${peer}\t`;
