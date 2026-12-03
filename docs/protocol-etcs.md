@@ -274,12 +274,12 @@ order of messages sent within a few tens of ms differs: from #8 on with
 14-16 are byte-identical. The order depends on the host's step, so it is not
 a capture fault: `node tools/check_capture.mjs <session> --block 1e28` finds
 the evc ring clean (no resyncs, reversals or ring duplicates, largest gap
-305 ms, the ~508 ms sim cadence unbroken). `blockRecords()` does deliver three
-records at the prologue's last timer (640023: `speed=0`, `distance=0`,
-`controller::direction=1`) twice, which is harmless as the server skips
-unchanged values. It also misses six EVC outputs (state json at
-639641-639941, the sparse prologue tail, [backlog.md](backlog.md)); no
-inputs are missing, so the replay is unaffected. Why the order differs (the
+305 ms, the ~508 ms sim cadence unbroken). Before the sparse-prologue fix
+([backlog.md](backlog.md) item B), `blockRecords()` delivered three records at
+the prologue's last timer (640023: `speed=0`, `distance=0`,
+`controller::direction=1`) twice and missed six EVC outputs (state json at
+639641-639941); with the fix the replay counts 6198 sim statements instead of
+6201 and its result is unchanged. Why the order differs (the
 EVC's cycle against the game's frame timing?) is not verified. Compare
 outcomes (level, mode, counts), not message order. The DMI frame at 812000 shows Level 2 FS with the planning
 area, "Entering FS", "Level 2 confirmed" and the overspeed the capture

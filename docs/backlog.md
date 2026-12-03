@@ -15,15 +15,20 @@ A. **Test capture + live relay in the game** (the user wants to test it; do
    on every block (36wed's fast ring included), `node tools/check_capture.mjs
    captures\<session>` finds the blocks clean, latency on the tablet, and the
    open points of item 7 below.
-B. **Fix the sparse prologue tail.** A nearly full prologue keeps taking small
-   records only, so its last time lies past what it covers, and both
-   `blockRecords()` (`src/tap.mjs`) and the live relay's history
-   (`server/live-stream.mjs:73-84`) drop every ring record older than it. In
-   `20261203-135454` that is 2467 records of DMI block `1de`, 546 of `1e0`, 6
-   EVC outputs; 17-18 in each `043012` DMI block; 504 in each E186 capture
-   (`check_capture.mjs` prints the count). `mergeBlock()` in
-   `src/tap_check.mjs` merges by content instead; use it (or the same rule) in
-   both, then check `mirror.mjs`, `evc_replay.mjs` and the relay's tests.
+B. **Fix the sparse prologue tail**: done (branch `fix/sparse-prologue-tail`).
+   A nearly full prologue keeps taking small records only, so its last time
+   lies past what it covers, and `blockRecords()` and the live relay's history
+   dropped every ring record older than it. Both now use `mergeBlock()` /
+   `prologueOverlap()` in `src/tap.mjs`: ring records the prologue holds are
+   matched by content, the rest merged in time order. Recovered: in
+   `20261203-135454` 2467 records of DMI block `1de`, 546 of `1e0`, 1407 of the
+   36wed ring (incl. its reordered records), 6 EVC outputs; 17-18 in each
+   `043012` DMI block; 504 in each E186 capture. The records at the prologue's
+   last timer are no longer delivered twice. `mirror.mjs` on `1de` now gets
+   6921 records instead of 4455 (at 700000 it shows the Main menu and SHP
+   instead of Driver ID entry); `evc_replay.mjs` is unchanged (Level 2 / FS at
+   801909; 6198 sim statements instead of 6201, the 3 boundary duplicates
+   gone). Tests: `src/tap.test.mjs`, `server/live-stream.test.mjs`.
 C. **Doc findability** (from a review of what agents had to search for):
    1. capture.md "Existing captures": one row per block (session, block,
       module/tag, channels, span, where analysed, `check_capture.mjs`
@@ -40,11 +45,11 @@ C. **Doc findability** (from a review of what agents had to search for):
       "identify a session's blocks" and "check a block", the env tables as
       reference below.
    5. One gotchas page linking each pitfall to its source (sparse prologue,
-      fast rings before the fix, tag endianness, PowerShell env vars and
+      fixed in item B; fast rings before the fix, tag endianness, PowerShell env vars and
       `Select-Object -First`, `captures\` from worktrees, `EVC_` tag check,
       Q_LINK).
    6. README docs table: AGENTS.md, the glossary, the captures index.
-   7. Done: `tools/check_capture.mjs` and `npm test` (`node --test src/ web/`).
+   7. Done: `tools/check_capture.mjs` and `npm test` (`node --test src/ web/ server/`).
    AGENTS.md's Captures and Names sections can then shrink to pointers.
 
 ## Next steps
@@ -58,8 +63,9 @@ C. **Doc findability** (from a review of what agents had to search for):
    offline ([capture.md](capture.md#memtap-on-fast-rings-fixed)).
    Open: re-capture the 36wed cab screens with it and confirm 0 lost in the
    game. Optional: a bigger ring in `instrument.mjs` (e.g. 8 MiB) for pauses
-   such as GC, and make `blockRecords()` / the live relay drop the reordered
-   records of old captures (sort by timer, or skip after a resync).
+   such as GC. `blockRecords()` and the live relay now sort the reordered
+   records of old captures by timer; they still deliver memtap's ring
+   duplicates (13 in the 36wed ring of `135454`).
 3. **RBC and balise decoder**: done (`tools/decode_rbc.mjs`; findings in
    [protocol-etcs.md](protocol-etcs.md#in-game-session-with-the-evc-capture-20261203-135454-36wed)).
    Open: field-level decoding of packets 3, 44, 68, 88 and the rest of 72.
@@ -115,12 +121,6 @@ C. **Doc findability** (from a review of what agents had to search for):
 - **memtap on fast rings**: captures made before the fix (all of
   2026-12-03's) lose data and contain torn, reordered and duplicate records
   on fast rings (item 2, [capture.md](capture.md#memtap-on-fast-rings-fixed)).
-- `blockRecords` keeps ring records whose timer equals the prologue's last one,
-  so the records at that one timestamp can be delivered twice (in the 36WEd
-  capture, one 18-byte message at 6250156 for block `1ac`), and it drops the
-  ring records under a sparse prologue tail (item B above). The live relay
-  drops ring records identical to the prologue's at that timer, but has the
-  same sparse-tail loss.
 - The capture stream loops by re-sending the same records into the same guest
   instance; fine for pyscreen (full snapshots), not meaningful for ETCS.
 - The browser view's default module (no `module`/`screens` given) is the E186's.
