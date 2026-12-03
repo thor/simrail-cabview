@@ -1,0 +1,92 @@
+// HTTP server for the browser cab view: the page (web/), the shared host
+// code (src/), the game's modules and files (read-only), and a capture
+// replay as a tap record stream.
+//
+// usage: node server/main.mjs --capture <captures/session> [--port 8080] [--lan]
+//        [--screens <...\StreamingAssets\screens>]
+//
+// Binds to 127.0.0.1. --lan binds to all interfaces so a tablet on the same
+// network can open http://<pc-ip>:<port>/ — there is no authentication, so
+// only use it on a trusted network.
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { dirname, extname, resolve } from 'node:path';
+import { parseArgs } from 'node:util';
+import { inside, SCREENS } from '../src/node/files.mjs';
+import { GameAssets } from './assets.mjs';
+import { captureReplayStream, writeTapStream } from './capture-stream.mjs';
+
+const { values: args } = parseArgs({
+  options: {
+    port: { type: 'string', default: '8080' },
+    lan: { type: 'boolean', default: false },
+    capture: { type: 'string' },
+    screens: { type: 'string', default: SCREENS },
+  },
+});
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const STATIC = ['web', 'src']; // served from the repo, nothing else
+const TYPES = {
+  '.html': 'text/html; charset=utf-8', '.mjs': 'text/javascript', '.js': 'text/javascript',
+  '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm',
+  '.png': 'image/png', '.ttf': 'font/ttf', '.otf': 'font/otf',
+};
+const assets = new GameAssets(args.screens);
+
+const send = (res, status, body, type = 'text/plain; charset=utf-8') => {
+  res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
+  res.end(body);
+};
+const typeOf = path => TYPES[extname(path).toLowerCase()] ?? 'application/octet-stream';
+
+async function handle(req, res) {
+  const url = new URL(req.url, 'http://localhost');
+  const path = decodeURIComponent(url.pathname);
+  if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'method not allowed');
+
+  let m;
+  if ((m = path.match(/^\/game\/module\/([^/]+)\.wasm$/))) {
+    const bytes = await assets.module(m[1]);
+    return bytes ? send(res, 200, bytes, 'application/wasm') : send(res, 404, 'no such module');
+  }
+  if ((m = path.match(/^\/game\/manifest\/([^/]+)$/))) {
+    const list = await assets.manifest(m[1]);
+    return list ? send(res, 200, JSON.stringify(list), 'application/json') : send(res, 404, 'no such module');
+  }
+  if ((m = path.match(/^\/game\/file\/(.+)$/))) {
+    const bytes = await assets.file(m[1]);
+    return bytes ? send(res, 200, bytes, typeOf(m[1])) : send(res, 404, 'no such file');
+  }
+  if (path === '/feed/capture') {
+    if (!args.capture) return send(res, 404, 'server started without --capture');
+    const ac = new AbortController();
+    res.on('close', () => ac.abort());
+    const q = url.searchParams;
+    return writeTapStream(req, res, captureReplayStream(args.capture, {
+      from: Number(q.get('from') ?? 0), to: Number(q.get('to') ?? Infinity), speed: Number(q.get('speed') ?? 1),
+      loop: q.get('loop') !== '0', signal: ac.signal,
+    }));
+  }
+
+  const [, top, ...rest] = path.split('/');
+  if (STATIC.includes(top)) {
+    const full = inside(resolve(ROOT, top), rest.join('/'));
+    if (!full) return send(res, 404, 'not found');
+    try { return send(res, 200, await readFile(full), typeOf(full)); } catch { return send(res, 404, 'not found'); }
+  }
+  send(res, 404, 'not found');
+}
+
+const server = createServer((req, res) => {
+  if (req.url === '/') { res.writeHead(302, { Location: '/web/index.html' }); return res.end(); }
+  handle(req, res).catch(e => {
+    console.error(req.url, e);
+    if (!res.headersSent) send(res, 500, 'internal error'); else res.destroy();
+  });
+});
+const host = args.lan ? '0.0.0.0' : '127.0.0.1';
+server.listen(Number(args.port), host, () => {
+  console.log(`cab view: http://${args.lan ? '<this-pc-ip>' : '127.0.0.1'}:${args.port}/  (screens: ${args.screens}, capture: ${args.capture ?? 'none'})`);
+});
