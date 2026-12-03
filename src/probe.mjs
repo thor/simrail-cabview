@@ -7,7 +7,7 @@
 //       PNG=<file>, PNG_SCALE (0.5)   render the last frame; PNG_EVERY=n also writes <file>-<frame>.png
 //       DUMP_TEXTURES=1, UVSTATS=1    texture PNGs, vertex uv/alpha statistics
 //       SIMULATE=1                    fake join + message on every socket and one input event
-//       REPLAY=<session dir>          REPLAY_N (200), REPLAY_EVERY (10), REPLAY_FROM (ms)
+//       REPLAY=<session dir>          REPLAY_N (200), REPLAY_EVERY (10), REPLAY_FROM (ms), REPLAY_BLOCK (addr)
 //       RING=1                        save instrumented ring buffers (tools/instrument.mjs) to OUT_DIR
 //       OUT_DIR (build/files)         write_file and RING output
 //       RAW_DEBUG=1                   debug_print carries two ints (tools/patch_entry.mjs)
@@ -119,7 +119,9 @@ if (env.SIMULATE) {
 // snapshots recorded before then (the schema is always delivered).
 if (env.REPLAY) {
   const dir = env.REPLAY;
-  const streams = readdirSync(dir).filter(f => /^(prologue|ring)_.*\.bin$/.test(f)).sort().map(f => readFileSync(`${dir}/${f}`));
+  // REPLAY_BLOCK=<addr> picks one module's block when a session has several.
+  const block = env.REPLAY_BLOCK ? `_${env.REPLAY_BLOCK}.bin` : '';
+  const streams = readdirSync(dir).filter(f => /^(prologue|ring)_.*\.bin$/.test(f) && f.endsWith(block)).sort().map(f => readFileSync(`${dir}/${f}`));
   const sent = replay(streams, {
     base, clock, frame: () => ui?.frame(),
     limit: Number(env.REPLAY_N ?? 200), every: Number(env.REPLAY_EVERY ?? 10), from: Number(env.REPLAY_FROM ?? 0),
