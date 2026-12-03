@@ -5,13 +5,19 @@
 export const KIND = { 1: 'join', 2: 'leave', 3: 'msg', 4: 'input' };
 const MAGIC = 0x50545253;
 
+// Works on any Uint8Array (Buffer or not), so the parser runs in browsers too.
+function findMagic(dv, from) {
+  for (let o = from; o + 4 <= dv.byteLength; o++) if (dv.getUint32(o, true) === MAGIC) return o;
+  return -1;
+}
+
 // Captures from memtap can start mid-record (ring overrun), so skip ahead to
 // the next record magic whenever the stream isn't aligned.
 export function* records(buf, onSkip = () => {}) {
   const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
   for (let o = 0; o + 28 <= buf.length;) {
     if (dv.getUint32(o, true) !== MAGIC) {
-      const next = buf.indexOf(Buffer.from('SRTP'), o + 1);
+      const next = findMagic(dv, o + 1);
       if (next < 0) return;
       onSkip(next - o, next);
       o = next;
