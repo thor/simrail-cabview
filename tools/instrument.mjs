@@ -1,28 +1,38 @@
 // Instrument a SimRail screen module so it records its own bus traffic while
-// working normally: every socket event it receives is appended to a buffer
-// that is saved as tap_NNNNN.bin via the module's own write_file import.
-// The output uses the same record format as build_tap.mjs, so read_tap.mjs
-// decodes it.
+// working normally. Every socket event it receives is appended to a ring
+// buffer in the module's memory, behind a marker that an external reader
+// (tools/memtap.ps1) finds in the SimRail process and follows.
+//
+// The game's write_file doesn't land on disk, so the ring is the way out.
+//
+// Ring block layout (little endian), allocated with the module's alloc_mem:
+//   0   16 bytes  marker "SIMRAIL-CABVIEW1"
+//   16  u32       ring size
+//   20  u32       record count
+//   24  u64       write position (total bytes ever written; ring offset = pos % size)
+//   32  u32       fulfiller->socket map (SOCK_SLOTS x {ful, sock})
+//   ... ring bytes
+// Records use the tap format: u32 'SRTP', u8 socket handle, u8 kind
+// (1 join, 2 leave, 3 message), u16 0, i64 timer, u64 peer, u32 len, data.
 //
 // Works on your local copy at build time; the result is for local use only.
 //
-// usage: node tools/instrument.mjs <in.wasm> <out.wasm> [--flush-every N]
+// usage: node tools/instrument.mjs <in.wasm> <out.wasm>
 import { readFile, writeFile } from 'node:fs/promises';
 import initWabt from 'wabt';
 
-const args = process.argv.slice(2);
-const fe = args.indexOf('--flush-every');
-const FLUSH_EVERY = fe >= 0 ? Number(args.splice(fe, 2)[1]) : 50; // flush after this many records
-const [input, output] = args;
+const [input, output] = process.argv.slice(2);
 if (!input || !output) {
-  console.error('usage: node tools/instrument.mjs <in.wasm> <out.wasm> [--flush-every N]');
+  console.error('usage: node tools/instrument.mjs <in.wasm> <out.wasm>');
   process.exit(1);
 }
 
 const FEATURES = { bulk_memory: true, sign_extension: true, mutable_globals: true };
-const BUF_SIZE = 0x40000;      // capture buffer, allocated with the module's alloc_mem
-const FLUSH_AT = 0x30000;      // flush once this many bytes are buffered
+const RING_SIZE = 0x100000;    // 1 MiB
 const SOCK_SLOTS = 16;         // fulfiller -> socket handle map entries
+const MAP = 32;                // offset of the map in the block
+const RING = MAP + SOCK_SLOTS * 8;
+const MAX_RECORD = RING_SIZE / 2;
 
 const wabt = await initWabt();
 const mod = wabt.readWasm(await readFile(input), { readDebugNames: false, ...FEATURES });
@@ -40,7 +50,6 @@ const exportIndex = name => {
   return Number(m[1]);
 };
 const SOCKET_RECEIVE = importIndex('socket_receive');
-const WRITE_FILE = importIndex('write_file');
 const GET_TIMER = importIndex('get_timer');
 const ALLOC = exportIndex('alloc_mem');
 
@@ -58,7 +67,7 @@ for (const line of namedText.split('\n')) {
   if (m[2].startsWith('callback_fulfill_socket_receive')) { CALLBACK = funcIdx; break; }
 }
 if (CALLBACK < 0) throw new Error('callback_fulfill_socket_receive not found (no debug names?)');
-console.log(`socket_receive=${SOCKET_RECEIVE} write_file=${WRITE_FILE} get_timer=${GET_TIMER} alloc_mem=${ALLOC} callback=${CALLBACK}`);
+console.log(`socket_receive=${SOCKET_RECEIVE} get_timer=${GET_TIMER} alloc_mem=${ALLOC} callback=${CALLBACK}`);
 
 // 1. Route every socket_receive call through $tap_socket_receive, which
 //    remembers which socket a fulfiller belongs to.
@@ -72,77 +81,69 @@ if (!head.test(text)) throw new Error('could not locate callback body');
 text = text.replace(head, `$1    local.get 0\n    local.get 1\n    local.get 2\n    local.get 3\n    local.get 4\n    local.get 5\n    call $tap_record\n`);
 
 // 3. Append the tap functions and state before the module's closing paren.
+const marker = Buffer.from('SIMRAIL-CABVIEW1');
 const tap = `
-  (global $tap_buf (mut i32) (i32.const 0))
-  (global $tap_end (mut i32) (i32.const 0))
-  (global $tap_count (mut i32) (i32.const 0))
-  (global $tap_file (mut i32) (i32.const 0))
-  (global $tap_map (mut i32) (i32.const 0))
+  (global $tap (mut i32) (i32.const 0))
   (func $tap_init
-    (if (global.get $tap_buf) (then (return)))
-    (global.set $tap_buf (call ${ALLOC} (i32.const ${BUF_SIZE + 32 + SOCK_SLOTS * 8})))
-    ;; layout: [name "tap_00000.bin" 16 bytes][map ${SOCK_SLOTS} x {ful, sock}][records...]
-    (i64.store (global.get $tap_buf) (i64.const 0x3030305f706174))      ;; "tap_000"
-    (i64.store offset=7 (global.get $tap_buf) (i64.const 0x6e69622e3030))  ;; "00.bin"
-    (global.set $tap_map (i32.add (global.get $tap_buf) (i32.const 16)))
-    (memory.fill (global.get $tap_map) (i32.const 0) (i32.const ${SOCK_SLOTS * 8}))
-    (global.set $tap_buf (i32.add (global.get $tap_map) (i32.const ${SOCK_SLOTS * 8})))
-    (global.set $tap_end (global.get $tap_buf)))
+    (if (global.get $tap) (then (return)))
+    (global.set $tap (call ${ALLOC} (i32.const ${RING + RING_SIZE})))
+    (memory.fill (global.get $tap) (i32.const 0) (i32.const ${RING}))
+    (i32.store offset=16 (global.get $tap) (i32.const ${RING_SIZE}))
+    ;; marker last, so a reader never sees a half-initialised block
+    (i64.store offset=8 (global.get $tap) (i64.const 0x${marker.readBigUInt64LE(8).toString(16)}))
+    (i64.store (global.get $tap) (i64.const 0x${marker.readBigUInt64LE(0).toString(16)})))
+  (func $tap_slot (param $ful i32) (result i32)
+    (i32.add (i32.add (global.get $tap) (i32.const ${MAP}))
+      (i32.shl (i32.rem_u (i32.shr_u (local.get $ful) (i32.const 3)) (i32.const ${SOCK_SLOTS})) (i32.const 3))))
   (func $tap_socket_receive (param $sock i32) (param $fn i32) (param $cancel i32) (param $ful i32)
     (local $slot i32)
     (call $tap_init)
-    ;; slot = (ful >> 3) % SLOTS; collisions just overwrite
-    (local.set $slot (i32.add (global.get $tap_map)
-      (i32.shl (i32.rem_u (i32.shr_u (local.get $ful) (i32.const 3)) (i32.const ${SOCK_SLOTS})) (i32.const 3))))
+    (local.set $slot (call $tap_slot (local.get $ful)))
     (i32.store (local.get $slot) (local.get $ful))
     (i32.store offset=4 (local.get $slot) (local.get $sock))
     (call ${SOCKET_RECEIVE} (local.get $sock) (local.get $fn) (local.get $cancel) (local.get $ful)))
   (func $tap_sock_of (param $ful i32) (result i32)
     (local $slot i32)
-    (local.set $slot (i32.add (global.get $tap_map)
-      (i32.shl (i32.rem_u (i32.shr_u (local.get $ful) (i32.const 3)) (i32.const ${SOCK_SLOTS})) (i32.const 3))))
+    (local.set $slot (call $tap_slot (local.get $ful)))
     (if (result i32) (i32.eq (i32.load (local.get $slot)) (local.get $ful))
       (then (i32.load offset=4 (local.get $slot)))
-      (else (i32.const 0))))
+      (else (i32.const 255))))
+  ;; Copy len bytes from src into the ring at pos, wrapping at the end, and
+  ;; return the new position. The caller publishes it once the record is complete.
+  (func $tap_write (param $pos i64) (param $src i32) (param $len i32) (result i64)
+    (local $off i32) (local $first i32) (local $ring i32)
+    (local.set $ring (i32.add (global.get $tap) (i32.const ${RING})))
+    (local.set $off (i32.wrap_i64 (i64.rem_u (local.get $pos) (i64.const ${RING_SIZE}))))
+    (local.set $first (i32.sub (i32.const ${RING_SIZE}) (local.get $off)))
+    (if (i32.gt_u (local.get $first) (local.get $len)) (then (local.set $first (local.get $len))))
+    (memory.copy (i32.add (local.get $ring) (local.get $off)) (local.get $src) (local.get $first))
+    (memory.copy (local.get $ring) (i32.add (local.get $src) (local.get $first))
+                 (i32.sub (local.get $len) (local.get $first)))
+    (i64.add (local.get $pos) (i64.extend_i32_u (local.get $len))))
   (func $tap_record (param $ful i32) (param $kind i32) (param $lo i32) (param $hi i32) (param $data i32) (param $len i32)
-    (local $p i32)
+    (local $h i32)
     (call $tap_init)
     (if (i32.ne (local.get $kind) (i32.const 3)) (then (local.set $len (i32.const 0))))
-    (if (i32.gt_u (local.get $len) (i32.const ${BUF_SIZE - 64})) (then (local.set $len (i32.const ${BUF_SIZE - 64}))))
-    (if (i32.gt_u (i32.add (i32.sub (global.get $tap_end) (global.get $tap_buf)) (i32.add (local.get $len) (i32.const 28)))
-                  (i32.const ${BUF_SIZE}))
-      (then (call $tap_flush)))
-    (local.set $p (global.get $tap_end))
-    (i32.store (local.get $p) (i32.const 0x50545253))
-    (i32.store8 offset=4 (local.get $p) (call $tap_sock_of (local.get $ful)))
-    (i32.store8 offset=5 (local.get $p) (local.get $kind))
-    (i32.store16 offset=6 (local.get $p) (i32.const 0))
-    (i64.store offset=8 (local.get $p) (call ${GET_TIMER}))
-    (i32.store offset=16 (local.get $p) (local.get $lo))
-    (i32.store offset=20 (local.get $p) (local.get $hi))
-    (i32.store offset=24 (local.get $p) (local.get $len))
-    (memory.copy (i32.add (local.get $p) (i32.const 28)) (local.get $data) (local.get $len))
-    (global.set $tap_end (i32.add (local.get $p) (i32.add (local.get $len) (i32.const 28))))
-    (global.set $tap_count (i32.add (global.get $tap_count) (i32.const 1)))
-    (if (i32.or (i32.ge_u (global.get $tap_count) (i32.const ${FLUSH_EVERY}))
-                (i32.gt_u (i32.sub (global.get $tap_end) (global.get $tap_buf)) (i32.const ${FLUSH_AT})))
-      (then (call $tap_flush))))
-  (func $tap_flush
-    (local $n i32) (local $i i32) (local $name i32)
-    (if (i32.eq (global.get $tap_end) (global.get $tap_buf)) (then (return)))
-    (local.set $name (i32.sub (global.get $tap_buf) (i32.const ${16 + SOCK_SLOTS * 8})))
-    (global.set $tap_file (i32.add (global.get $tap_file) (i32.const 1)))
-    (local.set $n (global.get $tap_file))
-    (local.set $i (i32.const 8))
-    (loop $digits
-      (i32.store8 (i32.add (local.get $name) (local.get $i)) (i32.add (i32.const 48) (i32.rem_u (local.get $n) (i32.const 10))))
-      (local.set $n (i32.div_u (local.get $n) (i32.const 10)))
-      (local.set $i (i32.sub (local.get $i) (i32.const 1)))
-      (br_if $digits (i32.ge_u (local.get $i) (i32.const 4))))
-    (drop (call ${WRITE_FILE} (local.get $name) (i32.const 13)
-      (global.get $tap_buf) (i32.sub (global.get $tap_end) (global.get $tap_buf))))
-    (global.set $tap_end (global.get $tap_buf))
-    (global.set $tap_count (i32.const 0)))
+    (if (i32.gt_u (local.get $len) (i32.const ${MAX_RECORD})) (then (local.set $len (i32.const ${MAX_RECORD}))))
+    ;; scratch space for the 28-byte record header, allocated once
+    (local.set $h (global.get $tap_hdr))
+    (if (i32.eqz (local.get $h)) (then
+      (local.set $h (call ${ALLOC} (i32.const 32)))
+      (global.set $tap_hdr (local.get $h))))
+    (i32.store (local.get $h) (i32.const 0x50545253))
+    (i32.store8 offset=4 (local.get $h) (call $tap_sock_of (local.get $ful)))
+    (i32.store8 offset=5 (local.get $h) (local.get $kind))
+    (i32.store16 offset=6 (local.get $h) (i32.const 0))
+    (i64.store offset=8 (local.get $h) (call ${GET_TIMER}))
+    (i32.store offset=16 (local.get $h) (local.get $lo))
+    (i32.store offset=20 (local.get $h) (local.get $hi))
+    (i32.store offset=24 (local.get $h) (local.get $len))
+    (i64.store offset=24 (global.get $tap)
+      (call $tap_write
+        (call $tap_write (i64.load offset=24 (global.get $tap)) (local.get $h) (i32.const 28))
+        (local.get $data) (local.get $len)))
+    (i32.store offset=20 (global.get $tap) (i32.add (i32.load offset=20 (global.get $tap)) (i32.const 1))))
+  (global $tap_hdr (mut i32) (i32.const 0))
 `;
 text = text.replace(/\)\s*$/, `${tap})\n`);
 
