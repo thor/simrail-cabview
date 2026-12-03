@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { feedUrlFor } from './screens.mjs';
+import { SCREENS, feedUrlFor, parseSelection, regionOf } from './screens.mjs';
 
 const BASE = 'http://pc:8080/web/view.html';
 const url = (search, fallback) => {
@@ -18,4 +18,20 @@ test('feedUrlFor: feed=capture / feed=live / per-module override / URL', () => {
   assert.equal(url('feed=live', 'capture'), '/feed/live?module=dmi');
   assert.equal(url('feed=capture&dmi.feed=live', 'capture'), '/feed/live?module=dmi');
   assert.equal(url('feed=/x/y', 'live'), '/x/y?module=dmi');
+});
+
+test('screens: Impuls 2 = 36wed main display + ETCS DMI', () => {
+  assert.deepEqual(regionOf('36wed', 'main'), [0, 0, 1024, 768]);
+  assert.deepEqual(parseSelection('36wed:main,dmi:dmi'), [
+    { module: '36wed', id: 'main', label: 'Impuls 2 main display', region: [0, 0, 1024, 768] },
+    { module: 'dmi', id: 'dmi', label: 'ETCS DMI', region: [0, 0, 640, 480] },
+  ]);
+});
+
+test('screens: ids unique per module, regions are x, y, w, h', () => {
+  for (const [module, list] of Object.entries(SCREENS)) {
+    assert.match(module, /^[a-z0-9_]+$/);
+    assert.equal(new Set(list.map(s => s.id)).size, list.length, module);
+    for (const s of list) assert.ok(s.region.length === 4 && s.region[2] > 0 && s.region[3] > 0, `${module}:${s.id}`);
+  }
 });
