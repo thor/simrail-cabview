@@ -95,6 +95,13 @@ public static class MemTap
         return true;
     }
 
+    // Bytes in use in the prologue (it fills up after the block is found), or -1.
+    public static int PrologueUsed(IntPtr h, long block)
+    {
+        var hdr = new byte[HEADER];
+        return Read(h, block, hdr, HEADER) ? (int)BitConverter.ToUInt32(hdr, 36) : -1;
+    }
+
     // Writes the prologue (first records, never overwritten) to the stream.
     public static int SavePrologue(IntPtr h, long block, Stream output)
     {
