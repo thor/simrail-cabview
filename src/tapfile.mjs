@@ -1,31 +1,3 @@
-// Parser for tap capture streams (build_tap.mjs, instrument.mjs, memtap.ps1).
-//
-// Record: u32 'SRTP', u8 socket, u8 kind, u16 0, i64 timer, u64 peer, u32 len, data.
-
-export const KIND = { 1: 'join', 2: 'leave', 3: 'msg', 4: 'input' };
-const MAGIC = 0x50545253;
-
-// Captures from memtap can start mid-record (ring overrun), so skip ahead to
-// the next record magic whenever the stream isn't aligned.
-export function* records(buf, onSkip = () => {}) {
-  const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
-  for (let o = 0; o + 28 <= buf.length;) {
-    if (dv.getUint32(o, true) !== MAGIC) {
-      const next = buf.indexOf(Buffer.from('SRTP'), o + 1);
-      if (next < 0) return;
-      onSkip(next - o, next);
-      o = next;
-      continue;
-    }
-    const len = dv.getUint32(o + 24, true);
-    if (o + 28 + len > buf.length) return;
-    yield {
-      sock: dv.getUint8(o + 4),
-      kind: dv.getUint8(o + 5),
-      timer: dv.getBigInt64(o + 8, true),
-      peer: dv.getBigUint64(o + 16, true),
-      data: buf.subarray(o + 28, o + 28 + len),
-    };
-    o += 28 + len;
-  }
-}
+// Kept for the Node tools: records() over a Buffer yields Buffer data,
+// so readUInt32LE and friends still work. See src/tap.mjs.
+export { KIND, records } from './tap.mjs';
