@@ -3,7 +3,7 @@
 // usage: node tools/read_tap.mjs <file-or-dir> [--sockets pyscreen,io] [--hex N] [--summary]
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { records as recordsOf, KIND } from '../src/tapfile.mjs';
+import { records as recordsOf, KIND } from '../src/tap.mjs';
 
 const args = process.argv.slice(2);
 const opt = (name, def) => { const i = args.indexOf(name); return i >= 0 ? args.splice(i, 2)[1] : def; };

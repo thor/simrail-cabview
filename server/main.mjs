@@ -13,7 +13,8 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { dirname, extname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { inside, SCREENS } from '../src/node/files.mjs';
+import { inside, screensDir } from '../src/node/files.mjs';
+import { pickBlock } from '../src/node/capture.mjs';
 import { GameAssets } from './assets.mjs';
 import { captureReplayStream, writeTapStream } from './capture-stream.mjs';
 
@@ -22,7 +23,7 @@ const { values: args } = parseArgs({
     port: { type: 'string', default: '8080' },
     lan: { type: 'boolean', default: false },
     capture: { type: 'string' },
-    screens: { type: 'string', default: SCREENS },
+    screens: { type: 'string', default: screensDir() },
   },
 });
 
@@ -55,17 +56,19 @@ async function handle(req, res) {
     const list = await assets.manifest(m[1]);
     return list ? send(res, 200, JSON.stringify(list), 'application/json') : send(res, 404, 'no such module');
   }
-  if ((m = path.match(/^\/game\/file\/(.+)$/))) {
-    const bytes = await assets.file(m[1]);
-    return bytes ? send(res, 200, bytes, typeOf(m[1])) : send(res, 404, 'no such file');
+  if ((m = path.match(/^\/game\/file\/([^/]+)\/(.+)$/))) {
+    const bytes = await assets.file(m[1], m[2]);
+    return bytes ? send(res, 200, bytes, typeOf(m[2])) : send(res, 404, 'no such file');
   }
   if (path === '/feed/capture') {
     if (!args.capture) return send(res, 404, 'server started without --capture');
+    const q = url.searchParams;
+    let block;
+    try { block = pickBlock(args.capture, q.get('block') ?? undefined); } catch (e) { return send(res, 404, e.message); }
     const ac = new AbortController();
     res.on('close', () => ac.abort());
-    const q = url.searchParams;
     return writeTapStream(req, res, captureReplayStream(args.capture, {
-      from: Number(q.get('from') ?? 0), to: Number(q.get('to') ?? Infinity), speed: Number(q.get('speed') ?? 1),
+      block, from: Number(q.get('from') ?? 0), to: Number(q.get('to') ?? Infinity), speed: Number(q.get('speed') ?? 1),
       loop: q.get('loop') !== '0', signal: ac.signal,
     }));
   }

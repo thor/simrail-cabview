@@ -1,16 +1,23 @@
-// Read a memtap capture session (captures/<session>/{prologue,ring}_*.bin).
+// Read memtap capture sessions: captures/<session>/{prologue,ring}_<block>.bin,
+// one block per instrumented module instance.
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { records } from '../tap.mjs';
-import { replayable } from '../host/feed.mjs';
 
-export const captureFiles = dir =>
-  readdirSync(dir).filter(f => /^(prologue|ring)_.*\.bin$/.test(f)).sort().map(f => join(dir, f));
+const FILE = /^(prologue|ring)_(.+)\.bin$/;
 
-// All records of a session, prologue first, as stored.
-export function* captureRecords(dir) {
-  for (const f of captureFiles(dir)) yield* records(new Uint8Array(readFileSync(f)));
+// Block addresses of a session, sorted.
+export const captureBlocks = dir =>
+  [...new Set(readdirSync(dir).map(f => FILE.exec(f)?.[2]).filter(Boolean))].sort();
+
+// The only block, or the one whose address contains `wanted`; throws with the list otherwise.
+export function pickBlock(dir, wanted) {
+  const blocks = captureBlocks(dir);
+  const hits = wanted ? blocks.filter(b => b.includes(wanted)) : blocks;
+  if (hits.length === 1) return hits[0];
+  throw new Error(`${dir}: ${hits.length ? 'several' : 'no'} capture blocks${wanted ? ` match ${wanted}` : ''}; pick one of: ${blocks.join(', ')}`);
 }
 
-// Records in replay order (see replayable): { from } in ms.
-export const captureReplay = (dir, options) => replayable(captureRecords(dir), options);
+// [prologue, ring] of a block (either undefined if missing), for blockRecords().
+export const blockStreams = (dir, block) => ['prologue', 'ring'].map(p => {
+  try { return new Uint8Array(readFileSync(join(dir, `${p}_${block}.bin`))); } catch { return undefined; }
+});

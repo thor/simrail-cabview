@@ -3,8 +3,17 @@
 // server/capture-stream.mjs, and parsed again in the browser.
 //
 // Record: u32 'SRTP', u8 socket, u8 kind, u16 0, i64 timer, u64 peer, u32 len, data.
+// Parsed records are { sock, kind, timer: bigint, peer: bigint, data: Uint8Array }.
+//
+// peer is the bus peer as the guest sees it: low u32 = tag (e.g. 'SRC_' as a
+// big-endian u32), high u32 = index (unique per bus). Kind 8 ('open') is
+// written by instrumented builds on open_socket: own tag in peer, channel
+// name as data.
 
-export const KIND = { 1: 'join', 2: 'leave', 3: 'msg', 4: 'input', 5: 'send_to', 6: 'broadcast', 7: 'broadcast_tid' };
+export const KIND = { 1: 'join', 2: 'leave', 3: 'msg', 4: 'input', 5: 'send_to', 6: 'broadcast', 7: 'broadcast_tid', 8: 'open' };
+
+export const peerParts = peer => ({ tag: Number(BigInt(peer) & 0xffffffffn), index: Number(BigInt(peer) >> 32n) });
+export const peerOf = (tag, index) => BigInt(tag >>> 0) | (BigInt(index >>> 0) << 32n);
 export const HEADER_SIZE = 28;
 export const MAX_RECORD = 1 << 20; // larger lengths mean a false magic match
 const MAGIC = 0x50545253; // 'SRTP' little-endian
@@ -58,6 +67,24 @@ export function* records(buf, onSkip = () => {}) {
     if (!r) return;
     yield r.record;
     o = r.next;
+  }
+}
+
+// Records of one capture block: [prologue, ring] streams (either may be
+// missing). The ring repeats the prologue: if it starts with the same bytes
+// (it hasn't wrapped), the prologue is skipped; otherwise ring records older
+// than the prologue's last one are dropped.
+export function* blockRecords(streams) {
+  const [pro, ring] = streams;
+  const prefix = pro && ring && ring.length >= pro.length && pro.every((b, i) => ring[i] === b);
+  let last = -1n;
+  for (const stream of prefix ? [ring] : streams) {
+    if (!stream) continue;
+    for (const r of records(stream)) {
+      if (r.timer < last) continue;
+      last = r.timer;
+      yield r;
+    }
   }
 }
 

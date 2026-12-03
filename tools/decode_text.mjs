@@ -10,7 +10,7 @@
 // Kinds: join, leave, msg (received), send_to, broadcast, broadcast_tid (sent),
 // open (open_socket: own tag and channel name; instrument.mjs builds from 2026-12).
 import { readFileSync, readdirSync } from 'node:fs';
-import { blockRecords } from '../src/tapfile.mjs';
+import { blockRecords } from '../src/tap.mjs';
 import { tagName, tagValue } from '../src/host/bus.mjs';
 
 const argv = process.argv.slice(2);

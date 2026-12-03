@@ -5,12 +5,14 @@
 //   module  screen module name (default traxx_renderer)
 //   region  full | main | speedo | radio (traxx_renderer sheet regions), or x,y,w,h
 //   feed    record stream URL (default /feed/capture)
-//   from, to, speed, loop   passed to the capture stream
+//   block, from, to, speed, loop   passed to the capture stream
 //   scale   canvas pixels per display unit (default 1)
 //   maxtex  pretend MAX_TEXTURE_SIZE is lower (tests atlas downsampling)
 import { loadScreen } from '../src/host/screen.mjs';
-import { WallClock } from '../src/host/clock.mjs';
-import { FeedPlayer } from '../src/host/feed.mjs';
+import { ManualClock } from '../src/host/timers.mjs';
+import { Bus } from '../src/host/bus.mjs';
+import { step } from '../src/host/loop.mjs';
+import { Feed } from '../src/host/feed.mjs';
 import { HttpFileSource } from './files.mjs';
 import { WebGLRenderer } from './renderer.mjs';
 import { httpTapStream } from './feed.mjs';
@@ -29,7 +31,7 @@ const regionArg = q.get('region') ?? 'full';
 const region = REGIONS[regionArg] ?? (/^\d+(,\d+){3}$/.test(regionArg) ? regionArg.split(',').map(Number) : null);
 const view = region && { x: region[0], y: region[1], w: region[2], h: region[3] };
 const feedUrl = new URL(q.get('feed') ?? '/feed/capture', location.href);
-for (const k of ['from', 'to', 'speed', 'loop']) if (q.has(k)) feedUrl.searchParams.set(k, q.get(k));
+for (const k of ['block', 'from', 'to', 'speed', 'loop']) if (q.has(k)) feedUrl.searchParams.set(k, q.get(k));
 
 const status = document.getElementById('status');
 const stats = { frames: 0, records: 0, error: null };
@@ -42,40 +44,50 @@ async function main() {
   let lastDraw = null;
 
   show(`loading ${moduleName}...`);
-  const files = new HttpFileSource();
+  const files = new HttpFileSource(moduleName);
   const [wasm, manifest] = await Promise.all([
     WebAssembly.compileStreaming(fetch(`/game/module/${moduleName}.wasm`)),
     fetch(`/game/manifest/${moduleName}`).then(r => r.json()),
   ]);
   await files.preload(manifest);
 
+  // The guest's clock follows animation-frame time; delay() timers fire and
+  // bus traffic is delivered only inside step(), like in the Node hosts.
+  const clock = new ManualClock();
   const screen = await loadScreen(wasm, {
-    files,
-    clock: new WallClock(),
-    textures: renderer,
-    onPresent: draw => {
-      lastDraw = draw;
-      stats.frames++;
-      renderer.draw(draw, view, scale);
+    name: moduleName, files, clock, bus: new Bus(),
+    ui: {
+      textures: renderer,
+      presenter: {
+        present: draw => {
+          lastDraw = draw;
+          stats.frames++;
+          renderer.draw(draw, view, scale);
+        },
+      },
     },
     log: text => console.debug(`[${moduleName}] ${text}`),
     onMissing: (ns, name) => console.debug(`no host import ${ns}.${name}, returning 0`),
   });
   if (!screen.ui) throw new Error(`${moduleName} has no UI (simrail_ui_v1)`);
-  window.cabview = { screen, renderer, files, stats, get lastDraw() { return lastDraw; } };
+  screen.start();
+  window.cabview = { screen, renderer, files, stats, clock, get lastDraw() { return lastDraw; } };
 
-  const player = new FeedPlayer(screen.sockets);
+  // Records arrive asynchronously; push() only queues them (the next step()
+  // delivers), so the guest is never entered from the stream reader.
+  const feed = new Feed(screen.base);
   (async () => {
     for await (const r of httpTapStream(feedUrl)) {
-      player.push(r);
+      feed.push(r);
       stats.records++;
     }
     console.info('feed ended');
   })().catch(e => { stats.error = e; console.error(e); });
 
-  const tick = () => {
-    screen.timers.fireDue();
-    screen.ui.requestFrame();
+  let last = performance.now();
+  const tick = now => {
+    step(clock, [screen], Math.max(0, now - last));
+    last = now;
     show(`${moduleName} ${regionArg} | frames ${stats.frames} | records ${stats.records}` +
       (files.misses.length ? ` | sync reads ${files.misses.length}` : '') + (stats.error ? ` | feed: ${stats.error.message}` : '') +
       (renderer.error ? ` | ${renderer.error}` : '') + (renderer.downsampled ? ' | atlas downsampled' : ''));

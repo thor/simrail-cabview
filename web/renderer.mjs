@@ -1,5 +1,5 @@
 // WebGL (1.0, GLSL 100) renderer for ImGui draw data read by
-// src/imgui_draw.mjs. Also the TextureStore for src/host/ui.mjs, so atlas
+// src/imgui_draw.mjs. Also the TextureStore for src/host/ui_abi.mjs, so atlas
 // uploads go straight to the GPU.
 import { VERT_SIZE } from '../src/imgui_draw.mjs';
 
