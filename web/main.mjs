@@ -4,7 +4,8 @@
 // URL parameters:
 //   module  screen module name (default traxx_renderer)
 //   region  full, a screen id of the module (web/screens.mjs), or x,y,w,h
-//   feed    record stream URL (default /feed/capture; live = /feed/live)
+//   feed    live (/feed/live), capture (/feed/capture) or a record stream URL;
+//           default: the server's (live unless it runs with --capture only)
 //   block, from, to, speed, loop   passed to the capture stream
 //   scale   canvas pixels per display unit (default: fit the window in
 //           device pixels, web/fit.mjs)
@@ -18,7 +19,7 @@ import { Feed } from '../src/host/feed.mjs';
 import { QUEUE_LIMIT } from '../src/host/base_abi.mjs';
 import { HttpFileSource } from './files.mjs';
 import { WebGLRenderer } from './renderer.mjs';
-import { httpTapStream, isLiveFeed, reloadWhenLive } from './feed.mjs';
+import { httpTapStream, isLiveFeed, reloadWhenLive, defaultFeed } from './feed.mjs';
 import { attachInput } from './input.mjs';
 import { DEFAULT_MODULE, regionOf, feedUrlFor } from './screens.mjs';
 import { fixedScale, deviceSize, frameFor } from './fit.mjs';
@@ -29,7 +30,7 @@ const scale = fixedScale(q);
 const regionArg = q.get('region') ?? 'full';
 const region = regionOf(moduleName, regionArg);
 const view = region && { x: region[0], y: region[1], w: region[2], h: region[3] };
-const feedUrl = feedUrlFor(moduleName, q);
+const feedUrl = feedUrlFor(moduleName, q, await defaultFeed());
 
 const status = document.getElementById('status');
 const stats = { frames: 0, records: 0, error: null };

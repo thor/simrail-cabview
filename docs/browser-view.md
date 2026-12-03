@@ -2,17 +2,33 @@
 
 The cab view in a browser: the original screen module runs in the page on the
 same host core as the Node tools (see [architecture.md](architecture.md)), is
-fed a capture replay over a chunked HTTP stream, and draws with WebGL.
+fed the live relay or a capture replay over a chunked HTTP stream, and draws
+with WebGL.
 
 ## Run
 
 ```powershell
-node server/main.mjs --capture captures\<session> [--port 8080] [--lan] [--screens <...\StreamingAssets\screens>]
+node server/main.mjs --live captures [--port 8080] [--lan] [--screens <...\StreamingAssets\screens>]
+# open http://127.0.0.1:8080/   (the screen picker, live)
+node server/main.mjs --capture captures\<session>
 # open http://127.0.0.1:8080/web/index.html?from=40000
 ```
 
 `--screens` defaults to `SIMRAIL_SCREENS` or the E: Steam library path.
 Stop the server with Ctrl+C. `/` redirects to the screen picker.
+
+**Which feed a page uses:** its `feed` parameter (`live`, `capture` or a
+record stream URL); without one, the server's default (`/feed/default`):
+
+| Server runs with | Default feed | Capture playback |
+|---|---|---|
+| `--live` | live | not available |
+| `--capture` | capture | default |
+| both | live | `feed=capture` (e.g. `/web/picker.html?feed=capture&from=40000`) |
+| neither | live (the page says `server started without --live` and waits) | not available |
+
+So the URLs need no `feed` for the server's own mode; links between pages
+(picker, view, back link) keep whatever parameters the page has.
 
 ### Screens, picker and multi-screen view
 
@@ -72,7 +88,7 @@ URL parameters of `web/index.html`:
 | `speed` | playback rate (default 1) |
 | `loop=0` | don't loop (default loops) |
 | `status=0` | hide the status line |
-| `feed` | record stream URL (default `/feed/capture`); `live` = `/feed/live` |
+| `feed` | `live` (`/feed/live`), `capture` (`/feed/capture`) or a record stream URL; default: the server's, see "Which feed a page uses" |
 | `maxtex` | pretend `MAX_TEXTURE_SIZE` is lower (tests atlas downsampling) |
 | `input` | `1` forwards touches to the module, `tap` ignores swipes (see [input.md](input.md)); off by default |
 
@@ -90,8 +106,9 @@ restore at the end: [capture.md](capture.md#one-command-mise-run-live).
 ```powershell
 .\tools\memtap.ps1                                 # in the game's cab; writes captures\<session>
 node server/main.mjs --live captures               # follows the newest session
-# open http://127.0.0.1:8080/web/picker.html?feed=live   (each module gets its own block)
-#      http://127.0.0.1:8080/web/index.html?feed=live&module=dmi&region=dmi
+# open http://127.0.0.1:8080/   (picker; each module gets its own block)
+#      http://127.0.0.1:8080/web/view.html?screens=dmi:dmi
+#      http://127.0.0.1:8080/web/index.html?module=dmi&region=dmi
 ```
 
 - `--live` takes a session folder or a folder of sessions; with the latter,
@@ -143,6 +160,7 @@ refuses anything outside its root; module names must match `[a-z0-9_]+`.
 | `/feed/capture?block&from&to&speed&loop` | one capture block's received records as a paced tap-record stream (`server/capture-stream.mjs`) |
 | `/feed/live?block&module` | the live block's history, then its new records as memtap writes them (`server/live-stream.mjs`) |
 | `/feed/live/blocks?block&module` | JSON: the followed session, its blocks (`tags` from open records, size, mtime) and the block `/feed/live` would pick |
+| `/feed/default` | JSON `{ feed, live, capture }`: the feed of pages without `feed` (`live` unless only `--capture`), and which feeds the server has |
 | `/web/...`, `/src/...` | the pages and the shared host code |
 | `/` | redirect to `/web/picker.html` |
 
