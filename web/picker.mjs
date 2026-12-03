@@ -110,8 +110,9 @@ if (live) {
   let last = performance.now();
   const tick = now => {
     step(clock, guests.map(g => g.screen), Math.min(Math.max(0, now - last), 250));
+    for (const g of guests) g.stepped();
     last = now;
-    $('status').textContent = guests.map(g => `${g.name} ${g.stats.frames}f` + (g.stats.error ? ` (feed: ${g.stats.error.message})` : '')).join(' | ');
+    $('status').textContent = guests.map(g => `${g.name} ${g.gate.shown ? '' : 'catching up '}${g.stats.frames}f` + (g.stats.error ? ` (feed: ${g.stats.error.message})` : '')).join(' | ');
     requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);

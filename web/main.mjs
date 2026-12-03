@@ -16,10 +16,9 @@ import { ManualClock } from '../src/host/timers.mjs';
 import { Bus } from '../src/host/bus.mjs';
 import { step } from '../src/host/loop.mjs';
 import { Feed } from '../src/host/feed.mjs';
-import { QUEUE_LIMIT } from '../src/host/base_abi.mjs';
 import { HttpFileSource } from './files.mjs';
 import { WebGLRenderer } from './renderer.mjs';
-import { httpTapStream, isLiveFeed, reloadWhenLive, defaultFeed } from './feed.mjs';
+import { readFeed, JoinGate, isLiveFeed, reloadWhenLive, defaultFeed } from './feed.mjs';
 import { attachInput } from './input.mjs';
 import { DEFAULT_MODULE, regionOf, feedUrlFor } from './screens.mjs';
 import { fixedScale, deviceSize, frameFor } from './fit.mjs';
@@ -31,6 +30,8 @@ const regionArg = q.get('region') ?? 'full';
 const region = regionOf(moduleName, regionArg);
 const view = region && { x: region[0], y: region[1], w: region[2], h: region[3] };
 const feedUrl = feedUrlFor(moduleName, q, await defaultFeed());
+// Live feed: the history is delivered but not shown (web/feed.mjs).
+const gate = new JoinGate(isLiveFeed(feedUrl));
 
 const status = document.getElementById('status');
 const stats = { frames: 0, records: 0, error: null };
@@ -71,7 +72,7 @@ async function main() {
         present: draw => {
           lastDraw = draw;
           stats.frames++;
-          render();
+          if (gate.shown) render();
         },
       },
     },
@@ -82,29 +83,25 @@ async function main() {
   screen.start();
   const input = q.has('input') && q.get('input') !== '0'
     ? attachInput(canvas, screen, { view, scale: () => renderer.scale, origin: () => renderer.origin, draw: () => lastDraw, mode: q.get('input') === 'tap' ? 'tap' : 'direct' }) : null;
-  window.cabview = { screen, renderer, files, stats, clock, input, get lastDraw() { return lastDraw; } };
+  window.cabview = { screen, renderer, files, stats, clock, input, gate, get lastDraw() { return lastDraw; } };
 
   // Records arrive asynchronously; push() only queues them (the next step()
-  // delivers), so the guest is never entered from the stream reader.
+  // delivers), so the guest is never entered from the stream reader. The
+  // reader waits for step() to drain the queues before they reach
+  // QUEUE_LIMIT (the head of a capture, the live history).
   const feed = new Feed(screen.base);
-  (async () => {
-    for await (const r of httpTapStream(feedUrl)) {
-      feed.push(r);
-      stats.records++;
-      // Backpressure: the head of a capture (records before `from`) arrives
-      // at once; let step() drain the queues before they reach QUEUE_LIMIT.
-      while (screen.base.queued() >= QUEUE_LIMIT / 2) await new Promise(requestAnimationFrame);
-    }
-    console.info('feed ended');
-  })().catch(e => { stats.error = e; console.error(e); })
+  readFeed(feedUrl, { feed, stats, gate })
+    .then(() => console.info('feed ended'))
+    .catch(e => { stats.error = e; console.error(e); })
     .then(() => isLiveFeed(feedUrl) && reloadWhenLive(feedUrl));
 
   let last = performance.now();
   const tick = now => {
     // Clamped: after a hidden tab, don't replay every periodic timer tick.
     step(clock, [screen], Math.min(Math.max(0, now - last), 250), { beforeFrame: () => input?.flush() });
+    if (gate.stepped()) render();
     last = now;
-    show(`${moduleName} ${regionArg} | frames ${stats.frames} | records ${stats.records}` +
+    show(`${moduleName} ${regionArg} | ${gate.shown ? '' : 'catching up | '}frames ${stats.frames} | records ${stats.records}` +
       (files.misses.length ? ` | sync reads ${files.misses.length}` : '') + (stats.error ? ` | feed: ${stats.error.message}` : '') +
       (screen.base.dropped || feed.dropped ? ` | dropped ${screen.base.dropped}/${feed.dropped}` : '') +
       (renderer.error ? ` | ${renderer.error}` : '') + (renderer.downsampled ? ' | atlas downsampled' : ''));

@@ -125,9 +125,10 @@ for (const [name, m] of modules) {
 
 let last = performance.now();
 const tick = now => {
-  const screens = [...modules.values()].filter(m => m.guest).map(m => m.guest.screen);
+  const guests = [...modules.values()].filter(m => m.guest).map(m => m.guest);
   // Clamped: after a hidden tab, don't replay every periodic timer tick.
-  step(clock, screens, Math.min(Math.max(0, now - last), 250));
+  step(clock, guests.map(g => g.screen), Math.min(Math.max(0, now - last), 250));
+  for (const g of guests) g.stepped();
   last = now;
   const m = modules.get(current().module);
   show(`${at + 1}/${selection.length} ${current().id} | ` + (m.guest ? guestStatus(m.guest, m.renderer)
