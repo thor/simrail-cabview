@@ -1,0 +1,84 @@
+// Browser cab view: runs a screen module on the shared host core, feeds it
+// tap records and draws its frames with WebGL once per animation frame.
+//
+// URL parameters:
+//   module  screen module name (default traxx_renderer)
+//   region  full | main | speedo | radio (traxx_renderer sheet regions), or x,y,w,h
+//   feed    record stream URL (default /feed/capture)
+//   from, speed, loop   passed to the capture stream
+//   scale   canvas pixels per display unit (default 1)
+import { loadScreen } from '../src/host/screen.mjs';
+import { WallClock } from '../src/host/clock.mjs';
+import { FeedPlayer } from '../src/host/feed.mjs';
+import { HttpFileSource } from './files.mjs';
+import { WebGLRenderer } from './renderer.mjs';
+import { httpTapStream } from './feed.mjs';
+
+// Screen regions on the 2048x2048 E186 sheet (x, y, w, h).
+const REGIONS = {
+  main: [120, 40, 1160, 880],
+  speedo: [120, 1030, 1160, 870],
+  radio: [1280, 12, 480, 292],
+};
+
+const q = new URLSearchParams(location.search);
+const moduleName = q.get('module') ?? 'traxx_renderer';
+const scale = Number(q.get('scale') ?? 1);
+const regionArg = q.get('region') ?? 'full';
+const region = REGIONS[regionArg] ?? (/^\d+(,\d+){3}$/.test(regionArg) ? regionArg.split(',').map(Number) : null);
+const view = region && { x: region[0], y: region[1], w: region[2], h: region[3] };
+const feedUrl = new URL(q.get('feed') ?? '/feed/capture', location.href);
+for (const k of ['from', 'speed', 'loop']) if (q.has(k)) feedUrl.searchParams.set(k, q.get(k));
+
+const status = document.getElementById('status');
+const stats = { frames: 0, records: 0, error: null };
+const show = text => { status.textContent = text; };
+
+async function main() {
+  const renderer = new WebGLRenderer(document.getElementById('screen'));
+  let lastDraw = null;
+
+  show(`loading ${moduleName}...`);
+  const files = new HttpFileSource();
+  const [wasm, manifest] = await Promise.all([
+    WebAssembly.compileStreaming(fetch(`/game/module/${moduleName}.wasm`)),
+    fetch(`/game/manifest/${moduleName}`).then(r => r.json()),
+  ]);
+  await files.preload(manifest);
+
+  const screen = await loadScreen(wasm, {
+    files,
+    clock: new WallClock(),
+    textures: renderer,
+    onPresent: draw => {
+      lastDraw = draw;
+      stats.frames++;
+      renderer.draw(draw, view, scale);
+    },
+    log: text => console.debug(`[${moduleName}] ${text}`),
+    onMissing: (ns, name) => console.debug(`no host import ${ns}.${name}, returning 0`),
+  });
+  if (!screen.ui) throw new Error(`${moduleName} has no UI (simrail_ui_v1)`);
+  window.cabview = { screen, renderer, files, stats, get lastDraw() { return lastDraw; } };
+
+  const player = new FeedPlayer(screen.sockets);
+  (async () => {
+    for await (const r of httpTapStream(feedUrl)) {
+      player.push(r);
+      stats.records++;
+    }
+    console.info('feed ended');
+  })().catch(e => { stats.error = e; console.error(e); });
+
+  const tick = () => {
+    screen.timers.fireDue();
+    screen.ui.requestFrame();
+    show(`${moduleName} ${regionArg} | frames ${stats.frames} | records ${stats.records}` +
+      (files.misses.length ? ` | sync reads ${files.misses.length}` : '') + (stats.error ? ` | feed: ${stats.error.message}` : ''));
+    document.title = `cab view (${stats.frames} frames)`;
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
+main().catch(e => { console.error(e); show(`error: ${e.message}`); });
