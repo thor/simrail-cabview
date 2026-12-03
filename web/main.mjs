@@ -19,7 +19,7 @@ import { HttpFileSource } from './files.mjs';
 import { WebGLRenderer } from './renderer.mjs';
 import { httpTapStream, isLiveFeed, reloadWhenLive } from './feed.mjs';
 import { attachInput } from './input.mjs';
-import { DEFAULT_MODULE, regionOf } from './screens.mjs';
+import { DEFAULT_MODULE, regionOf, feedUrlFor } from './screens.mjs';
 
 const q = new URLSearchParams(location.search);
 const moduleName = q.get('module') ?? DEFAULT_MODULE;
@@ -27,10 +27,7 @@ const scale = Number(q.get('scale') ?? 1);
 const regionArg = q.get('region') ?? 'full';
 const region = regionOf(moduleName, regionArg);
 const view = region && { x: region[0], y: region[1], w: region[2], h: region[3] };
-const feedArg = q.get('feed') ?? '/feed/capture';
-const feedUrl = new URL(feedArg === 'live' ? '/feed/live' : feedArg, location.href);
-for (const k of ['block', 'from', 'to', 'speed', 'loop']) if (q.has(k)) feedUrl.searchParams.set(k, q.get(k));
-feedUrl.searchParams.set('module', moduleName); // the live relay picks the module's block
+const feedUrl = feedUrlFor(moduleName, q);
 
 const status = document.getElementById('status');
 const stats = { frames: 0, records: 0, error: null };

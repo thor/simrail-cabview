@@ -7,7 +7,7 @@ import { Bus } from '../src/host/bus.mjs';
 import { Feed } from '../src/host/feed.mjs';
 import { QUEUE_LIMIT } from '../src/host/base_abi.mjs';
 import { HttpFileSource } from './files.mjs';
-import { httpTapStream } from './feed.mjs';
+import { httpTapStream, isLiveFeed, reloadWhenLive } from './feed.mjs';
 
 // textures: TextureStore (the module's WebGLRenderer); present(draw) gets
 // every frame. feedUrl: tap-record stream (null = not fed).
@@ -38,7 +38,8 @@ export async function startGuest(name, { clock, textures, present, feedUrl, sign
       while (screen.base.queued() >= QUEUE_LIMIT / 2) await new Promise(requestAnimationFrame);
     }
     console.info(`${name}: feed ended`);
-  })().catch(e => { stats.error = e; console.error(e); });
+  })().catch(e => { stats.error = e; console.error(e); })
+    .then(() => isLiveFeed(feedUrl) && !signal?.aborted && reloadWhenLive(feedUrl));
 
   return { name, screen, files, feed, stats };
 }

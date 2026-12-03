@@ -88,8 +88,8 @@ rules) and the server follows memtap's files. Neither writes to the game.
 ```powershell
 .\tools\memtap.ps1                                 # in the game's cab; writes captures\<session>
 node server/main.mjs --live captures               # follows the newest session
-# open http://127.0.0.1:8080/web/index.html?feed=live
-#      http://127.0.0.1:8080/web/index.html?feed=live&module=dmi&region=0,0,640,480
+# open http://127.0.0.1:8080/web/picker.html?feed=live   (each module gets its own block)
+#      http://127.0.0.1:8080/web/index.html?feed=live&module=dmi&region=dmi
 ```
 
 - `--live` takes a session folder or a folder of sessions; with the latter,

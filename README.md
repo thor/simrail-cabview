@@ -45,7 +45,7 @@ node server/main.mjs --capture captures\<session>
 
 # Live: memtap in the game (docs/capture.md), the server follows its newest session
 node server/main.mjs --live captures
-# open http://127.0.0.1:8080/web/index.html?feed=live
+# open http://127.0.0.1:8080/web/picker.html?feed=live
 
 # Render a capture to PNG in Node
 $env:REPLAY = "captures\<session>"; $env:REPLAY_N = 3000; $env:REPLAY_FROM = 40000
