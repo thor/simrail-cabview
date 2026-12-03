@@ -43,12 +43,13 @@ Tools: `src/cohost.mjs` (run both), `src/mirror.mjs` (replay a captured DMI),
   `ConstTrainDataValues` leave only Length / Brake percentage / Max speed to
   enter, `AvailableNTC: [26]` = SHP); E186 has `"SoftKeys": true` (buttons
   around the screen) and the full 7-field train data window.
-- **Unknown yet**: what the game's sim peer actually sends and how its RBC
-  connects; the only ETCS capture has no evc block (see [capture.md](capture.md)).
-  Upstream, the EVC reaches its RBC on a separate channel (`rbc_<phone>`, peer
-  tag `RBC_`, binary Euroradio messages; `EVC/Euroradio/radio_connection.cpp:76-139`)
-  and gets balises from the sim as `etcs::telegram=<bit string>`
-  (`EVC/OR_interface/interface.cpp:143-156`) located by `distance`.
+- What the game's sim peer sends and how the RBC connects is in
+  [In-game session with the evc](#in-game-session-with-the-evc-capture-20261203-135454-36wed)
+  below. As upstream, the EVC reaches its RBC on a separate channel
+  (`rbc_<phone>`, peer tag `RBC_`, binary Euroradio messages;
+  `EVC/Euroradio/radio_connection.cpp:76-139`) and gets balises from the sim as
+  `etcs::telegram=<bit string>` (`EVC/OR_interface/interface.cpp:143-156`)
+  located by `distance`.
 
 ## `evc_dmi`
 
@@ -157,6 +158,74 @@ only processes input and runs `updateAcks()` from its frame loop
 (`present_request`); the game presumably doesn't request frames from the screen
 of the unoccupied cab, so that instance parses the state but never writes.
 
+## In-game session with the evc (capture `20261203-135454`, 36WEd)
+
+The first capture with an instrumented `evc` (block `1e28c9390d0`), two DMIs
+(`1de89345e60`, `1e089815e60`) and the 36wed cab screens (`1dc894ca270`). The
+train goes from SB through SN (SHP) into Level 2 / FS. Game ms 625459 to
+971252 (~346 s).
+
+**Sockets of the evc block** (`node tools/decode_text.mjs <dir> "^(evc|rbc)_"`):
+
+| socket | tag, channel | peers |
+|---|---|---|
+| 0 | `EVC_` `evc_logging` | none |
+| 1 | `SRV_` `evc_sim` (the parameter server) | `SIM_#1` (the game), `EVC_#3` (its own client) |
+| 2 | `EVC_` `evc_sim` (the ETCS logic as a client) | `SIM_#1`, `SRV_#2` |
+| 3 | `EVC_` `evc_dmi` | `DMI_#1` (the game, as in `043012`), `DMI_#2`, `DMI_#3` |
+| 4 | `EVC_` `rbc_4847343786` (opened at 783842) | `RBC_#1` |
+
+**What the game sends on `evc_sim`** (socket 1, from `SIM_#1`):
+
+- Every ~508 ms (680 times): `speed`, `distance`, `controller::direction`,
+  `pipe_pressure`, `brakecyl_pressure`, `wall_clock_time`, `cruise_speed`,
+  `powerSwitch`, `bot_driver`.
+- Repeated every ~500 ms during start-up, then once: `etcs::isolated=0`,
+  `serie=SimRail/36WEd`, `etcs::data_entry_type=1`; once: `master_key=1`,
+  `train_orientation=1`, `language`, `imperial`.
+- `etcs::button::ack` (16 times): the cab's ack button.
+- `etcs::telegram=<bit string>`: balise telegrams, one per balise of a group,
+  all at the same ms (three at 783778, three at 793396, two at 819245, 882761,
+  905884). The strings are the full telegram bits (up to 1181 characters).
+- `register(...)` for `etcs::level`, `etcs::mode`, `etcs::emergency`,
+  `etcs::fullbrake`, `etcs::tractioncutoff`, `etcs::button::ack::light`,
+  `etcs::vperm`, `etcs::vrelease`, `etcs::supervision`, `etcs::dtarget`,
+  `etcs::vtarget`, `language`, `etcs::releasebrake`: the game reads these back
+  (the server sends them to `SIM_#1` as they change).
+
+**State the EVC publishes** (socket 2, broadcast to `SRV_`):
+
+| ms | state |
+|---|---|
+| 625960 | `etcs::level=5` (unknown), `etcs::mode=13` (NP), `supervision=NoS` |
+| 626011 | `etcs::mode=8` (SB) |
+| 666398 | `etcs::level=4` (NTC, SHP selected) |
+| 709467 | `etcs::mode=15` (SN) |
+| 783778 | first balise group (telegrams); the EVC opens `rbc_4847343786` 64 ms later |
+| 801930 | `etcs::level=2`, `etcs::mode=0` (FS) |
+| 807457 | `supervision=OvS`, back to `NoS` at 812728 |
+
+Besides these, 2324 `noretain(...)` statements (the DMI command mirror and STM
+traffic).
+
+**RBC traffic** (socket 4): binary Euroradio messages, first byte
+`NID_MESSAGE` (numbers as in ERA Subset-026 chapter 8):
+
+| direction | NID_MESSAGE | count | bytes | first at |
+|---|---|---|---|---|
+| EVC→RBC | 155 initiation of a communication session | 1 | 10 | 783893 |
+| RBC→EVC | 32 configuration determination | 1 | 11 | 783903 |
+| EVC→RBC | 159 session established | 1 | 15 | 783944 |
+| EVC→RBC | 136 position report | 41 | 24-29 | 783944 |
+| EVC→RBC | 146 acknowledgement | 131 | 14 | 783944 |
+| RBC→EVC | 24 general message | 73 | 10-53 | 783977 |
+| EVC→RBC | 129 validated train data | 1 | 44 | 783994 |
+| RBC→EVC | 8 acknowledgement of train data | 1 | 14 | 784014 |
+| RBC→EVC | 33 MA with shifted location reference | 56 | 153-170 | 800861 |
+
+The first MA arrives at 800861; FS follows at 801930. Field-level decoding
+(packets, the telegram bits) is still to do ([backlog.md](backlog.md)).
+
 ## Mirroring a captured DMI
 
 All DMI state (windows, values, messages, mode, speed) comes from the EVC, so
@@ -215,5 +284,6 @@ Compared with the capture: same message shapes and order. cohost's sim must
 send `wall_clock_time` (otherwise times are 0:00) and hold SR
 acknowledgements for 2 s. It lacks the RBC and trackside, so there is no
 `RadioStatus=2`, level transition or FS: selecting Level 2 makes the EVC ask
-for RBC data (`EnterRBCdata()`), and FS needs track data. See
-[backlog.md](backlog.md).
+for RBC data (`EnterRBCdata()`), and FS needs track data. The `135454`
+capture has both (balise telegrams on `evc_sim`, the RBC on `rbc_<phone>`);
+scripting them is in [backlog.md](backlog.md).

@@ -11,7 +11,8 @@ Formats are in [architecture.md](architecture.md) (data flow) and
   to a ring buffer in the module's own memory, behind the marker
   `SIMRAIL-CABVIEW1`. The game's `write_file` doesn't reach disk, so memory is
   the way out.
-- The ring holds 1 MiB (about 6 s of `pyscreen` at 160 KB/s); a 256 KiB
+- The ring holds 1 MiB (about 6 s of the E186's `pyscreen` at 160 KB/s, but
+  only ~1.3 s of 36wed's `pyscreen` + `io` at ~780 KiB/s); a 256 KiB
   **prologue** keeps the first records (the pyscreen schema, the ETCS join
   burst) even if the reader attaches late.
 - Instrumented builds also record `open_socket` (kind 8: own tag and channel
@@ -66,11 +67,49 @@ node tools/decode_pyscreen.mjs captures\<session> --changes
 
 | Session | Content |
 |---|---|
-| `20261203-032555` | ring only (no prologue, so no schema); same block address as `033154` (E186) |
-| `20261203-033154` | E186 `traxx_renderer`, prologue + ring; the reference for rendering checks (`REPLAY_FROM=40000`) |
+| `20261203-032555` | ring only (no prologue, so no schema); same block address as `033154` (E186). One torn record at the first drain |
+| `20261203-033154` | E186 `traxx_renderer`, prologue + ring; the reference for rendering checks (`REPLAY_FROM=40000`). One torn record at the first drain (record #1, 15174 then 8507 ms) |
 | `20261203-043012` | 36WEd, two `dmi` blocks (`1aa6ca25e60`, `1ac6ca25e60`), **no evc block** (memtap then stopped scanning after the first blocks); ETCS set up on the touch screen and driven into Level 2 / FS. See [protocol-etcs.md](protocol-etcs.md) |
+| `20261203-135454` | 36WEd (Impuls 2) with the **evc ring**: `evc` (`1e28c9390d0`, incl. `rbc_4847343786`), two `dmi` (`1de89345e60`, `1e089815e60`), 36wed `pyscreen` + `io` (`1dc894ca270`). SB, SN (SHP), balises, RBC session, Level 2 / FS. See [protocol-etcs.md](protocol-etcs.md#in-game-session-with-the-evc-capture-20261203-135454-36wed). evc and dmi rings are clean; the 36wed ring lost ~36 % and has torn records (see below) |
+
+## Known issue: memtap on fast rings
+
+Found in `20261203-135454`: `read_tap.mjs` prints "skipped 460 bytes to
+resync" every ~5 MB of `ring_1dc894ca270.bin` (36wed). The cause is memtap
+(`MemTap.cs` `Drain` and the `memtap.ps1` loop). `read_tap` and the
+instrumented ring writer are fine. A fix is in progress (branch
+`fix/memtap-resync`).
+
+- **Loss** (verified): `memtap.ps1` runs `[MemTap]::Scan` (the search for new
+  blocks) in the loop that drains the rings. A scan takes ~4-6 s ("Rescan took
+  ~6000 ms" in the log), longer than the ~1.3 s a 36wed ring holds. memtap
+  reported 85,062,356 of 235,889,224 bytes lost (~36 %; its "captured" count
+  includes the lost bytes): 36 gaps of median 4.3 s (max 6.3 s), one every
+  ~9.5 s.
+- **Torn, reordered and duplicate records** (code path verified, mechanism
+  inferred from the data): after an overrun, `Drain` copies exactly the
+  window `[to - 1 MiB, to)` while the game keeps writing past `to`, which
+  overwrites the oldest bytes of that window during the read. The file then
+  gets the newest record first, a torn tail (the 460 bytes), then the older
+  records: a timer jump back by about one ring span (-1.6 to -2.0 s). The
+  first drain of a block that has already wrapped has the same race. In the
+  36wed ring: 32 resyncs (24 right after a gap, the first at offset 460), 7
+  timer reversals, 13 duplicate records.
+- **Affected**: the 36wed ring of `135454`, and the first drain of the E186
+  captures `032555` and `033154` (1 reversal, 1 resync, 5 duplicates each).
+  The dmi and evc rings (~15 and ~31 KiB/s) and `043012` are clean.
+- **Workaround for existing captures**: the gaps can't be recovered. When
+  reading the 36wed ring, drop the one newest record before each torn tail,
+  or sort by timer and remove exact duplicates. `blockRecords()` replays in
+  file order today.
+- **Workaround for new captures until the fix lands**: `-RescanSeconds 0`
+  stops scanning once something is found (start memtap after all screens are
+  up), or a large `-RescanSeconds` (e.g. 60) makes the gaps rarer.
 
 ## Next capture: evc ring included
+
+Done: `20261203-135454` (above). The steps stay as the recipe for another ETCS
+cab.
 
 Goal: learn what the game's sim peer sends on `evc_sim` and how the RBC is
 connected, to reach Level 2 / FS offline (see [backlog.md](backlog.md)).
