@@ -123,7 +123,7 @@ if (env.REPLAY) {
   const dir = env.REPLAY;
   // REPLAY_BLOCK=<addr> picks one module's block when a session has several.
   const streams = blockStreams(dir, pickBlock(dir, env.REPLAY_BLOCK));
-  const sent = replay(receivedRecords(blockRecords(streams), { from: Number(env.REPLAY_FROM ?? 0) }), {
+  const sent = replay(receivedRecords(blockRecords(streams), { from: Math.floor(Number(env.REPLAY_FROM ?? 0)) }), {
     feed: new Feed(base), clock, frame: () => ui?.frame(),
     limit: Number(env.REPLAY_N ?? 200), every: Number(env.REPLAY_EVERY ?? 10),
   });

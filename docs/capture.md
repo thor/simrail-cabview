@@ -41,8 +41,8 @@ tag), 8 open (peer = own tag, data = channel name). For received events,
 - **Always restore** after capturing (`swap-module.ps1 -Module <m> -Restore`);
   Steam's "Verify integrity of game files" also restores the originals.
 - memtap only reads process memory; it never writes to the game.
-- Only instrumented builds are safe to swap in. The old stand-alone tap module
-  (`build_tap.mjs`, removed) blanked the whole cab in-game.
+- Only instrumented builds are safe to swap in (a stand-alone tap module
+  blanked the whole cab in-game).
 - Captures stay local (`captures/` is gitignored); they contain only bus
   traffic, but don't commit or share game assets.
 
@@ -63,7 +63,7 @@ node tools/decode_pyscreen.mjs captures\<session> --changes
 
 | Session | Content |
 |---|---|
-| `20261203-032555` | E186 `traxx_renderer`, ring only (no prologue, so no schema) |
+| `20261203-032555` | ring only (no prologue, so no schema); same block address as `033154` (E186) |
 | `20261203-033154` | E186 `traxx_renderer`, prologue + ring; the reference for rendering checks (`REPLAY_FROM=40000`) |
 | `20261203-043012` | 36WEd, two `dmi` blocks (`1aa6ca25e60`, `1ac6ca25e60`), **no evc block** (memtap then stopped scanning after the first blocks); ETCS set up on the touch screen and driven into Level 2 / FS. See [protocol-etcs.md](protocol-etcs.md) |
 

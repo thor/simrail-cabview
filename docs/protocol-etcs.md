@@ -178,7 +178,9 @@ confirmed". This is how a tablet can mirror the cab's DMI: feed it the game's
 
 `src/cohost.mjs` hosts both on one in-process bus and clock with no sim
 attached, plus an optional scripted sim peer (`SIM`, `CLOCK`) and DMI touch
-input (`INPUT`, from `tools/dmi_taps.mjs`). The in-game flow on a touch DMI
+input (`INPUT`, from `tools/dmi_taps.mjs`). It loads both modules from the
+game's `screens/` directory (`SIMRAIL_SCREENS`, default on the E: Steam library)
+and never writes there. The in-game flow on a touch DMI
 (36WEd), ending in **SR** (Level 1):
 
 ```powershell
