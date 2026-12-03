@@ -13,6 +13,7 @@ import { ManualClock } from '../src/host/timers.mjs';
 import { step } from '../src/host/loop.mjs';
 import { WebGLRenderer } from './renderer.mjs';
 import { startGuest } from './guest.mjs';
+import { defaultFeed } from './feed.mjs';
 import { SCREENS, feedUrlFor, parseSelection } from './screens.mjs';
 
 const PREVIEW_PX = 768;   // longest side of a module's preview render
@@ -77,6 +78,7 @@ refresh();
 
 // Live previews.
 if (live) {
+  const fallbackFeed = await defaultFeed();
   const clock = new ManualClock();
   const guests = [];
   for (const name of names) {
@@ -86,7 +88,7 @@ if (live) {
     const thumbs = [...cards.values()].filter(c => c.module === name);
     let lastAt = -Infinity;
     startGuest(name, {
-      clock, textures: renderer, feedUrl: feedUrlFor(name, q),
+      clock, textures: renderer, feedUrl: feedUrlFor(name, q, fallbackFeed),
       present: draw => {
         const now = performance.now();
         if (now - lastAt < PREVIEW_MS) return;

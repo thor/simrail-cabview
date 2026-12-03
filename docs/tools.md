@@ -87,7 +87,9 @@ PNGs at chosen recorded times.
 
 - `node server/main.mjs [--capture <session>] [--live <captures or session>] [--port 8080] [--lan] [--screens <dir>]`:
   see [browser-view.md](browser-view.md) for routes and URL parameters.
-  Binds 127.0.0.1 unless `--lan`.
+  Binds 127.0.0.1 unless `--lan`. Pages without a `feed` parameter use the
+  live feed, unless only `--capture` is given (then the capture); with both,
+  add `feed=capture` for the capture.
 - `node tools/fake_memtap.mjs <captures/session> <out dir> [--block b] [--from ms] [--speed 1] [--ring-start ms]`:
   offline stand-in for memtap to test the live relay: writes a new session in
   `<out dir>` from a capture block in real time (records before `--from` at once).

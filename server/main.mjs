@@ -37,6 +37,10 @@ const TYPES = {
   '.png': 'image/png', '.ttf': 'font/ttf', '.otf': 'font/otf',
 };
 const assets = new GameAssets(args.screens);
+// Feed of pages without a `feed` parameter: live, unless only --capture is
+// given (with both, feed=capture plays the capture; with neither, pages
+// wait for a relay that isn't there and say so).
+const DEFAULT_FEED = args.capture && !args.live ? 'capture' : 'live';
 
 const send = (res, status, body, type = 'text/plain; charset=utf-8') => {
   res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
@@ -61,6 +65,9 @@ async function handle(req, res) {
   if ((m = path.match(/^\/game\/file\/([^/]+)\/(.+)$/))) {
     const bytes = await assets.file(m[1], m[2]);
     return bytes ? send(res, 200, bytes, typeOf(m[2])) : send(res, 404, 'no such file');
+  }
+  if (path === '/feed/default') {
+    return send(res, 200, JSON.stringify({ feed: DEFAULT_FEED, live: !!args.live, capture: !!args.capture }), 'application/json');
   }
   if (path === '/feed/capture') {
     if (!args.capture) return send(res, 404, 'server started without --capture');
@@ -109,5 +116,5 @@ const server = createServer((req, res) => {
 });
 const host = args.lan ? '0.0.0.0' : '127.0.0.1';
 server.listen(Number(args.port), host, () => {
-  console.log(`cab view: http://${args.lan ? '<this-pc-ip>' : '127.0.0.1'}:${args.port}/  (screens: ${args.screens}, capture: ${args.capture ?? 'none'}, live: ${args.live ?? 'none'})`);
+  console.log(`cab view: http://${args.lan ? '<this-pc-ip>' : '127.0.0.1'}:${args.port}/  (screens: ${args.screens}, capture: ${args.capture ?? 'none'}, live: ${args.live ?? 'none'}, default feed: ${DEFAULT_FEED})`);
 });
