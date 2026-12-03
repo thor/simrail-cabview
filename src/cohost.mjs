@@ -33,13 +33,21 @@ const clock = new ManualClock();
 const bus = new Bus();
 
 // Traffic log: one line per delivery, payload as hex.
-const traffic = [];
+// traffic.txt: the same as text, without the periodic state json and setVset.
+const traffic = [], readable = [];
 const hex = d => (d ? [...d].map(b => b.toString(16).padStart(2, '0')).join('') : '');
 bus.observe(({ channel, kind, from, to, data, route }) => {
   if (channel !== 'evc_dmi' && !env.LOG_ALL) return;
   const peer = p => (p ? `${tagName(p.tag)}#${p.index}` : '-');
-  traffic.push(`${clock.now()}\t${channel}\t${route}\t${peer(from)}->${peer(to)}\t${data?.length ?? 0}\t${hex(data)}`);
+  const line = `${clock.now()}\t${channel}\t${route}\t${peer(from)}->${peer(to)}`;
+  traffic.push(`${line}\t${data?.length ?? 0}\t${hex(data)}`);
+  const text = data ? new TextDecoder().decode(data) : '';
+  if (!/^(json\(\{"ActiveWindow"|setVset\()/.test(text)) readable.push(`${line}\t${text.slice(0, 300)}`);
 });
+const saveTraffic = () => {
+  writeFileSync(join(OUT, 'traffic.tsv'), traffic.join('\n') + '\n');
+  writeFileSync(join(OUT, 'traffic.txt'), readable.join('\n') + '\n');
+};
 
 const log = name => text => env.VERBOSE && console.log(`[${name} ${clock.now()}] ${text.trimEnd()}`);
 // EVC_WASM / DMI_WASM override the module files (e.g. instrumented builds).
@@ -99,7 +107,7 @@ while (clock.now() < END) {
   try {
     step(clock, screens, FRAME_MS, { beforeFrame });
   } catch (e) {
-    writeFileSync(join(OUT, 'traffic.tsv'), traffic.join('\n') + '\n');
+    saveTraffic();
     console.log(`crashed at ${clock.now()} ms; traffic so far in ${OUT}/traffic.tsv`);
     throw e;
   }
@@ -110,7 +118,7 @@ while (clock.now() < END) {
   }
 }
 
-writeFileSync(join(OUT, 'traffic.tsv'), traffic.join('\n') + '\n');
+saveTraffic();
 // RING=1: save the capture rings of instrumented modules, like tools/memtap.ps1 does in-game.
 if (env.RING) {
   for (const [name, s] of [['evc', evc], ['dmi', dmi]]) {
