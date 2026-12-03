@@ -13,7 +13,7 @@ import { writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadScreen } from './host/screen.mjs';
 import { ManualClock } from './host/timers.mjs';
-import { Bus, tagName } from './host/bus.mjs';
+import { Bus, tagName, tagValue } from './host/bus.mjs';
 import { TextureStore, LastFrame } from './host/ui_abi.mjs';
 import { DirFiles, rootsFor, screensDir } from './node/files.mjs';
 import { writeFramePng } from './node/png_out.mjs';
@@ -53,6 +53,22 @@ const dmi = await load('dmi', { textures, presenter: frames });
 evc.guest.start();
 dmi.guest.start();
 
+// Optional scripted sim peer on evc_sim: SIM="ms:statement|ms:statement",
+// sent to every SIM_TO peer (default SRV_) from a SIM_TAG client (default SRC_).
+const simScript = (env.SIM ?? '').split('|').filter(Boolean).map(s => {
+  const i = s.indexOf(':');
+  return { at: Number(s.slice(0, i)), text: s.slice(i + 1) };
+});
+const sim = simScript.length || env.SIM_TAG
+  ? bus.join('evc_sim', tagValue(env.SIM_TAG ?? 'SRC_'), () => {})
+  : undefined;
+const runSim = () => {
+  for (const m of simScript.filter(m => !m.done && m.at <= clock.now())) {
+    m.done = true;
+    sim.broadcastTag(tagValue(env.SIM_TO ?? 'SRV_'), new TextEncoder().encode(m.text));
+  }
+};
+
 const inputs = (env.INPUT ?? '').split(';').filter(Boolean).map(s => s.split(':').map(Number));
 const pumpAll = () => {
   for (let n = 0; n < 1000; n++) if (!(evc.base.pump() + dmi.base.pump())) return;
@@ -61,6 +77,7 @@ const pumpAll = () => {
 let nextPng = 0;
 while (clock.now() < END) {
   clock.advance(FRAME_MS);
+  if (sim) runSim();
   pumpAll();
   for (const [at, type, x, y] of inputs.filter(i => i[0] <= clock.now() && !i.done)) {
     inputs.find(i => i[0] === at).done = true;
