@@ -1,0 +1,82 @@
+// Host evc.wasm (ETCS logic) and dmi.wasm (ETCS display) together on one
+// in-process bus and clock, with no sim attached, and render DMI frames.
+//
+// usage: node src/cohost.mjs
+// env:  SECONDS (20), FRAME_MS (50)        simulated run time and frame step
+//       OUT (build/cohost)                 PNGs and traffic log go here
+//       PNG_EVERY_MS (1000), PNG_SCALE (1) frame PNG cadence, <OUT>/dmi-<ms>.png
+//       LOG_ALL=1                          log every channel, not only evc_dmi
+//       VERBOSE=1                          print module debug output
+//       INPUT="ms:type:x:y;..."            input events for the DMI at given times
+import { readFile } from 'node:fs/promises';
+import { writeFileSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { loadScreen } from './host/screen.mjs';
+import { ManualClock } from './host/timers.mjs';
+import { Bus, tagName } from './host/bus.mjs';
+import { TextureStore, LastFrame } from './host/ui_abi.mjs';
+import { DirFiles, rootsFor, screensDir } from './node/files.mjs';
+import { writeFramePng } from './node/png_out.mjs';
+
+const env = process.env;
+const OUT = env.OUT ?? 'build/cohost';
+const FRAME_MS = Number(env.FRAME_MS ?? 50);
+const END = Number(env.SECONDS ?? 20) * 1000;
+const PNG_EVERY = Number(env.PNG_EVERY_MS ?? 1000);
+mkdirSync(OUT, { recursive: true });
+
+const clock = new ManualClock();
+const bus = new Bus();
+
+// Traffic log: one line per delivery, payload as hex.
+const traffic = [];
+const hex = d => (d ? [...d].map(b => b.toString(16).padStart(2, '0')).join('') : '');
+bus.observe(({ channel, kind, from, to, data, route }) => {
+  if (channel !== 'evc_dmi' && !env.LOG_ALL) return;
+  const peer = p => (p ? `${tagName(p.tag)}#${p.index}` : '-');
+  traffic.push(`${clock.now()}\t${channel}\t${route}\t${peer(from)}->${peer(to)}\t${data?.length ?? 0}\t${hex(data)}`);
+});
+
+const log = name => text => env.VERBOSE && console.log(`[${name} ${clock.now()}] ${text.trimEnd()}`);
+const load = async (name, ui) => loadScreen(await readFile(join(screensDir(), `${name}.wasm`)), {
+  name, clock, bus, ui, log: log(name),
+  files: new DirFiles(rootsFor(name), { writeDir: join(OUT, 'files', name) }),
+  onMissing: (ns, fn) => console.log(`${name}: unimplemented ${ns}.${fn}`),
+  onQuit: () => console.log(`${name}: quit() at ${clock.now()} ms`),
+});
+
+const evc = await load('evc');
+const textures = new TextureStore();
+const frames = new LastFrame();
+const dmi = await load('dmi', { textures, presenter: frames });
+
+evc.guest.start();
+dmi.guest.start();
+
+const inputs = (env.INPUT ?? '').split(';').filter(Boolean).map(s => s.split(':').map(Number));
+const pumpAll = () => {
+  for (let n = 0; n < 1000; n++) if (!(evc.base.pump() + dmi.base.pump())) return;
+};
+
+let nextPng = 0;
+while (clock.now() < END) {
+  clock.advance(FRAME_MS);
+  pumpAll();
+  for (const [at, type, x, y] of inputs.filter(i => i[0] <= clock.now() && !i.done)) {
+    inputs.find(i => i[0] === at).done = true;
+    console.log(`input ${type} (${x}, ${y}) at ${clock.now()} ms: ${dmi.ui.input(type, x, y) ? 'delivered' : 'no listener'}`);
+    pumpAll();
+  }
+  dmi.ui.frame();
+  pumpAll();
+  if (clock.now() >= nextPng && frames.draw) {
+    const file = join(OUT, `dmi-${String(clock.now()).padStart(6, '0')}.png`);
+    writeFramePng(file, frames.draw, textures, Number(env.PNG_SCALE ?? 1));
+    nextPng += PNG_EVERY;
+  }
+}
+
+writeFileSync(join(OUT, 'traffic.tsv'), traffic.join('\n') + '\n');
+const sockets = s => [...s.base.sockets.values()].map(x => `${x.name}/${tagName(x.tag)}`).join(', ');
+console.log(`ran ${clock.now()} ms; ${frames.count} DMI frames; ${traffic.length} bus deliveries logged to ${OUT}/traffic.tsv`);
+console.log(`evc sockets: ${sockets(evc)}; dmi sockets: ${sockets(dmi)}`);
