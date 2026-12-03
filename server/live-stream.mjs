@@ -4,14 +4,14 @@
 // and saves its prologue to prologue_<block>.bin, so the relay only tails
 // files and never touches the game.
 //
-// A client first gets the block's history at once (the prologue, then the
-// ring file without the records it repeats from the prologue, and only the
-// last pyscreen snapshot per socket), so a fresh guest catches up (schema,
+// A client first gets the block's history at once (the prologue and the ring
+// file without the records it repeats from the prologue, merged in time order
+// like blockRecords(), and only the last pyscreen snapshot per socket), so a fresh guest catches up (schema,
 // ETCS join burst and state), then the records as memtap appends them.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { join } from 'node:path';
-import { records, TapStreamParser, peerParts } from '../src/tap.mjs';
+import { records, TapStreamParser, peerParts, prologueOverlap, byTimer } from '../src/tap.mjs';
 import { isPyscreenSnapshot } from '../src/host/feed.mjs';
 import { tagName } from '../src/host/bus.mjs';
 import { captureBlocks } from '../src/node/capture.mjs';
@@ -58,9 +58,6 @@ export function pickLiveBlock(session, { block, module } = {}) {
   return hits[0]?.block ?? null;
 }
 
-const sameRecord = (a, b) => a.sock === b.sock && a.kind === b.kind && a.peer === b.peer &&
-  a.data.length === b.data.length && a.data.every((x, i) => x === b.data[i]);
-
 // Received records of one block: the history in batches, then the live tail.
 // The stream ends when `superseded()` says another block took over (cab
 // reloaded, new memtap session) and the ring file has stopped growing.
@@ -70,24 +67,12 @@ export async function* liveTapStream(session, block, { signal, superseded = () =
   let pro = readPrologue(session, block);
   for (let i = 0; !pro && i < 20; i++) { await sleep(50); pro = readPrologue(session, block); }
 
-  // The ring repeats the prologue until it wraps: drop ring records older than
-  // the prologue's last one, and those at its last timer it already holds.
-  const head = [];
-  let last = -1n, seen = [];
-  for (const r of pro ? records(pro) : []) {
-    if (!RECEIVED.has(r.kind) || r.timer < last) continue;
-    if (r.timer > last) { last = r.timer; seen = []; }
-    seen.push(r);
-    head.push(r);
-  }
-  const fresh = r => {
-    if (r.timer < last) return false;
-    if (r.timer === last) {
-      const i = seen.findIndex(s => sameRecord(s, r));
-      if (i >= 0) { seen.splice(i, 1); return false; }
-    } else { last = r.timer; seen = []; }
-    return true;
-  };
+  // The ring repeats the prologue until it wraps: drop the ring records the
+  // prologue already holds, by content, as blockRecords() does (not by time:
+  // a sparse prologue tail, src/tap.mjs). The live tail goes through the same
+  // filter, for a ring file that hasn't caught up with the prologue yet.
+  const head = [...(pro ? records(pro) : [])].filter(r => RECEIVED.has(r.kind));
+  const fresh = prologueOverlap(head);
 
   const fh = await open(join(session, `ring_${block}.bin`), 'r');
   try {
@@ -103,7 +88,7 @@ export async function* liveTapStream(session, block, { signal, superseded = () =
     };
 
     // Snapshots are full state: the history only needs the last one per socket.
-    const past = [...head, ...(await read() ?? [])];
+    const past = byTimer([...head, ...(await read() ?? [])]);
     const lastSnapshot = new Map();
     past.forEach((r, i) => isPyscreenSnapshot(r) && lastSnapshot.set(r.sock, i));
     const keep = new Set(lastSnapshot.values());
