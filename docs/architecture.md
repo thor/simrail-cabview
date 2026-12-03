@@ -84,7 +84,7 @@ module imports it (evc doesn't).
 | `src/host/loop.mjs` | `step()`, `pumpAll()` |
 | `src/host/screen.mjs` | `loadScreen()`: guest + base ABI + optional UI ABI; `start()`, `shutdown()` |
 | `src/host/feed.mjs` | Tap records into a screen: `Feed.push`, `Timeline` (recorded timeline), `replay()` (as fast as possible), `receivedRecords`, `isPyscreenSnapshot` |
-| `src/tap.mjs` | Tap record format: `records`, `blockRecords`, `findMagic`, `encodeRecord`, `TapStreamParser`, `peerParts`/`peerOf`, `KIND` |
+| `src/tap.mjs` | Tap record format: `records`, `blockRecords` (prologue + ring via `mergeBlock` / `prologueOverlap`), `findMagic`, `encodeRecord`, `TapStreamParser`, `peerParts`/`peerOf`, `KIND` |
 | `src/ring.mjs` | Reads instrumented ring blocks out of a guest's memory |
 | `src/imgui_draw.mjs` | Reads `ImDrawData` out of module memory |
 | `src/raster.mjs`, `src/png.mjs` | Software rasterizer and PNG encoder |
