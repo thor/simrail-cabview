@@ -36,11 +36,11 @@ const clock = { now: () => (replaying ? replayClock : wall).now() };
 const textures = new MemoryTextureStore();
 let lastDraw;
 
-const onCall = (ns, name, args) => {
+const onCall = (ns, name, args, guest) => {
   let note = '';
   // RAW_DEBUG=1: debug_print carries two ints from tools/patch_entry.mjs probes.
   if (STRING_ARGS.has(name) && !(name === 'debug_print' && process.env.RAW_DEBUG)) {
-    try { note = ` "${screen?.guest.string(args[0], args[1]) ?? ''}"`; } catch { note = ' <bad string>'; }
+    try { note = ` "${guest.string(args[0], args[1])}"`; } catch { note = ' <bad string>'; }
   }
   console.log(`  ${ns}.${name}(${args.join(', ')})${note}`);
 };
@@ -152,10 +152,10 @@ if (process.env.RING) {
 // Fire the registered present-request callback a few times, like the host would per frame.
 if (ui?.presentRequest.pending) {
   const p = ui.presentRequest;
-  console.log(`callbacks: present=table[${p.fn}] cancel=table[${p.cancel}]`);
+  console.log(`callbacks: present=table[${p.fn}] cancel=table[${p.cancelFn}]`);
   for (const s of sockets.list()) {
     const r = s.receive;
-    console.log(`receive cb for socket ${s.handle} (${s.name}): table[${r.fn}], cancel table[${r.cancel}], pending=${r.pending}`);
+    console.log(`receive cb for socket ${s.handle} (${s.name}): table[${r.fn}], cancel table[${r.cancelFn}], pending=${r.pending}`);
   }
   if (process.env.SEND_EMPTY) {
     const s = sockets.list()[0];

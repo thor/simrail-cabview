@@ -10,15 +10,17 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 // Replay a capture paced by its timer, as batches of records.
 //   from:   ms; records before it are sent at once, minus skippable ones (snapshots)
+//   to:     ms; stop after the last record at or before it (no loop)
 //   speed:  playback rate (1 = real time)
 //   loop:   restart at `from` after the last record
 //   maxGap: ms; longer pauses in the capture (prologue -> ring) are shortened to this
 //   tick:   ms between batches
-export async function* captureReplayStream(dir, { from = 0, speed = 1, loop = false, maxGap = 250, tick = 15, signal } = {}) {
+export async function* captureReplayStream(dir, { from = 0, to = Infinity, speed = 1, loop = false, maxGap = 250, tick = 15, signal } = {}) {
   const all = [...replayable(captureRecords(dir))];
   from = BigInt(from);
   const head = all.filter(r => r.timer < from && !isPyscreenSnapshot(r));
-  const body = all.filter(r => r.timer >= from);
+  const body = all.filter(r => r.timer >= from && Number(r.timer) <= to);
+  if (to !== Infinity) loop = false;
   if (!body.length) { yield head; return; }
 
   // Virtual time of each record, with gaps compressed.

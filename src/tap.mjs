@@ -4,8 +4,9 @@
 //
 // Record: u32 'SRTP', u8 socket, u8 kind, u16 0, i64 timer, u64 peer, u32 len, data.
 
-export const KIND = { 1: 'join', 2: 'leave', 3: 'msg', 4: 'input' };
+export const KIND = { 1: 'join', 2: 'leave', 3: 'msg', 4: 'input', 5: 'send_to', 6: 'broadcast', 7: 'broadcast_tid' };
 export const HEADER_SIZE = 28;
+export const MAX_RECORD = 1 << 20; // larger lengths mean a false magic match
 const MAGIC = 0x50545253; // 'SRTP' little-endian
 const MAGIC_BYTES = [0x53, 0x52, 0x54, 0x50];
 
@@ -16,6 +17,11 @@ export function findMagic(buf, from = 0) {
   }
   return -1;
 }
+
+// A plausible header at `o` (magic, reserved 0, known kind, sane length).
+// Payloads can contain 'SRTP', so a resync must not trust the magic alone.
+const validHeader = (dv, o) => dv.getUint32(o, true) === MAGIC && dv.getUint16(o + 6, true) === 0 &&
+  KIND[dv.getUint8(o + 5)] !== undefined && dv.getUint32(o + 24, true) <= MAX_RECORD;
 
 // Parse one record at `o`. Returns { record, next } or null if incomplete.
 function parseAt(buf, dv, o) {
@@ -41,7 +47,7 @@ function parseAt(buf, dv, o) {
 export function* records(buf, onSkip = () => {}) {
   const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
   for (let o = 0; o + HEADER_SIZE <= buf.length;) {
-    if (dv.getUint32(o, true) !== MAGIC) {
+    if (!validHeader(dv, o)) {
       const next = findMagic(buf, o + 1);
       if (next < 0) return;
       onSkip(next - o, next);
@@ -83,7 +89,8 @@ export class TapStreamParser {
     const out = [];
     let o = 0;
     while (o + 4 <= buf.length) {
-      if (dv.getUint32(o, true) !== MAGIC) {
+      const bad = dv.getUint32(o, true) !== MAGIC || (o + HEADER_SIZE <= buf.length && !validHeader(dv, o));
+      if (bad) {
         const next = findMagic(buf, o + 1);
         const skip = (next < 0 ? buf.length - 3 : next) - o;
         this.skipped += skip;

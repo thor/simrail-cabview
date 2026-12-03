@@ -30,9 +30,9 @@ export class Guest {
 // fire() clears the slot before calling, because the guest re-registers
 // from inside the callback.
 export class Callback {
-  fn = 0; cancel = 0; fulfiller = 0; pending = false;
+  fn = 0; cancelFn = 0; fulfiller = 0; pending = false;
 
-  set(fn, cancel, fulfiller) { Object.assign(this, { fn, cancel, fulfiller, pending: true }); }
+  set(fn, cancelFn, fulfiller) { Object.assign(this, { fn, cancelFn, fulfiller, pending: true }); }
 
   fire(guest, ...args) {
     if (!this.pending) return false;
@@ -40,10 +40,18 @@ export class Callback {
     guest.fn(this.fn)(this.fulfiller, ...args);
     return true;
   }
+
+  // Tell the guest the future will never complete (cancel_fn).
+  cancel(guest) {
+    if (!this.pending) return false;
+    this.pending = false;
+    if (this.cancelFn) guest.fn(this.cancelFn)(this.fulfiller);
+    return true;
+  }
 }
 
 // Compile (if needed) and instantiate a module with the given providers.
-// onCall(ns, name, args) sees every import call before it runs; imports no
+// onCall(ns, name, args, guest) sees every import call before it runs; imports no
 // provider implements return 0 and are reported once via onMissing.
 export async function instantiate(source, providers, { onCall, onMissing } = {}) {
   const module = source instanceof WebAssembly.Module ? source : await WebAssembly.compile(source);
@@ -64,7 +72,7 @@ export async function instantiate(source, providers, { onCall, onMissing } = {})
       impl = () => 0;
     }
     imports[ns] ??= {};
-    imports[ns][name] = onCall ? (...args) => { onCall(ns, name, args); return impl(...args); } : impl;
+    imports[ns][name] = onCall ? (...args) => { onCall(ns, name, args, guest); return impl(...args); } : impl;
   }
   guest.instance = await WebAssembly.instantiate(module, imports);
   return { guest, module, namespaces };
