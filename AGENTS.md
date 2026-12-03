@@ -15,7 +15,7 @@ browser), fed with bus traffic captured from the running game. Start with
 | Browser view, server, live relay | [docs/browser-view.md](docs/browser-view.md) |
 | Input into the screens or the game | [docs/input.md](docs/input.md) |
 | Running any CLI (arguments, env vars) | [docs/tools.md](docs/tools.md) |
-| Choosing what to do next | [docs/backlog.md](docs/backlog.md) |
+| Choosing what to do next | [docs/backlog.md](docs/backlog.md) ("Now" first) |
 
 ## Hard rules
 
@@ -28,8 +28,10 @@ browser), fed with bus traffic captured from the running game. Start with
 - Verify capture integrity before reasoning about record order or counts:
   captures from before the memtap fix (all of 2026-12-03's) can hold torn,
   reordered, duplicate and missing records on fast rings, and `blockRecords()`
-  delivers records at the prologue boundary twice. Check the block (resyncs,
-  timer reversals, gaps) first; see capture.md "memtap on fast rings".
+  delivers records at the prologue boundary twice and drops those under a
+  sparse prologue tail (backlog.md item B). Check first:
+  `node tools/check_capture.mjs <session>` (resyncs, reversals, duplicates,
+  gaps, what `blockRecords()` misses).
 - Back claims with a rerun: run the tool and compare with the numbers the docs
   record (e.g. evc_replay's Level 2 / FS at 801909).
 
@@ -68,7 +70,8 @@ browser), fed with bus traffic captured from the running game. Start with
 | Render a cab-screen module / capture to PNG | `src/probe.mjs` |
 | memtap regression check (no game needed) | `tools/memtap_selftest.ps1` |
 | Browser view | `node server/main.mjs --capture <session>` |
-| Unit tests | `node --test web/` (`npm test` is a stub) |
+| Is a capture block trustworthy? | `tools/check_capture.mjs` |
+| Unit tests | `npm test` (`node --test src/ web/`) |
 
 Game modules come from `SIMRAIL_SCREENS` (default
 `E:\SteamLibrary\steamapps\common\SimRail\SimRail_Data\StreamingAssets\screens`).

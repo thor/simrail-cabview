@@ -4,6 +4,49 @@ Next steps, roughly in order, and known issues. Background:
 [architecture.md](architecture.md), [capture.md](capture.md),
 [protocol-etcs.md](protocol-etcs.md), [browser-view.md](browser-view.md).
 
+## Now
+
+A. **Test capture + live relay in the game** (the user wants to test it; do
+   this first). memtap with the fast-ring fix has only run offline. Follow
+   [capture.md](capture.md) (instrument from the originals, `swap-module.ps1`,
+   single player, always `-Restore`) and
+   [browser-view.md](browser-view.md#live-relay) (`node server/main.mjs --live
+   captures`, then `web/picker.html?feed=live`). Check: memtap reports 0 lost
+   on every block (36wed's fast ring included), `node tools/check_capture.mjs
+   captures\<session>` finds the blocks clean, latency on the tablet, and the
+   open points of item 7 below.
+B. **Fix the sparse prologue tail.** A nearly full prologue keeps taking small
+   records only, so its last time lies past what it covers, and both
+   `blockRecords()` (`src/tap.mjs`) and the live relay's history
+   (`server/live-stream.mjs:73-84`) drop every ring record older than it. In
+   `20261203-135454` that is 2467 records of DMI block `1de`, 546 of `1e0`, 6
+   EVC outputs; 17-18 in each `043012` DMI block; 504 in each E186 capture
+   (`check_capture.mjs` prints the count). `mergeBlock()` in
+   `src/tap_check.mjs` merges by content instead; use it (or the same rule) in
+   both, then check `mirror.mjs`, `evc_replay.mjs` and the relay's tests.
+C. **Doc findability** (from a review of what agents had to search for):
+   1. capture.md "Existing captures": one row per block (session, block,
+      module/tag, channels, span, where analysed, `check_capture.mjs`
+      verdict), including the empty `20261203-135250`; "a folder not listed
+      here isn't reviewed".
+   2. A glossary (`docs/glossary.md`): train ↔ serie ↔ modules ↔ channels ↔
+      tags (`DIS_`, `PNL_`, `DMI_`, `EVC_`, `SRV_`, `SIM_`, `SRC_`, `RBC_`) ↔
+      `web/screens.mjs`; block, prologue, ring, session, record kinds, peer.
+   3. "Facts at a glance" atop protocol-etcs.md (units, `T_TRAIN`, L_MESSAGE
+      bytes vs L_PACKET bits, packet numbering per direction, message 33
+      `Q_SCALE`, `Q_LINK=1`, SR hold, minimum sim input, compare outcomes),
+      and split it into wire format vs sessions and recipes.
+   4. tools.md by task: a "which tool for what" table first, recipes for
+      "identify a session's blocks" and "check a block", the env tables as
+      reference below.
+   5. One gotchas page linking each pitfall to its source (sparse prologue,
+      fast rings before the fix, tag endianness, PowerShell env vars and
+      `Select-Object -First`, `captures\` from worktrees, `EVC_` tag check,
+      Q_LINK).
+   6. README docs table: AGENTS.md, the glossary, the captures index.
+   7. Done: `tools/check_capture.mjs` and `npm test` (`node --test src/ web/`).
+   AGENTS.md's Captures and Names sections can then shrink to pointers.
+
 ## Next steps
 
 1. **Impuls 2 capture with the evc ring**: done (`20261203-135454`). The sim
@@ -74,9 +117,10 @@ Next steps, roughly in order, and known issues. Background:
   on fast rings (item 2, [capture.md](capture.md#memtap-on-fast-rings-fixed)).
 - `blockRecords` keeps ring records whose timer equals the prologue's last one,
   so the records at that one timestamp can be delivered twice (in the 36WEd
-  capture, one 18-byte message at 6250156 for block `1ac`). The live relay
-  drops ring records identical to the prologue's at that timer;
-  `blockRecords` could do the same.
+  capture, one 18-byte message at 6250156 for block `1ac`), and it drops the
+  ring records under a sparse prologue tail (item B above). The live relay
+  drops ring records identical to the prologue's at that timer, but has the
+  same sparse-tail loss.
 - The capture stream loops by re-sending the same records into the same guest
   instance; fine for pyscreen (full snapshots), not meaningful for ETCS.
 - The browser view's default module (no `module`/`screens` given) is the E186's.
