@@ -17,12 +17,9 @@ Next steps, roughly in order, and known issues. Background:
 3. **RBC and balise decoder**: done (`tools/decode_rbc.mjs`; findings in
    [protocol-etcs.md](protocol-etcs.md#in-game-session-with-the-evc-capture-20261203-135454-36wed)).
    Open: field-level decoding of packets 3, 44, 68, 88 and the rest of 72.
-4. **Replay the evc from the capture**: feed the captured `evc_sim` traffic
-   (socket 1 from `SIM_#1`) and the RBC's replies (socket 4) into a fresh
-   `evc.wasm`, like `mirror.mjs` does for the DMI, and check it reaches
-   Level 2 / FS (`etcs::level=2`, `etcs::mode=0` at 801930 in the capture).
-   The RBC replies are a fixed script here, so they only fit while the replayed
-   EVC sends what the captured one did.
+4. **Replay the evc from the capture**: done (`src/evc_replay.mjs`). A fresh
+   `evc.wasm` reaches Level 2 / FS at 801909 (capture 801930); see
+   [protocol-etcs.md](protocol-etcs.md#replaying-the-evc).
 5. **Script an RBC and balises in cohost**: an `RBC_` peer that answers
    155/159/129/136 with 32/8/24/33, and `etcs::telegram` at `distance`, so
    Level 2 / FS works without a capture.
