@@ -7,8 +7,10 @@
 //       PNG_EVERY_MS (1000), PNG_SCALE (1) frame PNG cadence, <OUT>/dmi-<ms>.png
 //       LOG_ALL=1                          log every channel, not only evc_dmi
 //       VERBOSE=1                          print module debug output
-//       INPUT="ms:x:y;..."                 DMI taps (pixels) at given times
-//       SIM="ms:statement|..."             scripted sim peer, e.g. SIM="200:serie=SimRail/E186"
+//       INPUT="ms:x:y[:hold];..."          DMI taps (pixels) at given times, held 100 ms
+//                                          or <hold> ms (SR acknowledgement needs >= 2000)
+//       SIM="ms:statement|..."             scripted sim peer, e.g. SIM="200:serie=SimRail/36WEd|24000:ackButton=1"
+//       CLOCK=h:m:s                        sim wall clock (wall_clock_time=h:m:s every second)
 //       EVC_WASM, DMI_WASM, RING=1         module overrides; dump instrumented capture rings
 import { readFile } from 'node:fs/promises';
 import { writeFileSync, mkdirSync } from 'node:fs';
@@ -73,11 +75,20 @@ const simScript = (env.SIM ?? '').split('|').filter(Boolean).map(s => {
   const i = s.indexOf(':');
   return { at: Number(s.slice(0, i)), text: s.slice(i + 1) };
 });
+// CLOCK=h:m:s also sends wall_clock_time=h:m:s (the EVC's format), once a second from then on.
+if (env.CLOCK) {
+  const [h, m, s] = env.CLOCK.split(':').map(Number);
+  const pad = n => String(n).padStart(2, '0');
+  for (let t = 0; t < END; t += 1000) {
+    const d = h * 3600 + m * 60 + s + t / 1000;
+    simScript.push({ at: t, text: `wall_clock_time=${pad(Math.floor(d / 3600) % 24)}:${pad(Math.floor(d / 60) % 60)}:${pad(d % 60)}` });
+  }
+}
 const sim = simScript.length || env.SIM_TAG
   ? bus.join('evc_sim', tagValue(env.SIM_TAG ?? 'SRC_'), () => {})
   : undefined;
 const runSim = () => {
-  for (const m of simScript.filter(m => !m.done && m.at <= clock.now())) {
+  for (const m of simScript.filter(m => !m.done && m.at <= clock.now()).sort((a, b) => a.at - b.at)) {
     m.done = true;
     sim.broadcastTag(tagValue(env.SIM_TO ?? 'SRV_'), new TextEncoder().encode(m.text));
   }
@@ -87,8 +98,8 @@ const runSim = () => {
 // normalized coordinates with y up: type 0 = press (2 = move), 1 = release.
 const W = 640, H = 480, TAP_MS = 100;
 const inputs = (env.INPUT ?? '').split(';').filter(Boolean).flatMap(s => {
-  const [at, x, y] = s.split(':').map(Number);
-  return [[at, 0, x / W, 1 - y / H], [at + TAP_MS, 1, x / W, 1 - y / H]];
+  const [at, x, y, hold = TAP_MS] = s.split(':').map(Number);
+  return [[at, 0, x / W, 1 - y / H], [at + hold, 1, x / W, 1 - y / H]];
 });
 const screens = [evc, dmi];
 // Sim statements and DMI input go in between the timer/traffic phase and the frame.
