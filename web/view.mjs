@@ -1,0 +1,127 @@
+// Multi-screen cab view: shows one of several selected screens at a time;
+// swipe (or arrow keys) switches. One guest per module, whatever the number
+// of its screens; each module draws into its own WebGL canvas (textures live
+// per context) and only the shown screen's module draws.
+//
+// URL parameters:
+//   screens  module:id,... (web/screens.mjs; id may be full or x;y;w;h),
+//            default <module>:<region> as in web/index.html
+//   at       index of the first screen shown (default 0)
+//   feed, block, from, to, speed, loop   feed of every module, each also as
+//            <module>.<param> (e.g. dmi.block=1ac)
+//   scale, maxtex, status=0              as in web/index.html
+import { ManualClock } from '../src/host/timers.mjs';
+import { step } from '../src/host/loop.mjs';
+import { WebGLRenderer } from './renderer.mjs';
+import { startGuest, guestStatus } from './guest.mjs';
+import { DEFAULT_MODULE, feedUrlFor, parseSelection, selectionText } from './screens.mjs';
+import { attachGestures, clientToRegion } from './swipe.mjs';
+
+const q = new URLSearchParams(location.search);
+const scale = Number(q.get('scale') ?? 1);
+const selection = parseSelection(q.get('screens') ?? `${q.get('module') ?? DEFAULT_MODULE}:${q.get('region') ?? 'full'}`);
+let at = Math.min(Math.max(0, Number(q.get('at') ?? 0) | 0), selection.length - 1);
+
+const $ = id => document.getElementById(id);
+const stage = $('stage');
+const show = text => { $('status').textContent = text; };
+{
+  const back = new URLSearchParams(q);
+  for (const k of ['screens', 'at', 'module', 'region']) back.delete(k);
+  back.set('selected', selectionText(selection));
+  $('back').href = `picker.html?${back}`;
+}
+
+// Per module: { canvas, renderer, guest, lastDraw }.
+const modules = new Map();
+for (const name of new Set(selection.map(s => s.module))) {
+  const canvas = document.createElement('canvas');
+  stage.append(canvas);
+  const renderer = new WebGLRenderer(canvas, { maxTexture: Number(q.get('maxtex') ?? Infinity) });
+  canvas.addEventListener('webglcontextrestored', () => location.reload());
+  modules.set(name, { canvas, renderer, guest: null, lastDraw: null, error: null });
+}
+
+const current = () => selection[at];
+const viewOf = (s, draw) => s.region
+  ? { x: s.region[0], y: s.region[1], w: s.region[2], h: s.region[3] }
+  : { x: draw.displayPos[0], y: draw.displayPos[1], w: draw.displaySize[0], h: draw.displaySize[1] };
+
+function render(m) {
+  const s = current();
+  if (m !== modules.get(s.module) || !m.lastDraw) return;
+  m.renderer.draw(m.lastDraw, viewOf(s, m.lastDraw), scale);
+}
+
+let labelTimer;
+function select(i) {
+  at = (i + selection.length) % selection.length;
+  const s = current();
+  for (const [name, m] of modules) m.canvas.classList.toggle('on', name === s.module);
+  render(modules.get(s.module));
+  $('dots').innerHTML = selection.length > 1 ? selection.map((_, k) => `<span${k === at ? ' class="on"' : ''}></span>`).join('') : '';
+  const label = $('label');
+  label.textContent = s.label;
+  label.classList.add('show');
+  clearTimeout(labelTimer);
+  labelTimer = setTimeout(() => label.classList.remove('show'), 900);
+  const u = new URL(location.href);
+  u.searchParams.set('at', at);
+  history.replaceState(null, '', u);
+}
+
+// Swipes and arrow keys navigate locally and never reach the module. A tap
+// is reported to cabview.onTap(x, y, screen) in display coordinates of the
+// screen's module (y down); module input (ui.input) is not wired up yet.
+const shown = () => modules.get(current().module).canvas;
+const translate = dx => { shown().style.transform = dx ? `translateX(${dx}px)` : ''; };
+const snap = () => { stage.classList.add('snap'); translate(0); setTimeout(() => stage.classList.remove('snap'), 160); };
+attachGestures(stage, {
+  onDrag: dx => translate(selection.length > 1 ? dx : dx / 4),
+  onCancel: snap,
+  onSwipe: dir => { translate(0); if (selection.length > 1) select(at + dir); },
+  onTap: (cx, cy) => {
+    const s = current(), m = modules.get(s.module);
+    const region = s.region ?? (m.lastDraw && Object.values(viewOf(s, m.lastDraw)));
+    const p = region && clientToRegion(m.canvas, region, cx, cy);
+    if (p) window.cabview.onTap(p.x, p.y, s);
+  },
+});
+addEventListener('keydown', e => {
+  if (e.key === 'ArrowRight' || e.key === 'PageDown') select(at + 1);
+  else if (e.key === 'ArrowLeft' || e.key === 'PageUp') select(at - 1);
+  else return;
+  e.preventDefault();
+});
+
+const clock = new ManualClock();
+const taps = [];
+window.cabview = {
+  selection, modules, clock, taps,
+  get at() { return at; }, select,
+  // Hook for tablet input: replace to route taps to the module.
+  onTap: (x, y, s) => { taps.push({ x, y, screen: `${s.module}:${s.id}` }); console.debug(`tap ${s.module}:${s.id} ${x.toFixed(0)},${y.toFixed(0)}`); },
+};
+
+select(at);
+show(`loading ${[...modules.keys()].join(', ')}...`);
+for (const [name, m] of modules) {
+  startGuest(name, {
+    clock, textures: m.renderer, feedUrl: feedUrlFor(name, q),
+    present: draw => { m.lastDraw = draw; render(m); },
+  }).then(g => { m.guest = g; }, e => { m.error = e; console.error(e); });
+}
+
+let last = performance.now();
+const tick = now => {
+  const screens = [...modules.values()].filter(m => m.guest).map(m => m.guest.screen);
+  // Clamped: after a hidden tab, don't replay every periodic timer tick.
+  step(clock, screens, Math.min(Math.max(0, now - last), 250));
+  last = now;
+  const m = modules.get(current().module);
+  show(`${at + 1}/${selection.length} ${current().id} | ` + (m.guest ? guestStatus(m.guest, m.renderer)
+    : m.error ? `${current().module}: error: ${m.error.message}` : `loading ${current().module}...`) +
+    (m.renderer.downsampled ? ' | atlas downsampled' : ''));
+  requestAnimationFrame(tick);
+};
+requestAnimationFrame(tick);
