@@ -7,7 +7,9 @@
 //       PNG_EVERY_MS (1000), PNG_SCALE (1) frame PNG cadence, <OUT>/dmi-<ms>.png
 //       LOG_ALL=1                          log every channel, not only evc_dmi
 //       VERBOSE=1                          print module debug output
-//       INPUT="ms:type:x:y;..."            input events for the DMI at given times
+//       INPUT="ms:x:y;..."                 DMI taps (pixels) at given times
+//       SIM="ms:statement|..."             scripted sim peer, e.g. SIM="200:serie=SimRail/E186"
+//       EVC_WASM, DMI_WASM, RING=1         module overrides; dump instrumented capture rings
 import { readFile } from 'node:fs/promises';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -73,7 +75,13 @@ const runSim = () => {
   }
 };
 
-const inputs = (env.INPUT ?? '').split(';').filter(Boolean).map(s => s.split(':').map(Number));
+// INPUT="ms:x:y;..." taps in DMI pixels (640x480, y down). The ABI takes
+// normalized coordinates with y up: type 0 = press (2 = move), 1 = release.
+const W = 640, H = 480, TAP_MS = 100;
+const inputs = (env.INPUT ?? '').split(';').filter(Boolean).flatMap(s => {
+  const [at, x, y] = s.split(':').map(Number);
+  return [[at, 0, x / W, 1 - y / H], [at + TAP_MS, 1, x / W, 1 - y / H]];
+});
 const screens = [evc, dmi];
 // Sim statements and DMI input go in between the timer/traffic phase and the frame.
 const beforeFrame = () => {
@@ -88,7 +96,13 @@ const beforeFrame = () => {
 
 let nextPng = 0;
 while (clock.now() < END) {
-  step(clock, screens, FRAME_MS, { beforeFrame });
+  try {
+    step(clock, screens, FRAME_MS, { beforeFrame });
+  } catch (e) {
+    writeFileSync(join(OUT, 'traffic.tsv'), traffic.join('\n') + '\n');
+    console.log(`crashed at ${clock.now()} ms; traffic so far in ${OUT}/traffic.tsv`);
+    throw e;
+  }
   if (clock.now() >= nextPng && frames.draw) {
     const file = join(OUT, `dmi-${String(clock.now()).padStart(6, '0')}.png`);
     writeFramePng(file, frames.draw, textures, Number(env.PNG_SCALE ?? 1));

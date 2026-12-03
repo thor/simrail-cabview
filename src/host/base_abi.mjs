@@ -93,16 +93,22 @@ export class BaseAbi {
   }
 
   // Deliver queued bus events while the guest has a receive pending.
-  // fn(fulfiller, kind, peer_lo = tag, peer_hi = index, data, len); the guest copies data.
+  // fn(fulfiller, kind, peer_lo = tag, peer_hi = index, data, len). A message's
+  // data is an alloc_mem block the guest takes over and free()s itself
+  // (callback_fulfill_socket_receive ends with free(data)); freeing it here too
+  // corrupts the guest heap. Joins and leaves carry no data (0, 0).
   pump() {
     let delivered = 0;
     for (const f of this.toCancel.splice(0)) { f.cancel(); delivered++; }
     for (const s of this.sockets.values()) {
       while (s.pending && s.queue.length) {
-        const { kind, tag, index, data = new Uint8Array() } = s.queue.shift();
+        const { kind, tag, index, data } = s.queue.shift();
         const future = s.pending;
         s.pending = undefined;
-        this.guest.withCopy(data, (ptr, len) => future.resolve(kind, tag >>> 0, index >>> 0, ptr, len));
+        const message = kind === KIND.MESSAGE;
+        const bytes = data ?? new Uint8Array();
+        const ptr = message ? this.guest.copyIn(bytes) : 0;
+        future.resolve(kind, tag >>> 0, index >>> 0, ptr, message ? bytes.length : 0);
         delivered++;
       }
     }
