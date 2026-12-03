@@ -2,6 +2,10 @@
 // real-time wait (streams and rAF keep running), and print its console.
 //
 // usage: node tools/screenshot.mjs <url> <out.png> [--wait ms] [--size WxH] [--browser path] [--gl swiftshader]
+//        [--touch "ms:x:y[:hold];..."] [--shots ms,ms]
+// --touch: touches at CSS pixel x, y, ms after navigation, held 100 ms or <hold>;
+//          "ms:x:y:hold:x2:y2" drags to x2, y2 during the hold.
+// --shots: extra screenshots <out>-<ms>.png at those times.
 import { spawn } from 'node:child_process';
 import { writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -16,6 +20,8 @@ const { values: o, positionals: [url, out] } = parseArgs({
     browser: { type: 'string', default: 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe' },
     gl: { type: 'string', default: 'swiftshader' },
     port: { type: 'string', default: '9333' },
+    touch: { type: 'string', default: '' },
+    shots: { type: 'string', default: '' },
   },
 });
 if (!url || !out) { console.error('usage: node tools/screenshot.mjs <url> <out.png> [--wait ms] [--size WxH]'); process.exit(1); }
@@ -52,8 +58,20 @@ try {
 
   await call('Runtime.enable');
   await call('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
+  await call('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
   await call('Page.navigate', { url });
-  await sleep(Number(o.wait));
+  const t0 = Date.now(), events = [];
+  const touch = (type, x, y) => call('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+  for (const s of o.touch.split(';').filter(Boolean)) {
+    const [at, x, y, hold = 100, x2 = x, y2 = y] = s.split(':').map(Number);
+    events.push([at, () => touch('touchStart', x, y)], [at + hold, () => touch('touchEnd', x2, y2)]);
+    if (x2 !== x || y2 !== y) for (let i = 1; i <= 5; i++) events.push([at + hold * i / 6, () => touch('touchMove', x + (x2 - x) * i / 5, y + (y2 - y) * i / 5)]);
+  }
+  const png = async file => { writeFileSync(file, Buffer.from((await call('Page.captureScreenshot', { format: 'png' })).result.data, 'base64')); console.log(`wrote ${file}`); };
+  for (const at of o.shots.split(',').filter(Boolean).map(Number)) events.push([at, () => png(out.replace(/\.png$/i, `-${at}.png`))]);
+  const until = at => sleep(Math.max(0, at - (Date.now() - t0)));
+  for (const [at, fn] of events.sort((a, b) => a[0] - b[0])) { await until(at); await fn(); }
+  await until(Number(o.wait));
   const info = await call('Runtime.evaluate', {
     expression: `JSON.stringify({ title: document.title, feeds: performance.getEntriesByType('resource').filter(e => e.name.includes('/feed/')).length, navs: performance.getEntriesByType('navigation').map(n => n.type), status: document.getElementById('status')?.textContent,
       gl: (() => { const g = document.createElement('canvas').getContext('webgl'); const d = g?.getExtension('WEBGL_debug_renderer_info'); return g ? g.getParameter(d ? d.UNMASKED_RENDERER_WEBGL : g.RENDERER) : 'none'; })() })`,
