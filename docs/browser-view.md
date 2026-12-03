@@ -66,7 +66,7 @@ URL parameters of `web/index.html`:
 |---|---|
 | `module` | screen module name (default `traxx_renderer`) |
 | `region` | `full`, a screen id of the module from `web/screens.mjs`, or `x,y,w,h` in display units |
-| `scale` | canvas pixels per display unit (default 1) |
+| `scale` | canvas pixels per display unit, canvas stretched by CSS; default (or `fit`): sized to the window, see "Sharpness" |
 | `block` | capture block (needed if the session has several) |
 | `from`, `to` | capture ms; records before `from` are sent at once (minus pyscreen snapshots); `to` stops there and disables looping |
 | `speed` | playback rate (default 1) |
@@ -164,6 +164,48 @@ The renderer samples bitmap quads at `abs(uv)` with `highp` UVs. If
 `MAX_TEXTURE_SIZE` is below the atlas height it halves the atlas (see
 [backlog.md](backlog.md)). A lost WebGL context reloads the page once restored.
 
+### Sharpness
+
+The screen is drawn at the resolution it is shown at. The canvas's backing
+store is its CSS box in device pixels (`web/fit.mjs`: a ResizeObserver on
+`device-pixel-content-box`, else CSS size x `devicePixelRatio`), and
+`WebGLRenderer.draw(draw, view, scale, frame)` draws the region at the
+largest scale that fits, centred on whole pixels, with a black letterbox in
+the canvas. The browser then shows the canvas 1:1. `index.html`, `view.html`
+and `cohost.html` do this unless `scale` is a number.
+
+Before (canvas = region x `scale`, default 1, stretched by `object-fit:
+contain`), the 640x480 DMI was rendered at 640x480 and the browser
+upscaled it bilinearly, by 2.08 in a 1600x1000 window and 4.17 on a 2x
+display of the same size. That was the soft text. The dmi glyphs are also
+stored at more than one texel per display unit (about 1.9 vertically and
+3.75 horizontally: 2x horizontal oversampling), so at 640x480 LINEAR
+filtering minified them as well. Measured on the 36WEd DMI (capture
+20261203-135454, block 1de89345e60, `from=760000`), 1600x1000 window, headless
+Edge: the largest step between neighbouring pixels in a text crop went from
+about 0.50 of the text contrast to 0.70-1.0, and mid-tone pixels per ink
+pixel from 1.1-1.8 to 0.6-0.8. At `devicePixelRatio` 2 the screenshot is
+identical to the one at 1 with the same device pixels.
+
+Sizing the canvas element to the region's size instead isn't 1:1 when that
+size is a fractional CSS pixel (666.5 CSS px at ratio 2): Chrome resamples
+it.
+
+Bitmaps (`draw_image` quads, negative UVs) are one texel per display unit and
+packed edge to edge in the atlas. Magnified, plain LINEAR blurs them and
+blends the neighbouring bitmap into the quad's edge pixels: a faint frame
+around icons. So the shader samples them "sharp bilinear" (each texel solid,
+blended only within a canvas pixel of a texel edge) and keeps the sample half
+a texel inside the quad's UV rect (a per-vertex attribute from
+`bitmapRects()`). Glyphs and fills are sampled with plain LINEAR. At
+`scale` 1 or below, bitmaps are sampled as before.
+
+DevTools device emulation (`Emulation.setDeviceMetricsOverride`) reports the
+device-pixel box in CSS pixels; `fit.mjs` falls back to CSS size x
+`devicePixelRatio` when the two disagree. `tools/screenshot.mjs --dpr` also
+starts Edge with `--force-device-scale-factor`, so it renders at the real
+ratio.
+
 ## Checking against the Node harness
 
 ```powershell
@@ -173,10 +215,11 @@ $env:PNG = "build/harness.png"; $env:PNG_SCALE = 1
 node src/probe.mjs "$screens\traxx_renderer.wasm"
 # the 3000th message after from=40000 has timer 75093 in that capture
 node server/main.mjs --capture captures\20261203-033154      # in another shell
-node tools/screenshot.mjs "http://127.0.0.1:8080/web/index.html?from=40000&to=75093&speed=10&loop=0&status=0" build/browser.png --size 2048x2048 --wait 9000
+node tools/screenshot.mjs "http://127.0.0.1:8080/web/index.html?from=40000&to=75093&speed=10&loop=0&status=0&scale=1" build/browser.png --size 2048x2048 --wait 9000
 ```
 
 In headless Edge (SwiftShader WebGL) the two match except for anti-aliased
 edges (about 0.1% of pixels differ by more than 8/255, from LINEAR vs nearest
-texture filtering). `tools/screenshot.mjs` kills its Edge process tree and
+texture filtering). Give `scale=1` (or a window the size of the display) so
+the browser renders at the harness's resolution. `tools/screenshot.mjs` kills its Edge process tree and
 removes its temporary profile when done; stop the server yourself.

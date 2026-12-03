@@ -1,8 +1,9 @@
 // Screenshot a page in headless Edge over the DevTools protocol, after a
 // real-time wait (streams and rAF keep running), and print its console.
 //
-// usage: node tools/screenshot.mjs <url> <out.png> [--wait ms] [--size WxH] [--browser path] [--gl swiftshader]
+// usage: node tools/screenshot.mjs <url> <out.png> [--wait ms] [--size WxH] [--dpr 1] [--browser path] [--gl swiftshader]
 //        [--touch "ms:x:y[:hold];..."] [--shots ms,ms]
+// --dpr: devicePixelRatio (the PNG is size * dpr pixels).
 // --touch: touches at CSS pixel x, y, ms after navigation, held 100 ms or <hold>;
 //          "ms:x:y:hold:x2:y2" drags to x2, y2 during the hold.
 // --shots: extra screenshots <out>-<ms>.png at those times.
@@ -17,6 +18,7 @@ const { values: o, positionals: [url, out] } = parseArgs({
   options: {
     wait: { type: 'string', default: '8000' },
     size: { type: 'string', default: '1024x1024' },
+    dpr: { type: 'string', default: '1' },
     browser: { type: 'string', default: 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe' },
     gl: { type: 'string', default: 'swiftshader' },
     port: { type: 'string', default: '9333' },
@@ -30,7 +32,7 @@ const [w, h] = o.size.split('x').map(Number);
 const profile = mkdtempSync(join(tmpdir(), 'cabview-edge-'));
 const browser = spawn(o.browser, [
   '--headless', `--remote-debugging-port=${o.port}`, `--user-data-dir=${profile}`,
-  `--window-size=${w},${h}`, '--no-first-run', '--no-default-browser-check',
+  `--window-size=${w},${h}`, `--force-device-scale-factor=${o.dpr}`, '--no-first-run', '--no-default-browser-check',
   `--use-angle=${o.gl}`, '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', 'about:blank',
 ], { stdio: 'ignore' });
 
@@ -57,7 +59,7 @@ try {
   const call = (method, params = {}) => new Promise(res => { const i = ++id; pending.set(i, res); ws.send(JSON.stringify({ id: i, method, params })); });
 
   await call('Runtime.enable');
-  await call('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
+  await call('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: Number(o.dpr), mobile: false });
   await call('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
   await call('Page.navigate', { url });
   const t0 = Date.now(), events = [];

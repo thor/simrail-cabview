@@ -16,9 +16,10 @@ import { WebGLRenderer } from './renderer.mjs';
 import { startGuest, guestStatus } from './guest.mjs';
 import { DEFAULT_MODULE, feedUrlFor, parseSelection, selectionText } from './screens.mjs';
 import { attachGestures, clientToRegion } from './swipe.mjs';
+import { fixedScale, deviceSize, frameFor } from './fit.mjs';
 
 const q = new URLSearchParams(location.search);
-const scale = Number(q.get('scale') ?? 1);
+const scale = fixedScale(q);
 const selection = parseSelection(q.get('screens') ?? `${q.get('module') ?? DEFAULT_MODULE}:${q.get('region') ?? 'full'}`);
 let at = Math.min(Math.max(0, Number(q.get('at') ?? 0) | 0), selection.length - 1);
 
@@ -39,7 +40,9 @@ for (const name of new Set(selection.map(s => s.module))) {
   stage.append(canvas);
   const renderer = new WebGLRenderer(canvas, { maxTexture: Number(q.get('maxtex') ?? Infinity) });
   canvas.addEventListener('webglcontextrestored', () => location.reload());
-  modules.set(name, { canvas, renderer, guest: null, lastDraw: null, error: null });
+  const m = { canvas, renderer, guest: null, lastDraw: null, error: null };
+  m.size = deviceSize(canvas, () => render(m));
+  modules.set(name, m);
 }
 
 const current = () => selection[at];
@@ -47,10 +50,16 @@ const viewOf = (s, draw) => s.region
   ? { x: s.region[0], y: s.region[1], w: s.region[2], h: s.region[3] }
   : { x: draw.displayPos[0], y: draw.displayPos[1], w: draw.displaySize[0], h: draw.displaySize[1] };
 
+// Default: the canvas is its box in device pixels, the screen letterboxed in
+// it (web/fit.mjs), so the browser doesn't stretch it; a numeric scale keeps
+// the old fixed canvas size (region * scale, stretched by CSS).
 function render(m) {
   const s = current();
   if (m !== modules.get(s.module) || !m.lastDraw) return;
-  m.renderer.draw(m.lastDraw, viewOf(s, m.lastDraw), scale);
+  const v = viewOf(s, m.lastDraw);
+  if (scale) return m.renderer.draw(m.lastDraw, v, scale);
+  const f = frameFor(v, m.size(), m.renderer.maxCanvas);
+  m.renderer.draw(m.lastDraw, v, f.scale, f);
 }
 
 let labelTimer;

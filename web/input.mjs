@@ -4,6 +4,8 @@
 // beforeFrame), so the guest is never entered from an event handler.
 //
 //   const input = attachInput(canvas, screen, { view, scale, draw: () => lastDraw });
+//   (scale, origin: values, or functions returning the current ones, e.g.
+//   () => renderer.scale when the canvas follows the window, web/fit.mjs)
 //   step(clock, [screen], dt, { beforeFrame: () => input.flush() });
 //
 // Modes:
@@ -28,30 +30,33 @@ const OUTSIDE = [-1, -1];
 //   fit      'contain' (object-fit: contain, centred letterbox) or 'fill'
 //   view     { x, y, w, h } drawn region in display units (the crop)
 //   scale    canvas pixels per display unit
+//   origin   canvas pixel of the view's top-left corner (WebGLRenderer.origin;
+//            not [0, 0] when the renderer letterboxes inside the canvas)
 //   display  { x, y, w, h } the module's display (ImDrawData displayPos/displaySize)
 // devicePixelRatio needs no term: client and rect are both CSS pixels, and
 // the canvas-to-CSS ratio comes from the rect. Returns { x, y, inside }
 // (inside: the point is on the drawn region, not the letterbox).
-export function toModule(clientX, clientY, { rect, canvas: [cw, ch], fit = 'contain', view, scale = 1, display }) {
+export function toModule(clientX, clientY, { rect, canvas: [cw, ch], fit = 'contain', view, scale = 1, origin = [0, 0], display }) {
   let sx = rect.width / cw, sy = rect.height / ch, ox = 0, oy = 0;
   if (fit === 'contain') {
     sx = sy = Math.min(sx, sy);
     ox = (rect.width - cw * sx) / 2;
     oy = (rect.height - ch * sy) / 2;
   }
-  const px = (clientX - rect.left - ox) / sx, py = (clientY - rect.top - oy) / sy; // canvas pixels
+  // Canvas pixels from the view's corner (origin: letterbox inside the canvas).
+  const px = (clientX - rect.left - ox) / sx - origin[0], py = (clientY - rect.top - oy) / sy - origin[1];
   const v = view ?? display;
   const dx = v.x + px / scale, dy = v.y + py / scale; // display units
   return {
     x: (dx - display.x) / display.w,
     y: 1 - (dy - display.y) / display.h,
-    inside: px >= 0 && py >= 0 && px < cw && py < ch,
+    inside: px >= 0 && py >= 0 && px < Math.min(cw - origin[0], v.w * scale) && py < Math.min(ch - origin[1], v.h * scale),
   };
 }
 
 const displayOf = draw => draw && { x: draw.displayPos[0], y: draw.displayPos[1], w: draw.displaySize[0], h: draw.displaySize[1] };
 
-export function attachInput(canvas, screen, { view = null, scale = 1, draw, mode = 'direct', slop = 10, holdMs = 250, onGesture = () => {} } = {}) {
+export function attachInput(canvas, screen, { view = null, scale = 1, origin = [0, 0], draw, mode = 'direct', slop = 10, holdMs = 250, onGesture = () => {} } = {}) {
   if (!screen.ui) throw new Error(`${screen.name} has no UI input`);
   const queue = [];
   let pointer = null; // { id, x0, y0, state: 'pending' | 'active' | 'gesture', timer, at }
@@ -66,7 +71,8 @@ export function attachInput(canvas, screen, { view = null, scale = 1, draw, mode
     const style = getComputedStyle(canvas);
     return toModule(e.clientX, e.clientY, {
       rect: canvas.getBoundingClientRect(), canvas: [canvas.width, canvas.height],
-      fit: style.objectFit === 'contain' ? 'contain' : 'fill', view, scale, display,
+      fit: style.objectFit === 'contain' ? 'contain' : 'fill', view, scale: typeof scale === 'function' ? scale() : scale,
+      origin: typeof origin === 'function' ? origin() : origin, display,
     });
   };
   const push = (type, [x, y]) => {

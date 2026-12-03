@@ -6,7 +6,8 @@
 //   region  full, a screen id of the module (web/screens.mjs), or x,y,w,h
 //   feed    record stream URL (default /feed/capture; live = /feed/live)
 //   block, from, to, speed, loop   passed to the capture stream
-//   scale   canvas pixels per display unit (default 1)
+//   scale   canvas pixels per display unit (default: fit the window in
+//           device pixels, web/fit.mjs)
 //   maxtex  pretend MAX_TEXTURE_SIZE is lower (tests atlas downsampling)
 //   input=1 forward touches to the module (web/input.mjs); input=tap ignores swipes
 import { loadScreen } from '../src/host/screen.mjs';
@@ -20,10 +21,11 @@ import { WebGLRenderer } from './renderer.mjs';
 import { httpTapStream, isLiveFeed, reloadWhenLive } from './feed.mjs';
 import { attachInput } from './input.mjs';
 import { DEFAULT_MODULE, regionOf, feedUrlFor } from './screens.mjs';
+import { fixedScale, deviceSize, frameFor } from './fit.mjs';
 
 const q = new URLSearchParams(location.search);
 const moduleName = q.get('module') ?? DEFAULT_MODULE;
-const scale = Number(q.get('scale') ?? 1);
+const scale = fixedScale(q);
 const regionArg = q.get('region') ?? 'full';
 const region = regionOf(moduleName, regionArg);
 const view = region && { x: region[0], y: region[1], w: region[2], h: region[3] };
@@ -38,6 +40,16 @@ async function main() {
   const renderer = new WebGLRenderer(canvas, { maxTexture: Number(q.get('maxtex') ?? Infinity) });
   canvas.addEventListener('webglcontextrestored', () => location.reload());
   let lastDraw = null;
+  // Default: the canvas is its box in device pixels with the region
+  // letterboxed in it (web/fit.mjs); a numeric scale: region * scale.
+  const render = () => {
+    if (!lastDraw) return;
+    if (scale) return renderer.draw(lastDraw, view, scale);
+    const v = view ?? { x: lastDraw.displayPos[0], y: lastDraw.displayPos[1], w: lastDraw.displaySize[0], h: lastDraw.displaySize[1] };
+    const f = frameFor(v, size(), renderer.maxCanvas);
+    renderer.draw(lastDraw, v, f.scale, f);
+  };
+  const size = deviceSize(canvas, render);
 
   show(`loading ${moduleName}...`);
   const files = new HttpFileSource(moduleName);
@@ -58,7 +70,7 @@ async function main() {
         present: draw => {
           lastDraw = draw;
           stats.frames++;
-          renderer.draw(draw, view, scale);
+          render();
         },
       },
     },
@@ -68,7 +80,7 @@ async function main() {
   if (!screen.ui) throw new Error(`${moduleName} has no UI (simrail_ui_v1)`);
   screen.start();
   const input = q.has('input') && q.get('input') !== '0'
-    ? attachInput(canvas, screen, { view, scale, draw: () => lastDraw, mode: q.get('input') === 'tap' ? 'tap' : 'direct' }) : null;
+    ? attachInput(canvas, screen, { view, scale: () => renderer.scale, origin: () => renderer.origin, draw: () => lastDraw, mode: q.get('input') === 'tap' ? 'tap' : 'direct' }) : null;
   window.cabview = { screen, renderer, files, stats, clock, input, get lastDraw() { return lastDraw; } };
 
   // Records arrive asynchronously; push() only queues them (the next step()
