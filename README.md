@@ -15,12 +15,13 @@ and assets from your local install, and instrumented copies are built locally.
 - **The `pyscreen` protocol is decoded**: a field schema followed by ~85 Hz
   typed snapshots (`src/pyscreen.mjs`). Display menu state (`screenmode`,
   `menuposition`) lives in the sim, so a mirrored module shows what the cab shows.
-- **Offline rendering works**: replaying a capture into the original
-  `traxx_renderer` makes it present ImGui draw data, which `src/raster.mjs`
-  renders to PNG.
-- **Open issue:** in the harness the module never draws its bitmap images
-  (dial faces, page backgrounds). `draw_image` runs but skips because an
-  atlas "ready" flag stays 0, so some host behaviour still differs from the game.
+- **Offline rendering works, including bitmaps**: replaying a capture into
+  the original `traxx_renderer` makes it present ImGui draw data, which
+  `src/raster.mjs` renders to complete PNG frames (dial faces, page
+  backgrounds, vector shapes and text).
+- Bitmaps were missing earlier because `draw_image` emits its quads with
+  **negated UVs** (see the `present` row below) and the rasterizer clamped
+  them to texel (0,0). The atlas flags were fine all along.
 - `dmi.wasm` (ETCS) crashed in the text path with the old, wrong `read_file`;
   not retested since the fix.
 
@@ -40,6 +41,7 @@ and assets from your local install, and instrumented copies are built locally.
 | `tools/decode_pyscreen.mjs` | Decodes `pyscreen` captures into named fields (`--schema`, `--last`, `--changes`, `--field a,b`) |
 | `tools/analyze_frames.mjs` | Finds changing words in fixed-size messages |
 | `tools/trace.mjs` | Builds a copy that calls `debug_print(<index>, 0)` on entry to chosen functions |
+| `tools/patch_entry.mjs` | Builds a copy with custom WAT snippets at the entry of chosen functions (e.g. log struct fields via `debug_print(a, b)`); run the harness with `RAW_DEBUG=1` |
 | `tools/build_tap.mjs` | Stand-alone tap module. **Blanks the whole cab in-game**; superseded by `instrument.mjs` |
 | `tools/append_custom_section.mjs` | Byte-modifies a module without changing behaviour (integrity test) |
 | `tools/wasm_iface.py`, `wasm_names.py`, `wasm_functype.py`, `wat_func.mjs`, `pe_exports.py` | Inspection helpers |
@@ -128,7 +130,7 @@ first argument. Modules re-register after each call.
 | `get_timer` | `() -> i64` | milliseconds |
 | `read_file` | `(path_ptr, path_len, out_len) -> ptr` | host `alloc_mem`s a copy of the file, writes its length at `out_len` and returns the pointer, or 0 if missing. The guest frees it |
 | `write_file` | `(path_ptr, path_len, data_ptr, data_len) -> i32` | accepted in-game, but nothing reaches disk |
-| `delay` | `(ms, fn, cancel, fulfiller)` | timer callback |
+| `delay` | `(ms, fn, cancel, fulfiller)` | timer callback; `traxx_renderer` never calls it during a replay |
 | `on_quit_request` / `on_quit` | `(fn, cancel, fulfiller)` | |
 | `open_socket` | `(name_ptr, name_len, tag) -> handle` | `tag` is a big-endian 4-char client id: `DIS_` (pyscreen), `PNL_` (io), `DMI_` (evc_dmi), `EVC_` (evc_*) |
 | `socket_receive` | `(sock, fn, cancel, fulfiller)` | `fn(fulfiller, kind, peer_lo, peer_hi, data, len)`: kind 1 = join, 2 = leave, 3 = message. The guest copies `data` |
@@ -136,7 +138,7 @@ first argument. Modules re-register after each call.
 | `socket_broadcast` | `(sock, data, len)` | |
 | `texture_create` | `(w, h, rgba_ptr) -> id` | RGBA8 upload; copy the pixels, the guest frees them |
 | `texture_destroy` | `(id)` | |
-| `present` | `(ImDrawData*)` | wasm32 ImGui layout, see `src/imgui_draw.mjs` |
+| `present` | `(ImDrawData*)` | wasm32 ImGui layout, see `src/imgui_draw.mjs`. One texture (the atlas) for everything. Bitmap quads from `draw_image` carry **negated UVs** (`uv = -atlas_uv`); fonts and solid fills use normal UVs. Sample at `abs(uv)` with straight (not premultiplied) alpha; the atlas id changes on every rebuild. Not called on a frame where a rebuilt atlas is swapped in and uploaded |
 | `on_present_request` | `(fn, cancel, fulfiller)` | per-frame callback |
 | `on_input_event` | `(fn, cancel, fulfiller)` | `fn(fulfiller, u32 type, f32 x, f32 y)` |
 | `set_volume` / `set_brightness` | `(f32)` | brightness follows `screen_brightness` |
@@ -144,13 +146,10 @@ first argument. Modules re-register after each call.
 
 ## Next steps
 
-1. Find why images don't draw in the harness. `draw_image` checks a flag at
-   `+36` of the image's atlas entry, which `upload_atlas` should set. Trace
-   `build_atlas`/`upload_atlas` against that flag, and compare host behaviour
-   (texture ids, present pacing) with the game.
-2. Retest `dmi.wasm` with the corrected `read_file`, and capture `evc_dmi` traffic.
-3. Port the host to the browser: a WebGL renderer for the draw lists and a
+1. Retest `dmi.wasm` with the corrected `read_file`, and capture `evc_dmi` traffic.
+2. Port the host to the browser: a WebGL renderer for the draw lists (sample
+   bitmap quads at `abs(uv)`) and a
    WebSocket relay fed by `memtap` (live, instead of files).
-4. Tablet input: buttons go through the game's input system
+3. Tablet input: buttons go through the game's input system
    (`physics_input_traxx_e186/display1_F1`...), not the bus, so the tablet
    needs a way to trigger them, for example via SimRailConnect's commands.
