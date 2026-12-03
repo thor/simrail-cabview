@@ -5,7 +5,7 @@
 // URL parameters:
 //   serie   etcs/config.json key (default 36WEd, a touch DMI; E186 has soft keys)
 //   sim     extra sim statements "ms:statement|...", e.g. 30000:speed=25
-//   scale   canvas pixels per DMI pixel (default 1)
+//   scale   canvas pixels per DMI pixel (default: fit the window, web/fit.mjs)
 //   input   direct (default) | tap (see web/input.mjs)
 import { loadScreen } from '../src/host/screen.mjs';
 import { ManualClock } from '../src/host/timers.mjs';
@@ -14,9 +14,10 @@ import { step } from '../src/host/loop.mjs';
 import { HttpFileSource } from './files.mjs';
 import { WebGLRenderer } from './renderer.mjs';
 import { attachInput } from './input.mjs';
+import { fixedScale, deviceSize, frameFor } from './fit.mjs';
 
 const q = new URLSearchParams(location.search);
-const scale = Number(q.get('scale') ?? 1);
+const scale = fixedScale(q);
 const status = document.getElementById('status');
 const show = text => { status.textContent = text; };
 
@@ -35,13 +36,21 @@ async function main() {
   const renderer = new WebGLRenderer(canvas);
   canvas.addEventListener('webglcontextrestored', () => location.reload());
   let lastDraw = null, frames = 0;
+  const render = () => {
+    if (!lastDraw) return;
+    if (scale) return renderer.draw(lastDraw, null, scale);
+    const v = { x: lastDraw.displayPos[0], y: lastDraw.displayPos[1], w: lastDraw.displaySize[0], h: lastDraw.displaySize[1] };
+    const f = frameFor(v, size(), renderer.maxCanvas);
+    renderer.draw(lastDraw, v, f.scale, f);
+  };
+  const size = deviceSize(canvas, render);
 
   show('loading evc + dmi...');
   const clock = new ManualClock(), bus = new Bus();
   const evc = await load('evc', { clock, bus });
   const dmi = await load('dmi', {
     clock, bus,
-    ui: { textures: renderer, presenter: { present: d => { lastDraw = d; frames++; renderer.draw(d, null, scale); } } },
+    ui: { textures: renderer, presenter: { present: d => { lastDraw = d; frames++; render(); } } },
   });
   evc.start();
   dmi.start();
@@ -63,7 +72,7 @@ async function main() {
   };
   script.sort((a, b) => a.at - b.at);
 
-  const input = attachInput(canvas, dmi, { scale, draw: () => lastDraw, mode: q.get('input') === 'tap' ? 'tap' : 'direct' });
+  const input = attachInput(canvas, dmi, { scale: () => renderer.scale, origin: () => renderer.origin, draw: () => lastDraw, mode: q.get('input') === 'tap' ? 'tap' : 'direct' });
   window.cabview = { evc, dmi, bus, clock, renderer, input, get lastDraw() { return lastDraw; } };
 
   // Sim statements and touches go in at the host loop's safe point, as in src/cohost.mjs.

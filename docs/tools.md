@@ -91,13 +91,14 @@ PNGs at chosen recorded times.
 - `node tools/fake_memtap.mjs <captures/session> <out dir> [--block b] [--from ms] [--speed 1] [--ring-start ms]`:
   offline stand-in for memtap to test the live relay: writes a new session in
   `<out dir>` from a capture block in real time (records before `--from` at once).
-- `node tools/screenshot.mjs <url> <out.png> [--wait 8000] [--size 1024x1024] [--browser <msedge.exe>] [--gl swiftshader] [--port 9333]`:
+- `node tools/screenshot.mjs <url> <out.png> [--wait 8000] [--size 1024x1024] [--dpr 1] [--browser <msedge.exe>] [--gl swiftshader] [--port 9333]`:
   headless Edge screenshot over DevTools after a real-time wait; prints the
   page's console, title, status line and WebGL renderer, then kills the Edge
   process tree and deletes its temporary profile. `--touch "ms:x:y[:hold[:x2:y2]];..."`
   sends DevTools touch events (CSS pixels, ms after navigation; held 100 ms or
   `hold`, dragged to `x2, y2`), `--shots ms,ms` writes `<out>-<ms>.png` at
-  those times. E.g. on `web/cohost.html` at 640x480:
+  those times. `--dpr` sets `devicePixelRatio` (the PNG is size x dpr pixels).
+  E.g. on `web/cohost.html` at 640x480:
   `--touch "7000:384:240;8000:486:240;9000:486:90" --wait 11000` enters Driver ID 12.
 
 ## Capture (`tools/`)

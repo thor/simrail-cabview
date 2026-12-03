@@ -11,14 +11,17 @@ Two kinds of input reach SimRail's cab screens, and they take different routes:
 
 ## Touch in the browser (`web/input.mjs`)
 
-`attachInput(canvas, screen, { view, scale, draw, mode, slop, holdMs, onGesture })`
+`attachInput(canvas, screen, { view, scale, origin, draw, mode, slop, holdMs, onGesture })`
 turns pointer events on the canvas into `ui.input(type, x, y)` (0 press,
 2 move, 1 release; normalized over the module's display, y up; see
 [host-abi.md](host-abi.md)).
 
 - **Mapping** (`toModule()`, unit tests in `web/input.test.mjs`,
   `node --test web/`): client point minus the `object-fit: contain`
-  letterbox, divided by the CSS-to-canvas factor, gives canvas pixels;
+  letterbox, divided by the CSS-to-canvas factor, minus `origin` (where the
+  renderer put the view inside the canvas, its own letterbox; `scale` and
+  `origin` may be functions, as the pages pass `() => renderer.scale` and
+  `() => renderer.origin`) gives canvas pixels;
   `view.x + px / scale` gives display units (the renderer projects the same
   way); divided by the display size from the last frame (`displayPos`,
   `displaySize`) and flipped gives module coordinates. `devicePixelRatio`
