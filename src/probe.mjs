@@ -29,7 +29,8 @@ for (const { module: ns, name, kind } of WebAssembly.Module.imports(module)) {
   imports[ns] ??= {};
   imports[ns][name] = (...args) => {
     let note = '';
-    if (STRING_ARGS.has(name)) {
+    // RAW_DEBUG=1: debug_print carries two ints from tools/patch_entry.mjs probes.
+    if (STRING_ARGS.has(name) && !(name === 'debug_print' && process.env.RAW_DEBUG)) {
       try { note = ` "${str(args[0], args[1])}"`; } catch { note = ' <bad string>'; }
     }
     console.log(`  ${ns}.${name}(${args.join(', ')})${note}`);
@@ -70,15 +71,17 @@ const OVERRIDES = {
     if (process.env.UVSTATS) {
       // Histogram of vertex v coordinates (tenths of the atlas height), plus vertex alpha.
       const bins = Array(10).fill(0), alpha = new Map();
+      let neg = 0;
       for (const l of lastDraw.lists) {
         const v = new DataView(l.vtx);
         for (let o = 0; o < l.vtx.byteLength; o += 20) {
+          if (v.getFloat32(o + 8, true) < 0 || v.getFloat32(o + 12, true) < 0) neg++;
           bins[Math.min(9, Math.max(0, Math.floor(v.getFloat32(o + 12, true) * 10)))]++;
           const a = v.getUint32(o + 16, true) >>> 24;
           alpha.set(a, (alpha.get(a) ?? 0) + 1);
         }
       }
-      console.log(`    v histogram: ${bins.join(' ')}; alpha: ${[...alpha].map(([a, n]) => `${a}x${n}`).join(' ')}`);
+      console.log(`    v histogram: ${bins.join(' ')}; negative uv: ${neg}; alpha: ${[...alpha].map(([a, n]) => `${a}x${n}`).join(' ')}`);
     }
   },
   // Returns a host-allocated (alloc_mem) copy of the file, or 0 if missing,

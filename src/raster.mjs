@@ -50,7 +50,9 @@ function triangle(out, W, H, [a, b, c], tex, clip) {
       let r = w0 * a.r + w1 * b.r + w2 * c.r, g = w0 * a.g + w1 * b.g + w2 * c.g;
       let bl = w0 * a.b + w1 * b.b + w2 * c.b, al = w0 * a.a + w1 * b.a + w2 * c.a;
       if (tex) {
-        const u = w0 * a.u + w1 * b.u + w2 * c.u, v = w0 * a.w + w1 * b.w + w2 * c.w;
+        // SimrailUiPlatform::draw_image emits bitmap quads with negated UVs
+        // (fonts and solid fills use positive UVs), so sample at |uv|.
+        const u = Math.abs(w0 * a.u + w1 * b.u + w2 * c.u), v = Math.abs(w0 * a.w + w1 * b.w + w2 * c.w);
         const tx = Math.min(tex.w - 1, Math.max(0, Math.floor(u * tex.w)));
         const ty = Math.min(tex.h - 1, Math.max(0, Math.floor(v * tex.h)));
         const t = (ty * tex.w + tx) * 4;
