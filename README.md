@@ -207,6 +207,50 @@ outgoing `etcs::*` statements. The DMI ring (~20 KB/s with the 100 ms state
 json) covers ~50 s between memtap polls but memtap drains it continuously; the
 evc ring sees more traffic and wraps sooner, but memtap drains it too.
 
+## Browser view
+
+```powershell
+node server/main.mjs --capture captures\<session> [--port 8080] [--lan] [--screens <...\screens>]
+# open http://127.0.0.1:8080/web/index.html?from=40000
+```
+
+URL parameters: `region=full|main|speedo|radio` (or `x,y,w,h` on the 2048
+sheet), `scale` (canvas pixels per display unit), `from`/`to` (capture ms),
+`speed`, `loop=0`, `status=0` (hide the status line), `module`, `feed`.
+
+The server binds to 127.0.0.1. `--lan` binds to all interfaces so a tablet on
+the same network can open `http://<pc-ip>:<port>/`; there is no
+authentication, so use it only on a trusted network. Windows Firewall allow
+rules are per node.exe path; if the tablet can't connect, allow the port on the
+private profile (admin PowerShell):
+
+```powershell
+New-NetFirewallRule -DisplayName "simrail-cabview 8080" -Direction Inbound -Protocol TCP -LocalPort 8080 -Action Allow -Profile Private
+```
+
+How it fits together: the page fetches `/game/manifest/<module>` (the files
+the module reads during start-up, found by a dry run on the server) and
+preloads them, because `read_file` is synchronous; anything else falls back to
+a synchronous XHR. It then compiles `/game/module/<module>.wasm`, starts it on
+the host core with a wall clock and the WebGL renderer as texture store, reads
+tap records from `/feed/capture` and asks for a frame on every animation
+frame. The feed is just an async iterable of tap records, so a live relay can
+replace the capture stream without touching the rest.
+
+The capture stream sends the records before `from` at once (minus pyscreen
+snapshots), then paces the rest by their timer at `speed`, shortening gaps over
+250 ms (the prologue-to-ring gap), and loops unless `loop=0` or `to` is given.
+
+To check a frame against the harness:
+
+```powershell
+$env:REPLAY = "captures\<session>"; $env:REPLAY_N = 3000; $env:REPLAY_FROM = 40000
+$env:PNG = "build/harness.png"; $env:PNG_SCALE = 1
+node src/probe.mjs "$screens\traxx_renderer.wasm"
+# the 3000th message after from=40000 has timer 75093 in capture 20261203-033154
+node tools/screenshot.mjs "http://127.0.0.1:8080/web/index.html?from=40000&to=75093&speed=10&loop=0&status=0" build/browser.png --size 2048x2048 --wait 9000
+```
+
 ## What we know
 
 ### Architecture
