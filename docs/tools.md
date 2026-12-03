@@ -46,6 +46,9 @@ optional scripted sim peer and DMI input, renders DMI PNGs. Scripts:
 | `SIM="ms:statement\|..."` | | sim peer statements on `evc_sim`, sent from `SIM_TAG` (`SRC_`) to `SIM_TO` (`SRV_`) |
 | `CLOCK=h:m:s` | | also send `wall_clock_time` once a second |
 | `INPUT="ms:x:y[:hold];..."` | | DMI taps in pixels (640x480, y down), held 100 ms or `hold` ms |
+| `DRIVE=ms:kmh` | | from `ms` on, `speed=kmh` and the odometer `distance=<m>` every 500 ms |
+| `RBC=<phone>` | | scripted RBC (`src/rbc_peer.mjs`) that joins `rbc_<phone>` when the evc opens it |
+| `BALISE=m` | | at odometer `m` (needs `DRIVE`), a linked two-balise group: session with the RBC on `RBC`'s phone, Level 2 in 60 m |
 | `LOG_ALL=1`, `VERBOSE=1` | | log every channel; print module debug output |
 | `EVC_WASM`, `DMI_WASM`, `RING=1` | | module overrides; dump instrumented capture rings to `<OUT>/ring/` |
 
@@ -118,7 +121,7 @@ See [capture.md](capture.md) for the procedure and safety rules.
 |---|---|---|
 | `read_tap.mjs` | `<file-or-dir> [--sockets a,b] [--hex N] [--summary]` | lists records, or a per socket/kind summary |
 | `decode_pyscreen.mjs` | `<session> [--schema] [--last] [--changes] [--field a,b]` | `pyscreen` captures as named fields |
-| `decode_rbc.mjs` | `<session> [--block <addr>] [--rbc \| --balise] [--brief] [--only <ids>]` | ETCS binary traffic of an evc block: Euroradio messages on `rbc_<phone>` (header, message fields, packets) and the sim's `etcs::telegram` balise telegrams; common packets (0, 2, 5, 11, 15, 21, 27, 41, 42, 57, 58, ...) field by field, the rest by id and length. Checks `L_MESSAGE` (bytes) and each decoded packet's `L_PACKET` (bits), prints `!` on a mismatch and a count at the end |
+| `decode_rbc.mjs` | `<session> [--block <addr>] [--rbc \| --balise] [--brief] [--only <ids>]` | ETCS binary traffic of an evc block: Euroradio messages on `rbc_<phone>` (header, message fields, packets) and the sim's `etcs::telegram` balise telegrams; common packets (0, 2, 5, 11, 15, 21, 27, 41, 42, 57, 58, ...) field by field, the rest by id and length (decoder and encoder: `src/euroradio.mjs`). Checks `L_MESSAGE` (bytes) and each decoded packet's `L_PACKET` (bits), prints `!` on a mismatch and a count at the end |
 | `decode_text.mjs` | `<session or traffic.tsv> [regex] [--full] [--changes] [--block <addr>]` | text protocols (`evc_dmi`, `evc_sim`) per block, one statement per line; the regex matches the statement text (for open records, the channel name); `--changes` prints only changed fields of the EVC state json; also reads cohost's `traffic.tsv` (as the DMI saw it) |
 | `dmi_taps.mjs` | `[--touch] <start ms> <step ms> <keys>` | key string to cohost `INPUT` taps: soft-key layout (E186) or `--touch` (36WEd); `.` waits a step, `!` after a key holds it 2.5 s |
 | `analyze_frames.mjs` | `<capture.bin> [--sock N] [--size N] [--hex]` | which 4-byte words change across fixed-size messages |

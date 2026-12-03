@@ -342,8 +342,37 @@ the speedometer at 25 km/h and the message list.
 
 Compared with the capture: same message shapes and order. cohost's sim must
 send `wall_clock_time` (otherwise times are 0:00) and hold SR
-acknowledgements for 2 s. It lacks the RBC and trackside, so there is no
-`RadioStatus=2`, level transition or FS: selecting Level 2 makes the EVC ask
-for RBC data (`EnterRBCdata()`), and FS needs track data. The `135454`
-capture has both (balise telegrams on `evc_sim`, the RBC on `rbc_<phone>`);
-scripting them is in [backlog.md](backlog.md).
+acknowledgements for 2 s.
+
+### Level 2 / FS with a scripted RBC
+
+Like the Impuls 2 capture: SN (SHP), then a balise group that opens the RBC
+session and orders Level 2, and a scripted RBC (`src/rbc_peer.mjs`, messages
+built with `src/euroradio.mjs`) that answers like the game's (155 → 32,
+159 → 24 with position report parameters, 129 → 8) and sends an MA (message 3:
+4000 m beyond the train, flat gradient, 160 km/h) every 3 s once it knows the
+train's LRBG. The track is synthetic; nothing comes from a capture.
+
+```powershell
+$env:SIM = "200:serie=SimRail/36WEd|24400:ackButton=1|24580:ackButton=0"; $env:CLOCK = "9:42:18"
+$env:INPUT = node tools/dmi_taps.mjs --touch 4000 400 "12E..5E...T..59a.167b.160c.Y...V....1E...S........."
+$env:DRIVE = "26000:25"     # 25 km/h from 26 s (after SN)
+$env:RBC = "1234"; $env:BALISE = "50"   # RBC phone; balise group at 50 m
+$env:SECONDS = 70; $env:LOG_ALL = 1; $env:OUT = "build/cohost-l2"; $env:PNG_EVERY_MS = 5000
+node src/cohost.mjs
+```
+
+Result: balise group at 52 m (33.5 s), the EVC opens `rbc_1234`, session
+and train data in ~150 ms, MAs from 33.75 s, and at 60 m past the balise
+(42.6 s) `M_LEVEL` Level 2 / `M_MODE` FS. The DMI at 45 s shows FS, the planning area with the
+EOA ~4 km ahead, the Level 2 symbol and "Entering FS". The level transition
+acknowledgement (yellow "→ 2") is left unacknowledged here; the capture's
+driver acknowledged it.
+
+- **The balise group must be linked** (`Q_LINK=1`). With `Q_LINK=0` the EVC
+  still opens the session and changes to Level 2, but never takes the group as
+  LRBG (`NID_LRBG` unknown in its position reports), so the RBC can't
+  reference an MA and the EVC trips (TR) at the transition.
+  `master_key`, `train_orientation` and `controller::direction` aren't needed.
+- Without `RBC`/`BALISE`, selecting Level 2 makes the EVC ask for RBC data
+  (`EnterRBCdata()`) and nothing answers.

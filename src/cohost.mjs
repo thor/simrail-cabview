@@ -11,6 +11,10 @@
 //                                          or <hold> ms (SR acknowledgement needs >= 2000)
 //       SIM="ms:statement|..."             scripted sim peer, e.g. SIM="200:serie=SimRail/36WEd|24000:ackButton=1"
 //       CLOCK=h:m:s                        sim wall clock (wall_clock_time=h:m:s every second)
+//       DRIVE=ms:kmh                       from ms on, speed=kmh and distance=<m> every 500 ms
+//       RBC=<phone>                        scripted RBC on rbc_<phone> (src/rbc_peer.mjs)
+//       BALISE=m                           at distance m, the balise group that opens the RBC
+//                                          session and orders Level 2 60 m later (needs RBC)
 //       EVC_WASM, DMI_WASM, RING=1         module overrides; dump instrumented capture rings
 import { readFile } from 'node:fs/promises';
 import { writeFileSync, mkdirSync } from 'node:fs';
@@ -23,6 +27,7 @@ import { DirFiles, rootsFor, screensDir } from './node/files.mjs';
 import { writeFramePng } from './node/png_out.mjs';
 import { readRings } from './ring.mjs';
 import { step, pumpAll } from './host/loop.mjs';
+import { ScriptedRbc, levelTwoEntry } from './rbc_peer.mjs';
 
 const env = process.env;
 const OUT = env.OUT ?? 'build/cohost';
@@ -84,15 +89,32 @@ if (env.CLOCK) {
     simScript.push({ at: t, text: `wall_clock_time=${pad(Math.floor(d / 3600) % 24)}:${pad(Math.floor(d / 60) % 60)}:${pad(d % 60)}` });
   }
 }
-const sim = simScript.length || env.SIM_TAG
+const sim = simScript.length || env.SIM_TAG || env.DRIVE
   ? bus.join('evc_sim', tagValue(env.SIM_TAG ?? 'SRC_'), () => {})
   : undefined;
+const simSend = text => sim.broadcastTag(tagValue(env.SIM_TO ?? 'SRV_'), new TextEncoder().encode(text));
+// DRIVE=ms:kmh moves the train: speed and odometer distance (m) every 500 ms.
+const [driveAt, driveKmh] = (env.DRIVE ?? '').split(':').map(Number);
+let distance = 0, nextDrive = driveAt;
+const balises = env.BALISE ? [{ at: Number(env.BALISE), telegrams: levelTwoEntry({ phone: env.RBC ?? '1234' }) }] : [];
 const runSim = () => {
   for (const m of simScript.filter(m => !m.done && m.at <= clock.now()).sort((a, b) => a.at - b.at)) {
     m.done = true;
-    sim.broadcastTag(tagValue(env.SIM_TO ?? 'SRV_'), new TextEncoder().encode(m.text));
+    simSend(m.text);
+  }
+  if (env.DRIVE && clock.now() >= nextDrive) {
+    if (nextDrive > driveAt) distance += (driveKmh / 3.6) * 0.5;
+    nextDrive += 500;
+    simSend(`speed=${driveKmh}`);
+    simSend(`distance=${distance.toFixed(2)}`);
+    for (const b of balises.filter(b => !b.done && distance >= b.at)) {
+      b.done = true;
+      console.log(`balise group at ${distance.toFixed(1)} m, ${clock.now()} ms`);
+      for (const t of b.telegrams) simSend(`etcs::telegram=${t}`);
+    }
   }
 };
+const rbc = env.RBC ? new ScriptedRbc({ bus, clock, log: text => console.log(`[rbc ${clock.now()}] ${text}`) }) : undefined;
 
 // INPUT="ms:x:y;..." taps in DMI pixels (640x480, y down). The ABI takes
 // normalized coordinates with y up: type 0 = press (2 = move), 1 = release.
@@ -105,6 +127,7 @@ const screens = [evc, dmi];
 // Sim statements and DMI input go in between the timer/traffic phase and the frame.
 const beforeFrame = () => {
   if (sim) runSim();
+  if (rbc) { pumpAll(screens); rbc.poll(); }
   for (const i of inputs.filter(i => i[0] <= clock.now() && !i.done)) {
     i.done = true;
     const [, type, x, y] = i;
