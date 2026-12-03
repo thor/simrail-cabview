@@ -41,7 +41,7 @@ $screens = "E:\SteamLibrary\steamapps\common\SimRail\SimRail_Data\StreamingAsset
 
 # Browser view of a capture (127.0.0.1 only; add --lan for a tablet on a trusted network)
 node server/main.mjs --capture captures\<session>
-# open http://127.0.0.1:8080/web/index.html?from=40000
+# open http://127.0.0.1:8080/web/picker.html?from=40000 (pick screens, swipe between them)
 
 # Live: memtap in the game (docs/capture.md), the server follows its newest session
 node server/main.mjs --live captures

@@ -12,14 +12,60 @@ node server/main.mjs --capture captures\<session> [--port 8080] [--lan] [--scree
 ```
 
 `--screens` defaults to `SIMRAIL_SCREENS` or the E: Steam library path.
-Stop the server with Ctrl+C.
+Stop the server with Ctrl+C. `/` redirects to the screen picker.
+
+### Screens, picker and multi-screen view
+
+`web/screens.mjs` lists the screens per module: an `id`, a `label` and a
+`region` (`x, y, w, h` in the module's display units). Today: `traxx_renderer`
+(E186: `main`, `speedo`, `radio` on its 2048 sheet) and `dmi` (`dmi`, the
+640x480 display). A new train adds its module's entry there.
+
+**Picker** (`web/picker.html`): a card per screen with a live thumbnail; tap
+cards to select (the badge shows the order), then *Show*, or *open* for one
+screen. Previews run one guest per module, render its whole display at most
+768 px and every 300 ms into an offscreen WebGL canvas, and crop each
+thumbnail from that. Parameters: `modules=a,b` (default: all in
+`screens.mjs`), `preview=0` (no guests), `selected=module:id,...`; everything
+else (feed parameters below, `scale`, `status`) is used for the previews' feeds
+and passed on to the view.
+
+**Multi-screen view** (`web/view.html`): shows one selected screen at a time.
+
+| Parameter | Meaning |
+|---|---|
+| `screens` | `module:id,...`; an id may also be `full` or `x;y;w;h` (default `<module>:<region>`) |
+| `at` | index of the screen shown (kept in the URL) |
+| `feed`, `block`, `from`, `to`, `speed`, `loop` | as below, for every module; `<module>.<param>` overrides one module's (e.g. `dmi.block=1ac`) |
+| `scale`, `maxtex`, `status=0` | as below; `status=0` also hides the back link |
+
+It runs one guest per module however many of its screens are selected, each
+module in its own WebGL canvas (textures belong to a context); only the shown
+screen's module draws, all of them step on one clock. Navigation is local
+(`web/swipe.mjs`) and never reaches a module: a horizontal drag of at least
+40 px and 12% of the width switches screens (wrapping around), Arrow/Page keys
+too. A press that moves less than 12 px is a tap and goes to
+`cabview.onTap(x, y, screen)` in the module's display coordinates (y down;
+the default records it in `cabview.taps`), which is the place to route tablet
+input to `ui.input` later. Vertical or short drags do nothing.
+
+```powershell
+node server/main.mjs --capture captures\20261203-033154
+# http://127.0.0.1:8080/web/picker.html?from=40000
+# http://127.0.0.1:8080/web/view.html?from=40000&screens=traxx_renderer:main,traxx_renderer:speedo,traxx_renderer:radio
+node server/main.mjs --capture captures\20261203-043012
+# http://127.0.0.1:8080/web/picker.html?modules=dmi&block=1ac&from=6470000
+```
+
+`web/index.html` (`web/main.mjs`) is the original single-screen view; the
+start-up code is duplicated in `web/guest.mjs` until the two are merged.
 
 URL parameters of `web/index.html`:
 
 | Parameter | Meaning |
 |---|---|
 | `module` | screen module name (default `traxx_renderer`) |
-| `region` | `full`, `main`, `speedo`, `radio` (E186 sheet regions) or `x,y,w,h` on the 2048 sheet |
+| `region` | `full`, a screen id of the module from `web/screens.mjs`, or `x,y,w,h` in display units |
 | `scale` | canvas pixels per display unit (default 1) |
 | `block` | capture block (needed if the session has several) |
 | `from`, `to` | capture ms; records before `from` are sent at once (minus pyscreen snapshots); `to` stops there and disables looping |
@@ -94,7 +140,8 @@ refuses anything outside its root; module names must match `[a-z0-9_]+`.
 | `/feed/capture?block&from&to&speed&loop` | one capture block's received records as a paced tap-record stream (`server/capture-stream.mjs`) |
 | `/feed/live?block&module` | the live block's history, then its new records as memtap writes them (`server/live-stream.mjs`) |
 | `/feed/live/blocks?block&module` | JSON: the followed session, its blocks (`tags` from open records, size, mtime) and the block `/feed/live` would pick |
-| `/web/...`, `/src/...` | the page and the shared host code |
+| `/web/...`, `/src/...` | the pages and the shared host code |
+| `/` | redirect to `/web/picker.html` |
 
 The page (`web/main.mjs`) preloads the manifest because `read_file` is
 synchronous (anything else falls back to a synchronous XHR), compiles the
