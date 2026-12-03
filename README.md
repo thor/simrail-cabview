@@ -23,9 +23,11 @@ built locally (into `build/`, which is gitignored like `captures/`).
 - **The in-game DMI can be mirrored**: replaying captured `evc_dmi` traffic into
   a fresh `dmi.wasm` (`src/mirror.mjs`) reproduces what the cab showed,
   including FS with the planning area.
-- **Not yet:** a live relay from the game to the tablet, tablet input, and
-  Level 2 / FS without a capture (needs the evc_sim / RBC traffic). See
-  [docs/backlog.md](docs/backlog.md).
+- **Live relay**: `server/main.mjs --live captures` follows memtap while it
+  runs and streams to the browser, so the tablet mirrors the running game
+  (tested offline; not yet in the game).
+- **Not yet:** tablet input, and Level 2 / FS without a capture (needs the
+  evc_sim / RBC traffic). See [docs/backlog.md](docs/backlog.md).
 
 ## Quick start
 
@@ -36,6 +38,10 @@ $screens = "E:\SteamLibrary\steamapps\common\SimRail\SimRail_Data\StreamingAsset
 # Browser view of a capture (127.0.0.1 only; add --lan for a tablet on a trusted network)
 node server/main.mjs --capture captures\<session>
 # open http://127.0.0.1:8080/web/index.html?from=40000
+
+# Live: memtap in the game (docs/capture.md), the server follows its newest session
+node server/main.mjs --live captures
+# open http://127.0.0.1:8080/web/index.html?feed=live
 
 # Render a capture to PNG in Node
 $env:REPLAY = "captures\<session>"; $env:REPLAY_N = 3000; $env:REPLAY_FROM = 40000

@@ -26,8 +26,43 @@ URL parameters of `web/index.html`:
 | `speed` | playback rate (default 1) |
 | `loop=0` | don't loop (default loops) |
 | `status=0` | hide the status line |
-| `feed` | record stream URL (default `/feed/capture`) |
+| `feed` | record stream URL (default `/feed/capture`); `live` = `/feed/live` |
 | `maxtex` | pretend `MAX_TEXTURE_SIZE` is lower (tests atlas downsampling) |
+
+## Live relay
+
+Mirrors the running game: memtap follows the instrumented module in the game
+(see [capture.md](capture.md) for building and swapping it in, and the safety
+rules) and the server follows memtap's files. Neither writes to the game.
+
+```powershell
+.\tools\memtap.ps1                                 # in the game's cab; writes captures\<session>
+node server/main.mjs --live captures               # follows the newest session
+# open http://127.0.0.1:8080/web/index.html?feed=live
+#      http://127.0.0.1:8080/web/index.html?feed=live&module=dmi&region=0,0,640,480
+```
+
+- `--live` takes a session folder or a folder of sessions; with the latter,
+  each request follows the newest session (memtap names them by time).
+- **Block choice:** `block` (part of the address) narrows it; otherwise the
+  block for the page's `module` (the page always sends it): blocks whose `open`
+  records carry the module's own tag (`DMI_`, `EVC_`, else `DIS_` for pyscreen
+  screens) come first, then the most recently written. Blocks without open
+  records (older builds) can match any module.
+- **Late join:** a new client gets the block's history at once (prologue, then
+  up to 32 MiB of the ring file, without the records the ring repeats from the
+  prologue, and only the last pyscreen snapshot per socket), so a fresh guest
+  catches up (schema, ETCS join burst and DMI state), then the records as
+  memtap appends them (polled every 30 ms). memtap re-saves a prologue as it
+  fills up, so the schema is there even if memtap started before the cab.
+- **Takeover:** when the block's ring file has stopped growing for 3 s and
+  another block (cab reloaded, new memtap session) would now be picked, the
+  stream ends; the page then polls `/feed/live/blocks` every 2 s and reloads
+  once a block is there, so the guest starts fresh. The same happens when the
+  server is unreachable or has no block yet.
+- Testing without the game: `tools/fake_memtap.mjs` writes a session from a
+  capture in real time (E186), and `tools/ring_host.mjs` + `memtap.ps1
+  -ProcessId` run the real capture path on dmi + evc (see [capture.md](capture.md#offline-test-of-the-capture-path)).
 
 ## Network and safety
 
@@ -53,6 +88,8 @@ refuses anything outside its root; module names must match `[a-z0-9_]+`.
 | `/game/manifest/<name>` | files the module reads during start-up, found by a dry run in Node (`server/assets.mjs`) |
 | `/game/file/<name>/<path>` | a module file from its roots (`res/`, or `etcs/` first for dmi/evc) |
 | `/feed/capture?block&from&to&speed&loop` | one capture block's received records as a paced tap-record stream (`server/capture-stream.mjs`) |
+| `/feed/live?block&module` | the live block's history, then its new records as memtap writes them (`server/live-stream.mjs`) |
+| `/feed/live/blocks?block&module` | JSON: the followed session, its blocks (`tags` from open records, size, mtime) and the block `/feed/live` would pick |
 | `/web/...`, `/src/...` | the page and the shared host code |
 
 The page (`web/main.mjs`) preloads the manifest because `read_file` is
@@ -64,8 +101,8 @@ through `Feed.push()` (queue only); each animation frame calls
 delivers queued records and requests one frame. The reader waits for the next
 frame whenever a socket queue holds half of `QUEUE_LIMIT` (4096), so the burst of
 records before `from` isn't dropped; the status line shows `dropped a/b` (queue
-overflow / records for unopened sockets) if anything is lost. The feed is an async iterable of tap records, so a live
-relay can replace the capture stream without touching the rest.
+overflow / records for unopened sockets) if anything is lost. The feed is an
+async iterable of tap records, so the live relay uses the same path.
 
 The capture stream paces records by their timer at `speed`, shortens gaps over
 250 ms (the prologue-to-ring gap), and loops unless `loop=0` or `to` is given.
