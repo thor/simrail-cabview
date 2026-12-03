@@ -19,8 +19,14 @@ void main() {
 
 // draw_image emits bitmap quads with negated UVs; fonts and fills use
 // positive UVs. Sample at |uv|, straight alpha.
+// highp where available: the atlas is 7336 texels tall, and mediump (fp16 on
+// mobile GPUs) would put UVs several texel rows off.
 const FS = `
+#ifdef GL_FRAGMENT_PRECISION_HIGHP
+precision highp float;
+#else
 precision mediump float;
+#endif
 uniform sampler2D u_tex;
 varying vec2 v_uv;
 varying vec4 v_col;
@@ -40,12 +46,13 @@ export class WebGLRenderer {
   #textures = new Map();
   #next = 1;
 
-  constructor(canvas) {
+  // maxTexture: optional lower limit, to test the downsampling path on desktop.
+  constructor(canvas, { maxTexture = Infinity } = {}) {
     const gl = canvas.getContext('webgl', { alpha: false, antialias: false, premultipliedAlpha: false, preserveDrawingBuffer: true });
     if (!gl) throw new Error('WebGL is not available');
     this.gl = gl;
     this.canvas = canvas;
-    this.maxTexture = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+    this.maxTexture = Math.min(maxTexture, gl.getParameter(gl.MAX_TEXTURE_SIZE));
 
     const prog = gl.createProgram();
     gl.attachShader(prog, compile(gl, gl.VERTEX_SHADER, VS));
@@ -62,12 +69,33 @@ export class WebGLRenderer {
     };
     this.vbo = gl.createBuffer();
     this.ibo = gl.createBuffer();
+    this.error = null;
+    // The module can't re-upload its atlas, so a lost context (tablet
+    // backgrounded, memory pressure) is reported; the page reloads on restore.
+    canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.error = 'WebGL context lost'; this.onContextLost?.(); });
+  }
+
+  // Halve a texture with a 2x2 box filter (for atlases over MAX_TEXTURE_SIZE).
+  static #halve(w, h, rgba) {
+    const W = Math.max(1, w >> 1), H = Math.max(1, h >> 1), out = new Uint8Array(W * H * 4);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      for (let c = 0; c < 4; c++) {
+        const at = (yy, xx) => rgba[(Math.min(yy, h - 1) * w + Math.min(xx, w - 1)) * 4 + c];
+        out[(y * W + x) * 4 + c] = (at(2 * y, 2 * x) + at(2 * y, 2 * x + 1) + at(2 * y + 1, 2 * x) + at(2 * y + 1, 2 * x + 1) + 2) >> 2;
+      }
+    }
+    return [W, H, out];
   }
 
   // TextureStore: rgba is a view into guest memory; texImage2D copies it.
   create(w, h, rgba) {
     const gl = this.gl, id = this.#next++;
-    if (w > this.maxTexture || h > this.maxTexture) console.error(`texture ${w}x${h} exceeds MAX_TEXTURE_SIZE ${this.maxTexture}`);
+    // UVs are normalised, so a downsampled atlas still maps; text gets softer.
+    while (w > this.maxTexture || h > this.maxTexture) {
+      console.warn(`texture ${w}x${h} exceeds MAX_TEXTURE_SIZE ${this.maxTexture}, halving`);
+      [w, h, rgba] = WebGLRenderer.#halve(w, h, rgba);
+      this.downsampled = true;
+    }
     const t = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, t);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
@@ -111,7 +139,9 @@ export class WebGLRenderer {
     gl.disable(gl.CULL_FACE);
     gl.disable(gl.DEPTH_TEST);
     gl.enable(gl.SCISSOR_TEST);
-    gl.uniform4f(L.view, v.x, v.y, v.w, v.h);
+    // The canvas is rounded to whole pixels: project over W/scale so geometry
+    // and scissor use the same scale.
+    gl.uniform4f(L.view, v.x, v.y, W / scale, H / scale);
     gl.uniform1i(L.tex, 0);
     gl.activeTexture(gl.TEXTURE0);
     gl.enableVertexAttribArray(L.pos);

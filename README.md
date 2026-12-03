@@ -216,8 +216,11 @@ first argument. Modules re-register after each call.
 2. Converge with the evc+dmi co-hosting branch: a shared in-process bus that
    owns peer ids and routes `onSend` (which now says `to`/`broadcast_tid`/
    `broadcast`) into the other guest's `sockets.deliver`; capture `evc_dmi` traffic.
-3. Tablet: test on a real tablet (atlas is 1141x7336, needs MAX_TEXTURE_SIZE
-   >= 8192), fullscreen/wake lock, and pick regions per device.
+3. Tablet: test on a real tablet, add fullscreen/wake lock, and pick regions per device.
+   The atlas is 1141x7336; on GPUs with MAX_TEXTURE_SIZE < 8192 the renderer
+   halves it (test with `maxtex=4096`), which softens text and washes out solid
+   fills (they sample a single white texel); splitting the atlas would fix that.
+   A lost WebGL context reloads the page once it is restored.
 4. Tablet input: buttons go through the game's input system
    (`physics_input_traxx_e186/display1_F1`...), not the bus, so the tablet
    needs a way to trigger them, for example via SimRailConnect's commands.

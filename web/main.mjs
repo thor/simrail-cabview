@@ -7,6 +7,7 @@
 //   feed    record stream URL (default /feed/capture)
 //   from, to, speed, loop   passed to the capture stream
 //   scale   canvas pixels per display unit (default 1)
+//   maxtex  pretend MAX_TEXTURE_SIZE is lower (tests atlas downsampling)
 import { loadScreen } from '../src/host/screen.mjs';
 import { WallClock } from '../src/host/clock.mjs';
 import { FeedPlayer } from '../src/host/feed.mjs';
@@ -35,7 +36,9 @@ const stats = { frames: 0, records: 0, error: null };
 const show = text => { status.textContent = text; };
 
 async function main() {
-  const renderer = new WebGLRenderer(document.getElementById('screen'));
+  const canvas = document.getElementById('screen');
+  const renderer = new WebGLRenderer(canvas, { maxTexture: Number(q.get('maxtex') ?? Infinity) });
+  canvas.addEventListener('webglcontextrestored', () => location.reload());
   let lastDraw = null;
 
   show(`loading ${moduleName}...`);
@@ -74,7 +77,8 @@ async function main() {
     screen.timers.fireDue();
     screen.ui.requestFrame();
     show(`${moduleName} ${regionArg} | frames ${stats.frames} | records ${stats.records}` +
-      (files.misses.length ? ` | sync reads ${files.misses.length}` : '') + (stats.error ? ` | feed: ${stats.error.message}` : ''));
+      (files.misses.length ? ` | sync reads ${files.misses.length}` : '') + (stats.error ? ` | feed: ${stats.error.message}` : '') +
+      (renderer.error ? ` | ${renderer.error}` : '') + (renderer.downsampled ? ' | atlas downsampled' : ''));
     document.title = `cab view (${stats.frames} frames)`;
     requestAnimationFrame(tick);
   };

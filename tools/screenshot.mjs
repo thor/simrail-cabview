@@ -64,7 +64,8 @@ try {
   console.log(`wrote ${out}`);
   ws.close();
 } finally {
-  browser.kill();
+  // Edge spawns a process tree; kill all of it so no headless instance lingers.
+  spawn('taskkill', ['/PID', String(browser.pid), '/T', '/F'], { stdio: 'ignore' });
   await sleep(500);
   try { rmSync(profile, { recursive: true, force: true }); } catch {}
 }
