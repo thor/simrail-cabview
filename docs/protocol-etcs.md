@@ -251,6 +251,41 @@ messages and telegrams pass the length checks):
   km/h), 21 (gradients), 27 (SSP from 160 km/h, with 40, 130, 120, 140, 70
   km/h sections) and 68 (track conditions; not decoded field by field).
 
+### Replaying the evc
+
+`src/evc_replay.mjs` hosts a fresh `evc.wasm` and plays the capture's inputs
+at their recorded times: the game's statements on `evc_sim` (as `SIM_` to
+`SRV_`), the driver's DMI commands on `evc_dmi` (as `DMI_`) and, once the evc
+opens `rbc_<phone>`, the RBC's messages (as `RBC_`). Its clock starts at the
+capture's first evc record, so `T_TRAIN` lines up with the recorded RBC
+replies (`T_TRAIN` = module ms / 10).
+
+```powershell
+$env:PNG_AT = "790000,812000"   # optional: also host dmi.wasm and save frames (OUT, default build/evc_replay)
+node src/evc_replay.mjs captures\20261203-135454   # ~2 s; UNTIL, FRAME_MS (10)
+```
+
+Result: the replayed EVC opens `rbc_4847343786` at 783859 (capture 783842)
+and publishes the same level/mode sequence within ~40 ms, including
+**Level 2 / FS at 801909** (capture 801930). It sends 174 RBC messages (capture 175):
+per `NID_MESSAGE` 129, 146 (131), 155 and 159 match, 136 is 40 of 41. The
+order of messages sent within a few tens of ms differs: from #8 on with
+`FRAME_MS=10`, from #4 (129 and a 146 swapped) with `FRAME_MS=1`, so only
+14-16 are byte-identical. The order depends on the host's step, so it is not
+a capture fault: the evc ring has no resyncs, timer reversals or gaps (largest
+gap 305 ms, the ~508 ms sim cadence unbroken). Its only artifacts are the
+known `blockRecords` duplicates at the prologue's last timer (640023:
+`speed=0`, `distance=0`, `controller::direction=1` delivered twice, which is
+harmless as the server skips unchanged values). Why the order differs (the
+EVC's cycle against the game's frame timing?) is not verified. Compare
+outcomes (level, mode, counts), not message order. The DMI frame at 812000 shows Level 2 FS with the planning
+area, "Entering FS", "Level 2 confirmed" and the overspeed the capture
+recorded (`OvS` 807457-812728).
+
+The RBC replies are a fixed recording, so this holds only while the replayed
+EVC does what the captured one did. A scripted RBC is next
+([backlog.md](backlog.md)).
+
 ## Mirroring a captured DMI
 
 All DMI state (windows, values, messages, mode, speed) comes from the EVC, so
