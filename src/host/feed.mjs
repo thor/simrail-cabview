@@ -16,13 +16,14 @@ export class FeedPlayer {
   }
 
   // Record sockets are the guest's socket handles in open order, as in the
-  // instrumented module. Returns true if the guest received it.
+  // instrumented module. Returns false if the socket is unknown (dropped),
+  // else 'delivered' or 'queued' until the guest asks for the next event.
   push(record) {
     if (!DELIVERED.has(record.kind)) return false;
     this.onTimer?.(record.timer);
-    const ok = this.sockets.deliver(record.sock, record.kind, record.peer, record.data);
-    ok ? this.delivered++ : this.dropped++;
-    return ok;
+    const r = this.sockets.deliver(record.sock, record.kind, record.peer, record.data);
+    r ? this.delivered++ : this.dropped++;
+    return r;
   }
 }
 

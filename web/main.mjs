@@ -5,7 +5,7 @@
 //   module  screen module name (default traxx_renderer)
 //   region  full | main | speedo | radio (traxx_renderer sheet regions), or x,y,w,h
 //   feed    record stream URL (default /feed/capture)
-//   from, speed, loop   passed to the capture stream
+//   from, to, speed, loop   passed to the capture stream
 //   scale   canvas pixels per display unit (default 1)
 import { loadScreen } from '../src/host/screen.mjs';
 import { WallClock } from '../src/host/clock.mjs';
@@ -28,7 +28,7 @@ const regionArg = q.get('region') ?? 'full';
 const region = REGIONS[regionArg] ?? (/^\d+(,\d+){3}$/.test(regionArg) ? regionArg.split(',').map(Number) : null);
 const view = region && { x: region[0], y: region[1], w: region[2], h: region[3] };
 const feedUrl = new URL(q.get('feed') ?? '/feed/capture', location.href);
-for (const k of ['from', 'speed', 'loop']) if (q.has(k)) feedUrl.searchParams.set(k, q.get(k));
+for (const k of ['from', 'to', 'speed', 'loop']) if (q.has(k)) feedUrl.searchParams.set(k, q.get(k));
 
 const status = document.getElementById('status');
 const stats = { frames: 0, records: 0, error: null };

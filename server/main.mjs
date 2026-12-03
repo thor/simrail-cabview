@@ -65,7 +65,7 @@ async function handle(req, res) {
     res.on('close', () => ac.abort());
     const q = url.searchParams;
     return writeTapStream(req, res, captureReplayStream(args.capture, {
-      from: Number(q.get('from') ?? 0), speed: Number(q.get('speed') ?? 1),
+      from: Number(q.get('from') ?? 0), to: Number(q.get('to') ?? Infinity), speed: Number(q.get('speed') ?? 1),
       loop: q.get('loop') !== '0', signal: ac.signal,
     }));
   }

@@ -10,6 +10,7 @@ export async function loadScreen(source, { files, clock, bus, log, textures, onP
   const base = baseImports({ files, clock, bus, log });
   const ui = uiImports({ textures, onPresent, onBrightness, onVolume });
   const { guest, namespaces } = await instantiate(source, [base, ui], { onCall, onMissing });
+  if (namespaces.has(ui.namespace) && !textures) throw new Error('module imports simrail_ui_v1: pass a texture store');
   const screen = {
     guest,
     sockets: base.sockets,
@@ -17,6 +18,12 @@ export async function loadScreen(source, { files, clock, bus, log, textures, onP
     quit: base.quit,
     ui: namespaces.has(ui.namespace) ? ui : null,
     start: () => start(guest),
+    // Cancel all pending callbacks before dropping the module.
+    dispose() {
+      base.dispose();
+      ui.presentRequest.cancel(guest);
+      ui.inputEvent.cancel(guest);
+    },
   };
   if (autostart) screen.initResult = screen.start();
   return screen;
