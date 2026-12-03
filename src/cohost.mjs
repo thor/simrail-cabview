@@ -18,6 +18,7 @@ import { TextureStore, LastFrame } from './host/ui_abi.mjs';
 import { DirFiles, rootsFor, screensDir } from './node/files.mjs';
 import { writeFramePng } from './node/png_out.mjs';
 import { readRings } from './ring.mjs';
+import { step, pumpAll } from './host/loop.mjs';
 
 const env = process.env;
 const OUT = env.OUT ?? 'build/cohost';
@@ -73,22 +74,21 @@ const runSim = () => {
 };
 
 const inputs = (env.INPUT ?? '').split(';').filter(Boolean).map(s => s.split(':').map(Number));
-const pumpAll = () => {
-  for (let n = 0; n < 1000; n++) if (!(evc.base.pump() + dmi.base.pump())) return;
+const screens = [evc, dmi];
+// Sim statements and DMI input go in between the timer/traffic phase and the frame.
+const beforeFrame = () => {
+  if (sim) runSim();
+  for (const i of inputs.filter(i => i[0] <= clock.now() && !i.done)) {
+    i.done = true;
+    const [, type, x, y] = i;
+    console.log(`input ${type} (${x}, ${y}) at ${clock.now()} ms: ${dmi.ui.input(type, x, y) ? 'delivered' : 'no listener'}`);
+    pumpAll(screens);
+  }
 };
 
 let nextPng = 0;
 while (clock.now() < END) {
-  clock.advance(FRAME_MS);
-  if (sim) runSim();
-  pumpAll();
-  for (const [at, type, x, y] of inputs.filter(i => i[0] <= clock.now() && !i.done)) {
-    inputs.find(i => i[0] === at).done = true;
-    console.log(`input ${type} (${x}, ${y}) at ${clock.now()} ms: ${dmi.ui.input(type, x, y) ? 'delivered' : 'no listener'}`);
-    pumpAll();
-  }
-  dmi.ui.frame();
-  pumpAll();
+  step(clock, screens, FRAME_MS, { beforeFrame });
   if (clock.now() >= nextPng && frames.draw) {
     const file = join(OUT, `dmi-${String(clock.now()).padStart(6, '0')}.png`);
     writeFramePng(file, frames.draw, textures, Number(env.PNG_SCALE ?? 1));

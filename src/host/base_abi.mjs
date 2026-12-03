@@ -17,6 +17,19 @@ export class BaseAbi {
     this.quitRequest = undefined; // Futures the game would resolve on shutdown
     this.quitFuture = undefined;
     this.quitCalled = false;
+    this.toCancel = [];
+  }
+
+  // Host-initiated shutdown (call from the host loop, not from an import):
+  // resolve the quit future, cancel pending receives, leave the bus.
+  // What the game does here exactly is unverified.
+  shutdown() {
+    this.quitFuture?.resolve();
+    for (const s of this.sockets.values()) {
+      s.endpoint.leave();
+      s.pending?.cancel();
+    }
+    this.sockets.clear();
   }
 
   get imports() {
@@ -48,8 +61,12 @@ export class BaseAbi {
       quit: () => { this.quitCalled = true; this.onQuit(); },
 
       open_socket: (ptr, len, tag) => this.open(g.str(ptr, len), tag),
+      // A pending receive is cancelled in the next pump(), not inside this import.
       socket_close: h => {
-        this.sockets.get(h)?.endpoint.leave();
+        const s = this.sockets.get(h);
+        if (!s) return;
+        s.endpoint.leave();
+        if (s.pending) this.toCancel.push(s.pending);
         this.sockets.delete(h);
       },
       socket_receive: (h, fn, cancel, ful) => {
@@ -79,6 +96,7 @@ export class BaseAbi {
   // fn(fulfiller, kind, peer_lo = tag, peer_hi = index, data, len); the guest copies data.
   pump() {
     let delivered = 0;
+    for (const f of this.toCancel.splice(0)) { f.cancel(); delivered++; }
     for (const s of this.sockets.values()) {
       while (s.pending && s.queue.length) {
         const { kind, tag, index, data = new Uint8Array() } = s.queue.shift();
