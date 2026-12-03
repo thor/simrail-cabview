@@ -1,6 +1,8 @@
 // simrail_ui_v1: textures, frames, input, sound. Environment-neutral; the
 // outside world is injected:
-//   textures:  { create(w, h, rgbaBytes) -> id, destroy(id) }  (TextureStore below)
+//   textures:  { create(w, h, rgba) -> id, destroy(id) }  (TextureStore below; web/renderer.mjs)
+//              rgba is a view into guest memory, valid only during the call:
+//              copy or upload it right away
 //   presenter: { present(drawData) }  drawData from imgui_draw.mjs (copied out of the guest)
 //   log(text)
 import { readDrawData } from '../imgui_draw.mjs';
@@ -18,7 +20,7 @@ export class UiAbi {
   get imports() {
     const g = this.guest;
     return {
-      texture_create: (w, h, ptr) => this.textures.create(w, h, g.copyOut(ptr, w * h * 4)),
+      texture_create: (w, h, ptr) => this.textures.create(w, h, g.sub(ptr, w * h * 4)),
       texture_destroy: id => this.textures.destroy(id),
       on_present_request: (fn, cancel, ful) => { this.presentRequest = g.future(fn, cancel, ful); },
       present: ptr => this.presenter.present(readDrawData(g.buffer, ptr)),
@@ -43,7 +45,8 @@ export class UiAbi {
     return true;
   }
 
-  // fn(fulfiller, u32 type, f32 x, f32 y).
+  // fn(fulfiller, u32 type, f32 x, f32 y): type 0 = press, 2 = move,
+  // 1 = release; x, y normalized 0..1 with y up.
   input(type, x, y) {
     const f = this.inputFuture;
     if (!f) return false;
@@ -54,9 +57,10 @@ export class UiAbi {
 }
 
 // Textures by id, as { w, h, pixels: Uint8Array RGBA } (what raster.mjs reads).
+// Keeps a copy of each upload.
 export class TextureStore extends Map {
   constructor() { super(); this.nextId = 1; }
-  create(w, h, pixels) { const id = this.nextId++; this.set(id, { w, h, pixels }); return id; }
+  create(w, h, rgba) { const id = this.nextId++; this.set(id, { w, h, pixels: rgba.slice() }); return id; }
   destroy(id) { this.delete(id); }
 }
 

@@ -9,6 +9,10 @@
 // from inside another guest's call, so guests are not re-entered.
 import { KIND } from './bus.mjs';
 
+// Per-socket queue limit; beyond it the oldest events are dropped (a guest
+// that stopped receiving must not grow a live feed's queue forever).
+export const QUEUE_LIMIT = 4096;
+
 export class BaseAbi {
   constructor(guest, { files, clock, bus, log = () => {}, onQuit = () => {} }) {
     Object.assign(this, { guest, files, clock, bus, log, onQuit });
@@ -18,6 +22,7 @@ export class BaseAbi {
     this.quitFuture = undefined;
     this.quitCalled = false;
     this.toCancel = [];
+    this.dropped = 0; // events dropped at QUEUE_LIMIT
   }
 
   // Host-initiated shutdown (call from the host loop, not from an import):
@@ -83,13 +88,22 @@ export class BaseAbi {
     const handle = this.nextSocket++;
     const s = { name, tag, queue: [], pending: undefined };
     this.sockets.set(handle, s);
-    s.endpoint = this.bus.join(name, tag, event => s.queue.push(event));
+    s.endpoint = this.bus.join(name, tag, event => this.queue(s, event));
     return handle;
   }
 
-  // Queue an event on a socket directly (replays).
+  queue(s, event) {
+    if (s.queue.length >= QUEUE_LIMIT) { s.queue.shift(); this.dropped++; }
+    s.queue.push(event);
+  }
+
+  // Queue an event { kind, tag, index, data } on a socket directly (feeds).
+  // Never calls the guest; pump() delivers it. Returns false if there is no
+  // such socket.
   inject(handle, event) {
-    this.sockets.get(handle)?.queue.push(event);
+    const s = this.sockets.get(handle);
+    if (s) this.queue(s, event);
+    return !!s;
   }
 
   // Deliver queued bus events while the guest has a receive pending.

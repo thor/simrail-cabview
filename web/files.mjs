@@ -1,11 +1,12 @@
-// Browser FileSource (see src/host/base.mjs). read_file is synchronous, so
+// Browser FileSource (see src/host/screen.mjs). read_file is synchronous, so
 // files are fetched before the module starts; anything not preloaded falls
 // back to a synchronous XHR.
 export class HttpFileSource {
   #cache = new Map();
   misses = [];
 
-  constructor(base = '/game/file/') { this.base = base; }
+  // Files of one module (server/assets.mjs resolves its roots).
+  constructor(module, base = '/game/file/') { this.base = `${base}${encodeURIComponent(module)}/`; }
 
   url(path) { return this.base + path.split('/').map(encodeURIComponent).join('/'); }
 

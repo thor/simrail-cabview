@@ -4,7 +4,7 @@
 //
 // usage: node tools/analyze_frames.mjs <capture.bin> [--sock N] [--size N] [--hex]
 import { readFileSync } from 'node:fs';
-import { records } from '../src/tapfile.mjs';
+import { records } from '../src/tap.mjs';
 
 const args = process.argv.slice(2);
 const opt = (name, def) => { const i = args.indexOf(name); return i >= 0 ? Number(args.splice(i, 2)[1]) : def; };

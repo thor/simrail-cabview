@@ -66,8 +66,8 @@ const textures = new TextureStore();
 const frames = new LastFrame();
 const dmi = await load('dmi', { textures, presenter: frames });
 
-evc.guest.start();
-dmi.guest.start();
+evc.start();
+dmi.start();
 
 // Optional scripted sim peer on evc_sim: SIM="ms:statement|ms:statement",
 // sent to every SIM_TO peer (default SRV_) from a SIM_TAG client (default SRC_).

@@ -1,46 +1,84 @@
-// Feeding tap records (src/tap.mjs) into a running screen. The same records
-// come from a capture file (Node), the capture stream (server) or, later, a
-// live memtap relay; whatever produces them, a FeedPlayer applies them.
-import { SOCKET_EVENT } from './base.mjs';
+// Feeding tap records (src/tap.mjs) into a running screen. Environment-neutral.
+// The records come from a capture file (Node), the capture stream (browser)
+// or, later, a live memtap relay; whatever produces them goes through
+// Feed.push(), which only queues: the guest receives them when the host loop
+// pumps (src/host/loop.mjs), never from inside push().
+import { peerParts } from '../tap.mjs';
 
-const DELIVERED = new Set([SOCKET_EVENT.JOIN, SOCKET_EVENT.LEAVE, SOCKET_EVENT.MESSAGE]);
-
-export class FeedPlayer {
-  delivered = 0;
-  dropped = 0;
-
-  // sockets: base.sockets; onTimer(timer): optional, e.g. ManualClock.set.
-  constructor(sockets, { onTimer } = {}) {
-    this.sockets = sockets;
-    this.onTimer = onTimer;
-  }
-
-  // Record sockets are the guest's socket handles in open order, as in the
-  // instrumented module. Returns false if the socket is unknown (dropped),
-  // else 'delivered' or 'queued' until the guest asks for the next event.
-  push(record) {
-    if (!DELIVERED.has(record.kind)) return false;
-    this.onTimer?.(record.timer);
-    const r = this.sockets.deliver(record.sock, record.kind, record.peer, record.data);
-    r ? this.delivered++ : this.dropped++;
-    return r;
-  }
-}
+const RECEIVED = new Set([1, 2, 3]); // join, leave, message
 
 // pyscreen snapshot (type 2): full state, so older ones can be skipped.
 export const isPyscreenSnapshot = r =>
-  r.kind === SOCKET_EVENT.MESSAGE && r.data.length >= 4 &&
+  r.kind === 3 && r.data.length >= 4 &&
   (r.data[0] | r.data[1] << 8 | r.data[2] << 16 | r.data[3] << 24) === 2;
 
-// Capture records in replay order: drops records whose timer goes back
-// (prologue/ring overlap) and skippable records (snapshots) before `from`.
-export function* replayable(records, { from = 0n, skippable = isPyscreenSnapshot } = {}) {
+// Received events (joins, leaves, messages) of a record sequence, e.g.
+// blockRecords() of one capture block, in order. Snapshots recorded before
+// `from` (ms) are skipped; everything else (the schema) is kept.
+export function* receivedRecords(records, { from = 0 } = {}) {
   from = BigInt(from);
-  let last = -1n;
   for (const r of records) {
-    if (r.timer < last) continue;
-    last = r.timer;
-    if (r.timer < from && skippable(r)) continue;
+    if (!RECEIVED.has(r.kind)) continue;
+    if (r.timer < from && isPyscreenSnapshot(r)) continue;
     yield r;
   }
+}
+
+// Queues records on the socket they were recorded on (the guest opens its
+// sockets in the same order as in the game, so handles match).
+export class Feed {
+  delivered = 0;
+  dropped = 0;
+
+  constructor(base) { this.base = base; }
+
+  // Returns false (dropped) for records that aren't received events or whose
+  // socket the guest hasn't opened.
+  push(r) {
+    const ok = RECEIVED.has(r.kind) && this.base.inject(r.sock, { kind: r.kind, ...peerParts(r.peer), data: r.data });
+    ok ? this.delivered++ : this.dropped++;
+    return ok;
+  }
+}
+
+// Records on their recorded timeline, drained by the host loop: call
+// deliverUntil(t, feed) each tick (e.g. from step()'s beforeFrame) with the
+// recorded time t. Used by the mirror; works for any record list.
+export class Timeline {
+  constructor(records) {
+    this.records = [...records];
+    this.next = 0;
+  }
+
+  get start() { return Number(this.records[0]?.timer ?? 0); }
+  get end() { return Number(this.records.at(-1)?.timer ?? 0); }
+  get done() { return this.next >= this.records.length; }
+
+  // Push records with timer <= t; returns how many.
+  deliverUntil(t, feed) {
+    let n = 0;
+    for (; this.next < this.records.length && Number(this.records[this.next].timer) <= t; this.next++, n++) {
+      feed.push(this.records[this.next]);
+    }
+    return n;
+  }
+}
+
+// One record at a time, as fast as possible (probe): the clock follows the
+// recorded timer (anchored at the first record, so guest delay timers fire
+// in between rather than through the gap), each record is pumped right away,
+// and frame() runs after every `every` messages. Leaves are skipped. Stops
+// after `limit` messages; returns the count sent.
+export function replay(records, { feed, clock, frame = () => {}, limit = 200, every = 10 }) {
+  let sent = 0, origin;
+  for (const r of records) {
+    if (r.kind === 2) continue;
+    origin ??= clock.now() - Number(r.timer);
+    clock.set(origin + Number(r.timer));
+    feed.push(r);
+    feed.base.pump();
+    if (r.kind === 3 && ++sent % every === 0) frame();
+    if (sent >= limit) return sent;
+  }
+  return sent;
 }

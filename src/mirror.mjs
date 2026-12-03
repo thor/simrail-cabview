@@ -11,13 +11,15 @@
 //       OUT (build/mirror), PNG_SCALE (1), FRAME_MS (50), VERBOSE=1
 // The module defaults to dmi.wasm from the game's screens directory.
 import { readFile } from 'node:fs/promises';
-import { readFileSync, readdirSync, mkdirSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { join, basename } from 'node:path';
 import { loadScreen } from './host/screen.mjs';
 import { ManualClock } from './host/timers.mjs';
 import { Bus } from './host/bus.mjs';
 import { TextureStore, LastFrame } from './host/ui_abi.mjs';
-import { TimedReplay } from './replay.mjs';
+import { Feed, Timeline, receivedRecords } from './host/feed.mjs';
+import { blockRecords } from './tap.mjs';
+import { pickBlock, blockStreams } from './node/capture.mjs';
 import { step } from './host/loop.mjs';
 import { DirFiles, rootsFor, screensDir } from './node/files.mjs';
 import { writeFramePng } from './node/png_out.mjs';
@@ -32,16 +34,12 @@ const OUT = env.OUT ?? 'build/mirror';
 const FRAME_MS = Number(env.FRAME_MS ?? 50);
 mkdirSync(OUT, { recursive: true });
 
-const files = readdirSync(dir).filter(f => /^(prologue|ring)_.*\.bin$/.test(f));
-const blocks = [...new Set(files.map(f => f.replace(/^(prologue|ring)_|\.bin$/g, '')))];
-const block = env.BLOCK ? blocks.find(b => b.includes(env.BLOCK)) : blocks.length === 1 ? blocks[0] : undefined;
-if (!block) {
-  console.error(`pick a block with BLOCK=<addr>: ${blocks.join(', ')}`);
+let block;
+try { block = pickBlock(dir, env.BLOCK); } catch (e) {
+  console.error(`${e.message} (BLOCK=<addr>)`);
   process.exit(1);
 }
-const streams = ['prologue', 'ring'].map(p => `${dir}/${p}_${block}.bin`)
-  .filter(f => files.includes(basename(f))).map(f => readFileSync(f));
-const replay = new TimedReplay(streams);
+const replay = new Timeline(receivedRecords(blockRecords(blockStreams(dir, block))));
 
 const name = basename(wasm).replace(/\..*$/, '');
 const clock = new ManualClock();
@@ -52,7 +50,8 @@ const screen = await loadScreen(await readFile(wasm), {
   files: new DirFiles(rootsFor(name)),
   log: text => env.VERBOSE && console.log(`[${name} ${clock.now()}] ${text.trimEnd()}`),
 });
-screen.guest.start();
+screen.start();
+const feed = new Feed(screen.base);
 
 // Recorded time t runs at clock time t - start (the clock starts at 0 here).
 const from = Number(env.FROM ?? replay.start), to = Number(env.TO ?? replay.end);
@@ -69,7 +68,7 @@ const png = t => {
 };
 while (recorded() < to) {
   step(clock, [screen], recorded() < from - 1000 ? 1000 : FRAME_MS, {
-    beforeFrame: () => replay.deliverUntil(recorded(), screen.base),
+    beforeFrame: () => replay.deliverUntil(recorded(), feed),
   });
   while (at.length && at[0] <= recorded()) png(at.shift());
   if (every && recorded() >= nextEvery && recorded() >= from) { png(recorded()); nextEvery += every; }

@@ -7,7 +7,7 @@
 //   --field    print a time series of these fields (one line per change)
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { records } from '../src/tapfile.mjs';
+import { records } from '../src/tap.mjs';
 import { parseSchema, parseSnapshot, MSG, TYPES } from '../src/pyscreen.mjs';
 
 const args = process.argv.slice(2);

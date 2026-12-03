@@ -13,13 +13,15 @@
 //       RAW_DEBUG=1                   debug_print carries two ints (tools/patch_entry.mjs)
 //       QUIET=1                       don't log host calls
 import { readFile } from 'node:fs/promises';
-import { readFileSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs';
+import { writeFileSync, mkdirSync } from 'node:fs';
 import { basename } from 'node:path';
 import { loadScreen } from './host/screen.mjs';
 import { ManualClock } from './host/timers.mjs';
 import { Bus } from './host/bus.mjs';
 import { TextureStore, LastFrame } from './host/ui_abi.mjs';
-import { replay } from './replay.mjs';
+import { Feed, replay, receivedRecords } from './host/feed.mjs';
+import { blockRecords } from './tap.mjs';
+import { pickBlock, blockStreams } from './node/capture.mjs';
 import { readRings } from './ring.mjs';
 import { step } from './host/loop.mjs';
 import { DirFiles, rootsFor } from './node/files.mjs';
@@ -86,7 +88,7 @@ const ex = guest.exports;
 console.log('exports:', Object.entries(ex).map(([k, v]) => typeof v === 'function' ? `${k}/${v.length}` : k).join(', '));
 console.log(`memory: ${ex.memory.buffer.byteLength} bytes`);
 console.log('init()');
-console.log('  ->', guest.start());
+console.log('  ->', screen.start());
 
 let frameNo = 0;
 const pngFrame = () => {
@@ -120,11 +122,10 @@ if (env.SIMULATE) {
 if (env.REPLAY) {
   const dir = env.REPLAY;
   // REPLAY_BLOCK=<addr> picks one module's block when a session has several.
-  const block = env.REPLAY_BLOCK ? `_${env.REPLAY_BLOCK}.bin` : '';
-  const streams = readdirSync(dir).filter(f => /^(prologue|ring)_.*\.bin$/.test(f) && f.endsWith(block)).sort().map(f => readFileSync(`${dir}/${f}`));
-  const sent = replay(streams, {
-    base, clock, frame: () => ui?.frame(),
-    limit: Number(env.REPLAY_N ?? 200), every: Number(env.REPLAY_EVERY ?? 10), from: Number(env.REPLAY_FROM ?? 0),
+  const streams = blockStreams(dir, pickBlock(dir, env.REPLAY_BLOCK));
+  const sent = replay(receivedRecords(blockRecords(streams), { from: Number(env.REPLAY_FROM ?? 0) }), {
+    feed: new Feed(base), clock, frame: () => ui?.frame(),
+    limit: Number(env.REPLAY_N ?? 200), every: Number(env.REPLAY_EVERY ?? 10),
   });
   console.log(`replayed ${sent} messages from ${dir}`);
 }

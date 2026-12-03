@@ -1,17 +1,16 @@
 // Read-only access to the game's screen modules and their files, confined to
 // the install's screens/ directory. Nothing is copied or modified.
 import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
-import { SCREENS, ROOTS, inside, nodeFileSource } from '../src/node/files.mjs';
+import { DEFAULT_SCREENS, rootsFor, inside, DirFiles } from '../src/node/files.mjs';
 import { loadScreen } from '../src/host/screen.mjs';
-import { ManualClock } from '../src/host/clock.mjs';
+import { ManualClock } from '../src/host/timers.mjs';
 
 const MODULE_NAME = /^[a-z0-9_]+$/i;
 
 export class GameAssets {
   #manifests = new Map();
 
-  constructor(screens = SCREENS) { this.screens = screens; }
+  constructor(screens = DEFAULT_SCREENS) { this.screens = screens; }
 
   // Bytes of screens/<name>.wasm, or null.
   async module(name) {
@@ -20,10 +19,12 @@ export class GameAssets {
     try { return full && await readFile(full); } catch { return null; }
   }
 
-  // Bytes of a module file from the first root (res/, etcs/) that has it, or null.
-  async file(path) {
-    for (const r of ROOTS) {
-      const full = inside(join(this.screens, r), path);
+  // Bytes of a module's file from the first of its roots that has it
+  // (res/ for cab screens, etcs/ first for dmi and evc), or null.
+  async file(name, path) {
+    if (!MODULE_NAME.test(name)) return null;
+    for (const root of rootsFor(name, this.screens)) {
+      const full = inside(root, path);
       if (!full) continue;
       try { return await readFile(full); } catch {}
     }
@@ -38,12 +39,13 @@ export class GameAssets {
         const bytes = await this.module(name);
         if (!bytes) return null;
         const paths = new Set();
-        const files = nodeFileSource({ screens: this.screens, onRead: (p, data) => data && paths.add(p) });
+        const files = new DirFiles(rootsFor(name, this.screens), { onRead: (p, n) => n !== undefined && paths.add(p) });
         let next = 1;
-        await loadScreen(bytes, {
-          files, clock: new ManualClock(),
-          textures: { create: () => next++, destroy() {} },
+        const screen = await loadScreen(bytes, {
+          name, files, clock: new ManualClock(),
+          ui: { textures: { create: () => next++, destroy() {} } },
         });
+        screen.start();
         return [...paths];
       })());
     }

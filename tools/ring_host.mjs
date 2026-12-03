@@ -23,7 +23,7 @@ const SECONDS = Number(process.env.SECONDS ?? 25), LATE_MS = Number(process.env.
 const clock = new ManualClock(), bus = new Bus();
 const load = async (name, path, ui) => {
   const s = await loadScreen(await readFile(path), { name, clock, bus, ui, files: new DirFiles(rootsFor(name)) });
-  s.guest.start();
+  s.start();
   return s;
 };
 const screens = [await load('dmi', dmiPath, { textures: new TextureStore(), presenter: new LastFrame() })];

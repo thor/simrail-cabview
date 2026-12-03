@@ -1,6 +1,8 @@
-// Clocks for the host. Both implement:
-//   now() -> ms (number), schedule(ms, callback) -> { cancel() }
-// Environment-neutral.
+// The host clock: now() -> ms (number), schedule(ms, callback) -> { cancel() }.
+// Environment-neutral. Every host drives a ManualClock: Node loops with
+// simulated or Date.now() deltas, the browser with requestAnimationFrame
+// deltas, so delay() timers only ever fire inside step() (src/host/loop.mjs),
+// never from a stray setTimeout. get_timer hands now() to the guest as i64.
 
 // Time only moves when told to: advance(ms) fires due timers in order, and
 // set(t) jumps (used by replays that follow recorded timestamps).
@@ -46,20 +48,5 @@ export class ManualClock {
 
   set(t) {
     if (t > this.t) this.advance(t - this.t);
-  }
-}
-
-// Wall-clock time; timers run on the platform's setTimeout.
-export class RealClock {
-  constructor(now = () => performance.now()) {
-    this.origin = now();
-    this.clock = now;
-  }
-
-  now() { return this.clock() - this.origin; }
-
-  schedule(ms, callback) {
-    const id = setTimeout(callback, ms);
-    return { cancel: () => clearTimeout(id) };
   }
 }

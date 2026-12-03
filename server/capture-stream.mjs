@@ -2,21 +2,22 @@
 // of tap records (src/tap.mjs) in a chunked response; the browser parses it
 // with TapStreamParser. A capture replay is one source; a live memtap relay
 // can later feed writeTapStream() the same way.
-import { encodeRecord } from '../src/tap.mjs';
-import { replayable, isPyscreenSnapshot } from '../src/host/feed.mjs';
-import { captureRecords } from '../src/node/capture.mjs';
+import { encodeRecord, blockRecords } from '../src/tap.mjs';
+import { receivedRecords, isPyscreenSnapshot } from '../src/host/feed.mjs';
+import { pickBlock, blockStreams } from '../src/node/capture.mjs';
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-// Replay a capture paced by its timer, as batches of records.
+// Replay one capture block's received records paced by their timer, as batches.
+//   block:  capture block address (or part of it); needed if the session has several
 //   from:   ms; records before it are sent at once, minus skippable ones (snapshots)
 //   to:     ms; stop after the last record at or before it (no loop)
 //   speed:  playback rate (1 = real time)
 //   loop:   restart at `from` after the last record
 //   maxGap: ms; longer pauses in the capture (prologue -> ring) are shortened to this
 //   tick:   ms between batches
-export async function* captureReplayStream(dir, { from = 0, to = Infinity, speed = 1, loop = false, maxGap = 250, tick = 15, signal } = {}) {
-  const all = [...replayable(captureRecords(dir))];
+export async function* captureReplayStream(dir, { block, from = 0, to = Infinity, speed = 1, loop = false, maxGap = 250, tick = 15, signal } = {}) {
+  const all = [...receivedRecords(blockRecords(blockStreams(dir, pickBlock(dir, block))))];
   from = BigInt(from);
   const head = all.filter(r => r.timer < from && !isPyscreenSnapshot(r));
   const body = all.filter(r => r.timer >= from && Number(r.timer) <= to);

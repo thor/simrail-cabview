@@ -15,10 +15,11 @@ export class Future {
     this.guest.call(this.fn, this.fulfiller, ...args);
   }
 
+  // Tell the guest the future will never complete (cancel_fn, if it gave one).
   cancel() {
     if (this.settled) return;
     this.settled = true;
-    this.guest.call(this.cancelFn, this.fulfiller);
+    if (this.cancelFn) this.guest.call(this.cancelFn, this.fulfiller);
   }
 }
 
@@ -35,6 +36,7 @@ export class Guest {
   // trace(ns, name, args), if given, sees every import call before it runs.
   async instantiate(module, namespaces, { trace, onMissing = () => {} } = {}) {
     if (!(module instanceof WebAssembly.Module)) module = await WebAssembly.compile(module);
+    this.module = module;
     const imports = {};
     for (const { module: ns, name, kind } of WebAssembly.Module.imports(module)) {
       if (kind !== 'function') throw new Error(`${this.name}: unexpected import kind ${kind} for ${ns}.${name}`);
@@ -58,6 +60,8 @@ export class Guest {
   view() { return new DataView(this.buffer); }
   str(ptr, len) { return new TextDecoder().decode(this.bytes().subarray(ptr, ptr + len)); }
   copyOut(ptr, len) { return this.bytes().slice(ptr, ptr + len); }
+  // A view into guest memory, valid only until the guest runs again.
+  sub(ptr, len) { return this.bytes().subarray(ptr, ptr + len); }
 
   // Copy bytes into guest memory (alloc_mem); the caller or guest frees it.
   copyIn(data) {
