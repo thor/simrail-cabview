@@ -18,11 +18,23 @@ if (!dir) {
 const re = pattern ? new RegExp(pattern) : undefined;
 const KINDS = { 1: 'join', 2: 'leave', 3: 'msg', 5: 'send_to', 6: 'broadcast', 7: 'broadcast_tid' };
 
-let last = -1n;
-for (const f of readdirSync(dir).filter(f => /^(prologue|ring)_.*\.bin$/.test(f)).sort()) {
-  for (const r of records(readFileSync(`${dir}/${f}`))) {
-    if (r.timer < last) continue; // ring repeats the prologue
-    last = r.timer;
+// One capture block per module instance (prologue_<addr>.bin + ring_<addr>.bin).
+const files = readdirSync(dir).filter(f => /^(prologue|ring)_.*\.bin$/.test(f)).sort();
+const blocks = [...new Set(files.map(f => f.replace(/^(prologue|ring)_/, '')))];
+function* blockRecords(block) {
+  let last = -1n;
+  for (const f of [`prologue_${block}`, `ring_${block}`].filter(f => files.includes(f))) {
+    for (const r of records(readFileSync(`${dir}/${f}`))) {
+      if (r.timer < last) continue; // the ring repeats the prologue
+      last = r.timer;
+      yield r;
+    }
+  }
+}
+
+for (const block of blocks) {
+  if (blocks.length > 1) console.log(`== block ${block}`);
+  for (const r of blockRecords(block)) {
     const lo = Number(r.peer & 0xffffffffn), hi = Number(r.peer >> 32n);
     // Received events carry the sender as {tag, index}; send_to a peer index; broadcast_tid a tag.
     const peer = r.kind === 5 ? `#${lo}` : r.kind === 7 ? tagName(lo) : r.kind === 6 ? '*' : `${tagName(lo)}#${hi}`;
