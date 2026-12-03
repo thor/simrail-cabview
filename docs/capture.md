@@ -35,7 +35,11 @@ timer, u64 peer, u32 len, data`. Kinds: 1 join, 2 leave, 3 received message,
 5 send_to (peer = target index), 6 broadcast, 7 broadcast_tid (peer = target
 tag), 8 open (peer = own tag, data = channel name). For received events,
 `peer = tag | index << 32`. The ring repeats the prologue until it wraps;
-`blockRecords()` removes the overlap.
+`blockRecords()` (and the live relay) remove the overlap by content, not by
+time (`mergeBlock()` in `src/tap.mjs`): a nearly full prologue keeps taking
+small records only, so its last time can lie far past what it covers (a
+sparse prologue tail), and ring records older than it may be missing from it.
+The merged records come in time order.
 
 ## Safety rules
 
@@ -111,8 +115,8 @@ What follows describes captures made before the fix.
   The dmi and evc rings (~15 and ~31 KiB/s) and `043012` are clean.
 - **Workaround for existing captures**: the gaps can't be recovered. When
   reading the 36wed ring, drop the one newest record before each torn tail,
-  or sort by timer and remove exact duplicates. `blockRecords()` replays in
-  file order today.
+  or sort by timer and remove exact duplicates. `blockRecords()` sorts by
+  timer but keeps the duplicates.
 - **Workaround for new captures without the fix**: `-RescanSeconds 0`
   stops scanning once something is found (start memtap after all screens are
   up), or a large `-RescanSeconds` (e.g. 60) makes the gaps rarer.

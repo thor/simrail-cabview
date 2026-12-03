@@ -27,11 +27,12 @@ browser), fed with bus traffic captured from the running game. Start with
   process memory.
 - Verify capture integrity before reasoning about record order or counts:
   captures from before the memtap fix (all of 2026-12-03's) can hold torn,
-  reordered, duplicate and missing records on fast rings, and `blockRecords()`
-  delivers records at the prologue boundary twice and drops those under a
-  sparse prologue tail (backlog.md item B). Check first:
+  reordered, duplicate and missing records on fast rings. `blockRecords()` and
+  the live relay merge prologue and ring by content (`mergeBlock()`,
+  `src/tap.mjs`) and deliver in time order, so reordered ring records come
+  sorted and ring duplicates are kept. Check first:
   `node tools/check_capture.mjs <session>` (resyncs, reversals, duplicates,
-  gaps, what `blockRecords()` misses).
+  gaps).
 - Back claims with a rerun: run the tool and compare with the numbers the docs
   record (e.g. evc_replay's Level 2 / FS at 801909).
 
@@ -71,7 +72,7 @@ browser), fed with bus traffic captured from the running game. Start with
 | memtap regression check (no game needed) | `tools/memtap_selftest.ps1` |
 | Browser view | `node server/main.mjs --capture <session>` |
 | Is a capture block trustworthy? | `tools/check_capture.mjs` |
-| Unit tests | `npm test` (`node --test src/ web/`) |
+| Unit tests | `npm test` (`node --test src/ web/ server/`) |
 
 Game modules come from `SIMRAIL_SCREENS` (default
 `E:\SteamLibrary\steamapps\common\SimRail\SimRail_Data\StreamingAssets\screens`).

@@ -101,7 +101,8 @@ node server/main.mjs --live captures               # follows the newest session
   records (older builds) can match any module.
 - **Late join:** a new client gets the block's history at once (prologue, then
   up to 32 MiB of the ring file, without the records the ring repeats from the
-  prologue, and only the last pyscreen snapshot per socket), so a fresh guest
+  prologue (matched by content, as `blockRecords()` does), merged in time
+  order, and only the last pyscreen snapshot per socket), so a fresh guest
   catches up (schema, ETCS join burst and DMI state), then the records as
   memtap appends them (polled every 30 ms). memtap re-saves a prologue as it
   fills up, so the schema is there even if memtap started before the cab.
