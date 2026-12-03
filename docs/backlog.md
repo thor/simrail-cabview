@@ -19,16 +19,15 @@ Next steps, roughly in order, and known issues. Background:
 3. **Long sessions**: memtap's ring files grow without bound (pyscreen about
    160 KB/s); the relay replays at most the last 32 MiB plus the prologue to a
    new client. A rotating or size-capped memtap output would bound disk use.
-4. **Screen picker start page**: list the screens available for the current
-   train, ideally with a live or recent preview thumbnail each, and let the user
-   pick one. Screens come from the module(s) the train uses and their regions on
-   the sheet (today only the E186 has a table: `main`, `speedo`, `radio` in
-   `web/main.mjs`), so region tables are needed per train/module. The current
-   train will come from the live feed.
-5. **Multi-screen with swipe**: select several screens and swipe between them
-   on the tablet. The swipe is handled locally for navigation and must **not**
-   be forwarded to SimRail as touch input; only deliberate taps on a screen
-   count as input, once tablet input exists.
+4. **Screen picker**: done for known modules (`web/picker.html`, tables in
+   `web/screens.mjs`, live thumbnails; see [browser-view.md](browser-view.md)).
+   Open: list only the current train's modules (from the live feed instead of
+   `modules=`), tables for more trains, and more than one instance of a module
+   (the 36WEd capture has two DMIs, told apart only by `block`).
+5. **Multi-screen with swipe**: done (`web/view.html`). Swipes and keys stay
+   local; taps reach `cabview.onTap(x, y, screen)`, to be routed to the module
+   once tablet input exists (item 7). Open: merge `web/main.mjs` into the view
+   (start-up is duplicated in `web/guest.mjs`), and test on Safari.
 6. **Tablet polish**: test on a real tablet, fullscreen and wake lock, regions
    per device.
 7. **Tablet input** ([input.md](input.md)).
@@ -57,7 +56,7 @@ Next steps, roughly in order, and known issues. Background:
   `blockRecords` could do the same.
 - The capture stream loops by re-sending the same records into the same guest
   instance; fine for pyscreen (full snapshots), not meaningful for ETCS.
-- The browser view's region table and default module are E186-specific.
+- The browser view's default module (no `module`/`screens` given) is the E186's.
 - The start-up manifest only lists files read during `init()`; the DMI reads
   about 20 more (symbols, a font) later, which the page fetches with synchronous
   XHR (status `sync reads`). A static per-module list, or a longer dry run,
