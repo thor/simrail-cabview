@@ -21,6 +21,7 @@ import { Bus } from './host/bus.mjs';
 import { TextureStore, LastFrame } from './host/ui_abi.mjs';
 import { replay } from './replay.mjs';
 import { readRings } from './ring.mjs';
+import { step } from './host/loop.mjs';
 import { DirFiles, rootsFor } from './node/files.mjs';
 import { writeFramePng, writeTexturePngs } from './node/png_out.mjs';
 
@@ -96,10 +97,8 @@ const pngFrame = () => {
 };
 // One host frame: advance the clock (firing due delay timers), deliver queued
 // bus traffic, then ask for a frame.
-const step = (ms = Number(env.FRAME_MS ?? 50)) => {
-  clock.advance(ms);
-  base.pump();
-  if (ui?.frame() && env.QUIET === undefined) console.log(`frame ${frameNo} at ${clock.now()} ms`);
+const tick = (ms = Number(env.FRAME_MS ?? 50)) => {
+  if (step(clock, [screen], ms) && env.QUIET === undefined) console.log(`frame ${frameNo} at ${clock.now()} ms`);
   frameNo++;
   if (env.PNG_EVERY && frameNo % Number(env.PNG_EVERY) === 0) pngFrame();
 };
@@ -128,7 +127,7 @@ if (env.REPLAY) {
   console.log(`replayed ${sent} messages from ${dir}`);
 }
 
-for (let f = 0; f < Number(env.FRAMES ?? 5); f++) step();
+for (let f = 0; f < Number(env.FRAMES ?? 5); f++) tick();
 
 if (env.PNG && frames.draw) {
   writeFramePng(env.PNG, frames.draw, textures, Number(env.PNG_SCALE ?? 0.5));
