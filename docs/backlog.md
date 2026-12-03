@@ -51,6 +51,18 @@ C. **Doc findability** (from a review of what agents had to search for):
    6. README docs table: AGENTS.md, the glossary, the captures index.
    7. Done: `tools/check_capture.mjs` and `npm test` (`node --test src/ web/ server/`).
    AGENTS.md's Captures and Names sections can then shrink to pointers.
+D. **Pick the locomotive when starting `mise run live`** (user request). Today
+   `tools/live.ps1` instruments and swaps a fixed set (`36wed`, `dmi`, `evc`,
+   or `-Modules`). Instead, show a list of locomotives at start-up (and accept
+   one as an argument, e.g. `mise run live -- -Train 36WEd`), and swap only that
+   train's modules, so other trains' modules stay untouched. Needs a train →
+   modules table, kept next to `web/screens.mjs` or in it, with each entry
+   verified from a capture or the game data: 36WEd (Impuls 2) → `36wed`,
+   `dmi`, `evc`; E186 → `traxx_renderer`; the others in the screens folder
+   (`en76_renderer`, `en96_renderer`, `cd_163`, `dragon2`, `koliber`,
+   `pendolino`, `radio_vo67`) still to be mapped. `live:restore` should then
+   restore every module that has a `.orig` (today only the default three or
+   `-Modules`).
 
 ## Next steps
 
