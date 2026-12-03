@@ -72,14 +72,14 @@ node tools/decode_pyscreen.mjs captures\<session> --changes
 | `20261203-043012` | 36WEd, two `dmi` blocks (`1aa6ca25e60`, `1ac6ca25e60`), **no evc block** (memtap then stopped scanning after the first blocks); ETCS set up on the touch screen and driven into Level 2 / FS. See [protocol-etcs.md](protocol-etcs.md) |
 | `20261203-135454` | 36WEd (Impuls 2) with the **evc ring**: `evc` (`1e28c9390d0`, incl. `rbc_4847343786`), two `dmi` (`1de89345e60`, `1e089815e60`), 36wed `pyscreen` + `io` (`1dc894ca270`). SB, SN (SHP), balises, RBC session, Level 2 / FS. See [protocol-etcs.md](protocol-etcs.md#in-game-session-with-the-evc-capture-20261203-135454-36wed). evc and dmi rings are clean; the 36wed ring lost ~36 % and has torn records (see below) |
 
-## Known issue: memtap on fast rings (fixed on `fix/memtap-resync`)
+## memtap on fast rings (fixed)
 
 Found in `20261203-135454`: `read_tap.mjs` prints "skipped 460 bytes to
 resync" every ~5 MB of `ring_1dc894ca270.bin` (36wed). The cause is memtap
 (`MemTap.cs` `Drain` and the `memtap.ps1` loop). `read_tap` and the
 instrumented ring writer are fine.
 
-**Fix** (branch `fix/memtap-resync`, not merged yet): the scan for new blocks
+**Fix** (commit "memtap: no torn or reordered records, ..."): the scan for new blocks
 runs on a worker thread while memtap keeps draining. A drain re-reads the
 write position after copying and keeps only whole records the game can't have
 overwritten during the read. An overrun now shows as a gap (counted as lost),
