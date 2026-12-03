@@ -71,6 +71,7 @@ browser), fed with bus traffic captured from the running game. Start with
 | Render a cab-screen module / capture to PNG | `src/probe.mjs` |
 | memtap regression check (no game needed) | `tools/memtap_selftest.ps1` |
 | Browser view | `node server/main.mjs --capture <session>` |
+| Live in the game: instrument + swap + relay + memtap, restore at the end | `mise run live` / `live:lan`; `mise run live:restore` |
 | Is a capture block trustworthy? | `tools/check_capture.mjs` |
 | Unit tests | `npm test` (`node --test src/ web/ server/`) |
 

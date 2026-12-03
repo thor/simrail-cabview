@@ -84,6 +84,8 @@ capture (parameters in [input.md](input.md)).
 Mirrors the running game: memtap follows the instrumented module in the game
 (see [capture.md](capture.md) for building and swapping it in, and the safety
 rules) and the server follows memtap's files. Neither writes to the game.
+`mise run live` (or `live:lan`) does all of it, including the swap and the
+restore at the end: [capture.md](capture.md#one-command-mise-run-live).
 
 ```powershell
 .\tools\memtap.ps1                                 # in the game's cab; writes captures\<session>
