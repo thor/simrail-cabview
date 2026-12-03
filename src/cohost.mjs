@@ -17,6 +17,7 @@ import { Bus, tagName, tagValue } from './host/bus.mjs';
 import { TextureStore, LastFrame } from './host/ui_abi.mjs';
 import { DirFiles, rootsFor, screensDir } from './node/files.mjs';
 import { writeFramePng } from './node/png_out.mjs';
+import { readRings } from './ring.mjs';
 
 const env = process.env;
 const OUT = env.OUT ?? 'build/cohost';
@@ -38,7 +39,9 @@ bus.observe(({ channel, kind, from, to, data, route }) => {
 });
 
 const log = name => text => env.VERBOSE && console.log(`[${name} ${clock.now()}] ${text.trimEnd()}`);
-const load = async (name, ui) => loadScreen(await readFile(join(screensDir(), `${name}.wasm`)), {
+// EVC_WASM / DMI_WASM override the module files (e.g. instrumented builds).
+const wasmPath = name => env[`${name.toUpperCase()}_WASM`] ?? join(screensDir(), `${name}.wasm`);
+const load = async (name, ui) => loadScreen(await readFile(wasmPath(name)), {
   name, clock, bus, ui, log: log(name),
   files: new DirFiles(rootsFor(name), { writeDir: join(OUT, 'files', name) }),
   onMissing: (ns, fn) => console.log(`${name}: unimplemented ${ns}.${fn}`),
@@ -94,6 +97,18 @@ while (clock.now() < END) {
 }
 
 writeFileSync(join(OUT, 'traffic.tsv'), traffic.join('\n') + '\n');
+// RING=1: save the capture rings of instrumented modules, like tools/memtap.ps1 does in-game.
+if (env.RING) {
+  for (const [name, s] of [['evc', evc], ['dmi', dmi]]) {
+    for (const r of readRings(s.guest.buffer)) {
+      const dir = join(OUT, 'ring', name);
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, `prologue_${r.address}.bin`), r.prologue);
+      writeFileSync(join(dir, `ring_${r.address}.bin`), r.ring);
+      console.log(`${name}: ring with ${r.records} records -> ${dir}`);
+    }
+  }
+}
 const sockets = s => [...s.base.sockets.values()].map(x => `${x.name}/${tagName(x.tag)}`).join(', ');
 console.log(`ran ${clock.now()} ms; ${frames.count} DMI frames; ${traffic.length} bus deliveries logged to ${OUT}/traffic.tsv`);
 console.log(`evc sockets: ${sockets(evc)}; dmi sockets: ${sockets(dmi)}`);
