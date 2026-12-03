@@ -28,5 +28,10 @@ Each message is `u32 type` + body; offsets are relative to the body (byte 4).
   keep in sync.
 - The `io` socket (`PNL_`) and the module's outgoing traffic were empty in the
   E186 captures. Cab buttons go through the game's input system, not this bus.
+- 36wed's `io` is busy and carries data, not a second screen (capture
+  `20261203-150934`, block `1dee4afa270`): one type 1 message of 65536 B (a
+  table of offsets, like a schema), then type 2 messages of 8192 B (floats)
+  at the snapshot rate, and the module broadcasts type 3 messages of 4836 B.
+  Not decoded yet. The 36wed display is one 1024x768 screen.
 - `screen_brightness` arrives here and the module forwards it with
   `set_brightness`.
