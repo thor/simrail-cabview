@@ -15,7 +15,7 @@ if (!target) {
 }
 
 const files = statSync(target).isDirectory()
-  ? readdirSync(target).filter(f => /^tap_\d+\.bin$/.test(f)).sort().map(f => join(target, f))
+  ? readdirSync(target).filter(f => /\.bin$/.test(f)).sort().map(f => join(target, f))
   : [target];
 
 export function* records(buf) {

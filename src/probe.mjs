@@ -117,6 +117,25 @@ if (process.env.SIMULATE) {
   }
 }
 
+// Find instrumented ring blocks (see tools/instrument.mjs) and save their
+// records in tap format, the same way tools/memtap.ps1 reads the game process.
+if (process.env.RING) {
+  const m = mem();
+  const marker = new TextEncoder().encode('SIMRAIL-CABVIEW1');
+  for (let i = m.indexOf(marker[0]); i >= 0; i = m.indexOf(marker[0], i + 1)) {
+    if (!marker.every((b, k) => m[i + k] === b)) continue;
+    const dv = new DataView(m.buffer, i);
+    const size = dv.getUint32(16, true), count = dv.getUint32(20, true), pos = Number(dv.getBigUint64(24, true));
+    const ring = m.subarray(i + 32 + 16 * 8, i + 32 + 16 * 8 + size);
+    const start = Math.max(0, pos - size);
+    const bytes = new Uint8Array(pos - start);
+    for (let k = 0; k < bytes.length; k++) bytes[k] = ring[(start + k) % size];
+    mkdirSync(OUT_DIR, { recursive: true });
+    writeFileSync(`${OUT_DIR}/ring_${i}.bin`, bytes);
+    console.log(`ring at ${i}: size=${size} records=${count} pos=${pos} -> ${OUT_DIR}/ring_${i}.bin`);
+  }
+}
+
 // Fire the registered present-request callback once, like the host would per frame.
 const reg = calls.find(c => c.name === 'on_present_request');
 if (reg) {
