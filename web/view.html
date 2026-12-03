@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>cab view</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; color: #aaa; font: 12px system-ui, sans-serif; overflow: hidden;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; }
+  #stage { position: fixed; inset: 0; }
+  #stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: none; }
+  #stage canvas.on { display: block; }
+  #stage.snap canvas { transition: transform 0.15s ease-out; }
+  #status { position: fixed; left: 4px; bottom: 2px; opacity: 0.7; pointer-events: none; }
+  #dots { position: fixed; left: 0; right: 0; bottom: 6px; text-align: center; pointer-events: none; }
+  #dots span { display: inline-block; width: 8px; height: 8px; margin: 0 4px; border-radius: 50%; background: #555; }
+  #dots span.on { background: #ddd; }
+  #label { position: fixed; left: 0; right: 0; top: 8px; text-align: center; font-size: 16px; color: #ddd;
+    pointer-events: none; transition: opacity 0.6s; opacity: 0; }
+  #label.show { opacity: 0.85; transition: none; }
+  #back { position: fixed; left: 6px; top: 4px; color: #888; text-decoration: none; font-size: 14px; opacity: 0.5; }
+  body.clean #status, body.clean #back { display: none; }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div id="dots"></div>
+<div id="label"></div>
+<a id="back" href="picker.html">&#9776; screens</a>
+<div id="status">starting...</div>
+<script>if (new URLSearchParams(location.search).get('status') === '0') document.body.classList.add('clean');</script>
+<script type="module" src="view.mjs"></script>
+</body>
+</html>
