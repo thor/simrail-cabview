@@ -223,8 +223,33 @@ traffic).
 | RBC→EVC | 8 acknowledgement of train data | 1 | 14 | 784014 |
 | RBC→EVC | 33 MA with shifted location reference | 56 | 153-170 | 800861 |
 
-The first MA arrives at 800861; FS follows at 801930. Field-level decoding
-(packets, the telegram bits) is still to do ([backlog.md](backlog.md)).
+The first MA arrives at 800861; FS follows at 801930.
+
+**Decoded** (`node tools/decode_rbc.mjs captures\20261203-135454`; all 318
+messages and telegrams pass the length checks):
+
+- Radio header: `L_MESSAGE` counts **bytes**, `L_PACKET` bits. Train-to-track
+  messages carry `NID_ENGINE=50000`. Train-to-track packet numbers differ from
+  trackside ones (2 = supported versions, 5 = train running number, ...).
+- **Balise group 1** (783778, `NID_C=340`, `NID_BG=9164`, 3 balises,
+  `M_VERSION=33` = 2.1): gradient (21), SSP (27), national values (3),
+  **session management (42)** with `NID_RBC=15653`,
+  `NID_RADIO=0x4847343786ffffff` (the BCD phone number: the EVC opens
+  `rbc_4847343786` because of it), and linking (5).
+- **Balise group 2** (793396, `NID_BG=8550`): gradient, SSP, national values,
+  a level 1 MA (12), **level transition order (41)**: Level 2 in 60 m,
+  acknowledge within 30 m, alternatives Level 0 and NTC 26 (SHP), linking.
+- **Session start**: 155, then 32 (RBC version 33), then 159 (onboard
+  versions 17 and 33, i.e. 1.1 and 2.1), then 136 (packet 0: SN, NTC 26,
+  15 km/h, LRBG 5579724), then 129 (packet 0, packet 11: length 59 m,
+  160 km/h, 12 axles, and TRN 1 in packet 5), then 8. 24s carry national
+  values (3), MA request (57) and position report (58) parameters, and later
+  level crossings (88). Every RBC message with `M_ACK=1` is acknowledged with
+  146 (`T_TRAIN` of the acknowledged message).
+- **MA** (message 33, every ~3 s): `Q_SCALE=1`, `D_REF`, then packet 15
+  (`V_LOA=0`, one end section ~4.7 km, danger point 100 m, release speed 20
+  km/h), 21 (gradients), 27 (SSP from 160 km/h, with 40, 130, 120, 140, 70
+  km/h sections) and 68 (track conditions; not decoded field by field).
 
 ## Mirroring a captured DMI
 
