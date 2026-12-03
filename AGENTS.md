@@ -23,10 +23,16 @@ browser), fed with bus traffic captured from the running game. Start with
   git (`captures/` and `build/` are gitignored).
 - Treat the game install as read-only. Capturing is the one exception:
   `tools/swap-module.ps1` replaces game files, single player only, and every
-  swap ends with `swap-module.ps1 -Module <m> -Restore`. memtap only reads
-  process memory.
+  swap ends with `swap-module.ps1 -Module <m> -Restore` (`mise run live`
+  restores on exit; `mise run live:restore` after a killed run). Swapping
+  while the game runs is fine (a cab loads its modules when it is loaded).
+  memtap only reads process memory.
+- Git: no remote. Work in a worktree on a branch; when the work is done and
+  `npm test` passes, rebase it onto `master` and fast-forward
+  (`git merge --ff-only`): linear history, no merge commits. Then remove the
+  worktree and branch. Captures live only in the main checkout (see below).
 - Verify capture integrity before reasoning about record order or counts:
-  captures from before the memtap fix (all of 2026-12-03's) can hold torn,
+  captures from before the memtap fix (2026-12-03 up to `135454`) can hold torn,
   reordered, duplicate and missing records on fast rings. `blockRecords()` and
   the live relay merge prologue and ring by content (`mergeBlock()`,
   `src/tap.mjs`) and deliver in time order, so reordered ring records come
