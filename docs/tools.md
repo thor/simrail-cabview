@@ -87,10 +87,13 @@ See [capture.md](capture.md) for the procedure and safety rules.
 | Tool | Usage | What |
 |---|---|---|
 | `instrument.mjs` | `<in.wasm> <out.wasm>` | instrumented build: original behaviour plus ring-buffer capture of all bus traffic (1 MiB ring, 256 KiB prologue, kind 8 open records) |
-| `memtap.ps1` | `[-Seconds 0] [-Out captures] [-PollMs 50] [-RescanSeconds 10] [-ProcessId <pid>]` | follows instrumented rings in the running game (read-only) and writes `<Out>/<session>/{prologue,ring}_<addr>.bin` (prologues re-saved as they fill up, for the live relay); `-ProcessId` reads another process (offline test) |
-| `MemTap.cs` | | read-only process memory reader loaded by memtap.ps1 |
+| `memtap.ps1` | `[-Seconds 0] [-Out captures] [-PollMs 50] [-RescanSeconds 10] [-ProcessId <pid>]` | follows instrumented rings in the running game (read-only) and writes `<Out>/<session>/{prologue,ring}_<addr>.bin` (prologues re-saved as they fill up, for the live relay); scans for new blocks in the background while it drains; `-ProcessId` reads another process (offline test) |
+| `MemTap.cs` | | read-only process memory reader loaded by memtap.ps1; its drain keeps only whole records the game can't have overwritten during the read (lost bytes are counted, never torn or reordered records) |
 | `swap-module.ps1` | `-Module <name> -Tap <build.wasm>` / `-Module <name> -Restore` `[-Screens <dir>]` | **modifies the game install**: swaps in a build (keeps `.wasm.orig`) or restores it |
 | `ring_host.mjs` | `<dmi.instrumented.wasm> <evc.instrumented.wasm>`; env `SECONDS` (25), `LATE_MS` (8000) | offline stand-in for the game to test memtap: real-time dmi + late evc with a sim peer; prints its pid |
+| `memtap_selftest.ps1` | `[-Seconds 15] [-Rate 4096] [-OverrunRate 65536] [-RescanSeconds 1] [-BallastMB 1024] [-Out $env:TEMP\memtap-selftest]` | memtap regression check, no game or wasm needed: `ring_stress.mjs` + memtap + `check_ring_seq.mjs`, once at `-Rate` KiB/s and once fast enough to overrun the ring (`-OverrunRate 0` skips it) |
+| `ring_stress.mjs` | env `SECONDS` (20), `RATE` (4096 KiB/s), `SIZES` (`2048,8192`), `BALLAST_MB` (1024) | one ring block written like an instrumented module, records carrying sequence numbers; ballast memory makes memtap's scans slow as in SimRail; prints its pid |
+| `check_ring_seq.mjs` | `<session> [--expect-gaps]` | checks a `ring_stress` session: no resyncs, payloads intact, sequence strictly increasing (no reordering or duplicates); reports gaps, `--expect-gaps` fails without any |
 
 ## Capture analysis (`tools/`)
 

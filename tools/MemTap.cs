@@ -122,23 +122,94 @@ public static class MemTap
         return block + PROLOGUE + BitConverter.ToUInt32(hdr, 32);
     }
 
-    // Copies ring bytes [from, to) to the stream. Returns the number of bytes
-    // lost to overrun (writer lapped the reader), 0 normally.
-    public static long Drain(IntPtr h, long block, long from, long to, Stream output)
+    // Scan on a worker thread, so the caller keeps draining rings meanwhile (a
+    // scan of SimRail takes seconds; a fast ring holds about one).
+    public static System.Threading.Tasks.Task<long[]> ScanAsync(IntPtr h)
     {
-        long lost = 0;
-        if (to - from > RING_SIZE) { lost = to - from - RING_SIZE; from = to - RING_SIZE; }
-        var buf = new byte[RING_SIZE];
-        long ring = RingBase(h, block);
-        while (from < to)
+        return System.Threading.Tasks.Task.Run(() => Scan(h));
+    }
+
+    // Tap record header (src/tap.mjs): u32 'SRTP', u8 socket, u8 kind (1..8),
+    // u16 0, i64 timer, u64 peer, u32 len (the writer caps it at RING_SIZE / 2).
+    const int REC_HEADER = 28;
+    const uint REC_MAGIC = 0x50545253;
+    static bool ValidHeader(byte[] b, int o, int end)
+    {
+        return o + REC_HEADER <= end && BitConverter.ToUInt32(b, o) == REC_MAGIC && BitConverter.ToUInt16(b, o + 6) == 0
+            && b[o + 5] >= 1 && b[o + 5] <= 8 && BitConverter.ToUInt32(b, o + 24) <= RING_SIZE / 2;
+    }
+
+    // First offset in b[from, end) where a chain of valid records ends exactly
+    // at end (end is a record boundary: the published write position), or end.
+    static int Align(byte[] b, int from, int end)
+    {
+        var magic = BitConverter.GetBytes(REC_MAGIC);
+        for (int i = from; i + REC_HEADER <= end; i++)
+        {
+            int next = new ReadOnlySpan<byte>(b, i, end - i).IndexOf(magic);
+            if (next < 0) break;
+            i += next;
+            long p = i;
+            while (p < end && ValidHeader(b, (int)p, end)) p += REC_HEADER + BitConverter.ToUInt32(b, (int)p + 24);
+            if (p == end) return i;
+        }
+        return end;
+    }
+
+    // Reads ring bytes [from, to) into b (to - from <= RING_SIZE).
+    static void ReadRing(IntPtr h, long ring, long from, long to, byte[] b)
+    {
+        for (int at = 0; from < to;)
         {
             int off = (int)(from % RING_SIZE);
             int len = (int)Math.Min(to - from, RING_SIZE - off);
-            if (!Read(h, ring + off, buf, len)) throw new IOException("read failed at ring offset " + off);
-            output.Write(buf, 0, len);
-            from += len;
+            var tmp = at == 0 ? b : new byte[len];
+            if (!Read(h, ring + off, tmp, len)) throw new IOException("read failed at ring offset " + off);
+            if (at != 0) Buffer.BlockCopy(tmp, 0, b, at, len);
+            at += len; from += len;
         }
+    }
+
+    // Copies the records in ring bytes [from, to) to the stream, where `to` is
+    // the published write position read just before. Returns the number of
+    // bytes not copied (lost), 0 normally.
+    //
+    // The game keeps writing while this reads. Only bytes it cannot have
+    // overwritten during the copy are kept: positions at or after
+    // pos + inflight - RING_SIZE, where pos is the write position re-read after
+    // the copy and inflight the record it may be writing past pos (the writer
+    // puts a record's header, then its data, then publishes the position). If
+    // that cuts into [from, to), or `from` isn't a record boundary (the first
+    // drain of a block, or after an overrun), the copy starts at the first
+    // record whose chain ends exactly at `to`. Without this a fast ring
+    // (36wed: ~1.3 s per lap) got torn, stale or reordered records.
+    public static long Drain(IntPtr h, long block, long from, long to, Stream output)
+    {
+        long start = from;
+        if (to - start > RING_SIZE) start = to - RING_SIZE;
+        // `from` is a record boundary unless memtap guessed it (pos - RING_SIZE
+        // on the first drain) or the writer lapped the reader.
+        bool aligned = start == from && (to - from < RING_SIZE || from == 0);
+        long ring = RingBase(h, block);
+        int n = (int)(to - start);
+        var buf = new byte[n];
+        ReadRing(h, ring, start, to, buf);
+
+        long now; uint count;
+        if (!Header(h, block, out now, out count)) throw new IOException("header read failed");
+        long inflight = REC_HEADER;
+        var rec = new byte[REC_HEADER];
+        ReadRing(h, ring, now, now + REC_HEADER, rec);
+        if (ValidHeader(rec, 0, REC_HEADER)) inflight += BitConverter.ToUInt32(rec, 24);
+        long safe = now + inflight - RING_SIZE;
+        if (safe > start) { start = safe; aligned = false; }
+
+        int first = 0;
+        if (start >= to) first = n;
+        else if (!aligned) first = Align(buf, (int)(start - (to - n)), n);
+        else first = (int)(start - (to - n));
+        output.Write(buf, first, n - first);
         output.Flush();
-        return lost;
+        return (to - from) - (n - first);
     }
 }
