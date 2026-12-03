@@ -224,3 +224,13 @@ first argument. Modules re-register after each call.
 4. Tablet input: buttons go through the game's input system
    (`physics_input_traxx_e186/display1_F1`...), not the bus, so the tablet
    needs a way to trigger them, for example via SimRailConnect's commands.
+5. Screen picker start page: list the screens available for the current
+   train, ideally each with a live or recent preview thumbnail, and let the
+   user pick one. Screens come from the module(s) the train uses and their
+   regions on the sheet (today the E186 has `main`, `speedo` and `radio`), so
+   region tables are needed per train/module. The current train will come
+   from the live feed later.
+6. Multi-screen with swipe: let the user select several screens and swipe
+   between them on the tablet. The swipe is handled locally for navigation
+   and must not be forwarded to SimRail as touch input; only deliberate taps
+   on a screen count as input, once tablet input exists.
