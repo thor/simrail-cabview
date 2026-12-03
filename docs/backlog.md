@@ -24,9 +24,12 @@ Next steps, roughly in order, and known issues. Background:
 4. **Replay the evc from the capture**: done (`src/evc_replay.mjs`). A fresh
    `evc.wasm` reaches Level 2 / FS at 801909 (capture 801930); see
    [protocol-etcs.md](protocol-etcs.md#replaying-the-evc).
-5. **Script an RBC and balises in cohost**: an `RBC_` peer that answers
-   155/159/129/136 with 32/8/24/33, and `etcs::telegram` at `distance`, so
-   Level 2 / FS works without a capture.
+5. **Script an RBC and balises in cohost**: done (`src/rbc_peer.mjs`,
+   `DRIVE`/`RBC`/`BALISE` in cohost; Level 2 / FS offline, see
+   [protocol-etcs.md](protocol-etcs.md#level-2--fs-with-a-scripted-rbc)).
+   Open: the same in the browser page (`web/cohost.html`), a longer synthetic
+   track (MA extension, speed changes), and the level acknowledgement in the
+   script.
 6. **36wed cab screens in the browser view**: `web/screens.mjs` has no table
    for `36wed` yet; the `135454` ring has its `pyscreen` + `io` (usable after
    item 2 for new captures; the existing one has gaps).
@@ -67,9 +70,6 @@ Next steps, roughly in order, and known issues. Background:
   which softens text and washes out solid fills (they sample a single white
   texel). Splitting the atlas into tiles (and remapping UVs per draw command)
   would fix it.
-- **Level 2 / FS offline**: needs items 3-5 (the capture now has the RBC and
-  balise traffic); selecting Level 2 in cohost
-  makes the EVC ask for RBC data (`EnterRBCdata()`) and nothing answers.
 - **memtap on fast rings**: captures made before `fix/memtap-resync` lose data
   and contain torn, reordered and duplicate records on fast rings (item 2,
   [capture.md](capture.md#known-issue-memtap-on-fast-rings-fixed-on-fixmemtap-resync)).
