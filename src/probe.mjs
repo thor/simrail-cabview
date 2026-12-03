@@ -20,6 +20,7 @@ import { ManualClock } from './host/timers.mjs';
 import { Bus } from './host/bus.mjs';
 import { TextureStore, LastFrame } from './host/ui_abi.mjs';
 import { replay } from './replay.mjs';
+import { readRings } from './ring.mjs';
 import { DirFiles, rootsFor } from './node/files.mjs';
 import { writeFramePng, writeTexturePngs } from './node/png_out.mjs';
 
@@ -138,20 +139,10 @@ if (env.PNG && frames.draw) {
 // Find instrumented ring blocks (see tools/instrument.mjs) and save their
 // records in tap format, the same way tools/memtap.ps1 reads the game process.
 if (env.RING) {
-  const m = guest.bytes();
-  const marker = new TextEncoder().encode('SIMRAIL-CABVIEW1');
-  for (let i = m.indexOf(marker[0]); i >= 0; i = m.indexOf(marker[0], i + 1)) {
-    if (!marker.every((b, k) => m[i + k] === b)) continue;
-    const dv = new DataView(m.buffer, i);
-    const size = dv.getUint32(16, true), count = dv.getUint32(20, true), pos = Number(dv.getBigUint64(24, true));
-    const proSize = dv.getUint32(32, true), proUsed = dv.getUint32(36, true);
-    const ring = m.subarray(i + 192 + proSize, i + 192 + proSize + size);
-    const start = Math.max(0, pos - size);
-    const bytes = new Uint8Array(pos - start);
-    for (let k = 0; k < bytes.length; k++) bytes[k] = ring[(start + k) % size];
+  for (const r of readRings(guest.buffer)) {
     mkdirSync(OUT_DIR, { recursive: true });
-    writeFileSync(`${OUT_DIR}/ring_${i}.bin`, bytes);
-    writeFileSync(`${OUT_DIR}/prologue_${i}.bin`, m.slice(i + 192, i + 192 + proUsed));
-    console.log(`ring at ${i}: size=${size} records=${count} pos=${pos} prologue=${proUsed} -> ${OUT_DIR}`);
+    writeFileSync(`${OUT_DIR}/ring_${r.address}.bin`, r.ring);
+    writeFileSync(`${OUT_DIR}/prologue_${r.address}.bin`, r.prologue);
+    console.log(`ring at ${r.address}: records=${r.records} ring=${r.ring.length} prologue=${r.prologue.length} -> ${OUT_DIR}`);
   }
 }
