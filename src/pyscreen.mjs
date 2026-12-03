@@ -32,6 +32,46 @@ export function parseSchema(buf) {
   return schema;
 }
 
+const OPEN = 8, MESSAGE = 3; // tap record kinds (src/tap.mjs)
+const DIS = 0x4449535f; // 'DIS_', the screen module's own tag on pyscreen
+const msgType = d => (d.length >= 4 ? (d[0] | d[1] << 8 | d[2] << 16 | d[3] << 24) >>> 0 : -1);
+
+// The socket (tap record `sock`) that carries pyscreen in a record list of
+// one block, or undefined. Instrumented builds write an open record per
+// socket (kind 8: own tag in peer, channel name as data): the one with tag
+// DIS_ or channel `pyscreen` wins. Older captures have none; then it is the
+// lowest socket that received a schema (type 1) message, as modules open
+// pyscreen first (36wed's io socket, PNL_, also gets a type 1 message, but on
+// a later socket).
+export function pyscreenSocket(records) {
+  let schemaSock;
+  for (const r of records) {
+    if (r.kind === OPEN) {
+      const tag = Number(BigInt(r.peer) & 0xffffffffn);
+      if (tag === DIS || new TextDecoder().decode(r.data) === 'pyscreen') return r.sock;
+    } else if (r.kind === MESSAGE && msgType(r.data) === MSG.SCHEMA && !(schemaSock <= r.sock)) schemaSock = r.sock;
+  }
+  return schemaSock;
+}
+
+// Schema and snapshots ({ t: ms, v: { name: value } }) of the pyscreen
+// socket of one block's records (e.g. blockRecords()); other sockets are
+// ignored. sock is undefined (and snaps empty) if there is none.
+export function decodePyscreen(records) {
+  records = [...records];
+  const sock = pyscreenSocket(records);
+  let schema;
+  const snaps = [];
+  for (const r of records) {
+    if (r.kind !== MESSAGE || r.sock !== sock) continue;
+    const buf = Buffer.from(r.data.buffer, r.data.byteOffset, r.data.length);
+    const type = msgType(r.data);
+    if (type === MSG.SCHEMA) schema = parseSchema(buf);
+    else if (type === MSG.SNAPSHOT && schema) snaps.push({ t: Number(r.timer), v: parseSnapshot(buf, schema) });
+  }
+  return { sock, schema, snaps };
+}
+
 export function parseSnapshot(buf, schema) {
   if (buf.readUInt32LE(0) !== MSG.SNAPSHOT) throw new Error('not a snapshot message');
   const body = buf.subarray(4);
