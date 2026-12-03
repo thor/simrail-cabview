@@ -141,12 +141,12 @@ D. **Pick the locomotive when starting `mise run live`** (user request). Today
 - **memtap on fast rings**: captures made before the fix (all of
   2026-12-03's) lose data and contain torn, reordered and duplicate records
   on fast rings (item 2, [capture.md](capture.md#memtap-on-fast-rings-fixed)).
-- **`tools/decode_pyscreen.mjs` crashes on 36wed captures**: it parses the
-  received messages of every socket as pyscreen snapshots, and 36wed's `io`
-  socket (`PNL_`, type-2 messages of 8192 B, see
-  [protocol-pyscreen.md](protocol-pyscreen.md)) breaks `parseSnapshot`. Fix:
-  decode only the pyscreen socket (the one whose `open` record carries
-  `DIS_` / channel `pyscreen`). Seen on `20261203-150934`.
+- `isPyscreenSnapshot()` (`src/host/feed.mjs`) takes every received type-2
+  message for a pyscreen snapshot, whatever its socket, so 36wed's `io`
+  type-2 messages (8192 B) are also skipped before `REPLAY_FROM` / the
+  capture stream's `from`, and the live relay's history keeps only the last
+  one. Harmless only if `io` type 2 is full state too (not decoded yet);
+  `pyscreenSocket()` (`src/pyscreen.mjs`) would tell the sockets apart.
 - The capture stream loops by re-sending the same records into the same guest
   instance; fine for pyscreen (full snapshots), not meaningful for ETCS.
 - The browser view's default module (no `module`/`screens` given) is the E186's.
