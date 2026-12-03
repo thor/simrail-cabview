@@ -14,11 +14,9 @@ Next steps, roughly in order, and known issues. Background:
    scanning blocks draining, and `Drain` races the writer after an overrun
    ([capture.md](capture.md#known-issue-memtap-on-fast-rings)). Needed before
    any 36wed cab-screen capture is usable for replay or live relay.
-3. **RBC and balise decoder** (e.g. `tools/decode_rbc.mjs`): split the
-   `rbc_<phone>` messages into `NID_MESSAGE`, `T_TRAIN`, `NID_ENGINE` /
-   `M_ACK` and packets, and decode the `etcs::telegram` bit strings (balise
-   header, packets), so the MA (message 33) and the position reports can be
-   read.
+3. **RBC and balise decoder**: done (`tools/decode_rbc.mjs`; findings in
+   [protocol-etcs.md](protocol-etcs.md#in-game-session-with-the-evc-capture-20261203-135454-36wed)).
+   Open: field-level decoding of packets 3, 44, 68, 88 and the rest of 72.
 4. **Replay the evc from the capture**: feed the captured `evc_sim` traffic
    (socket 1 from `SIM_#1`) and the RBC's replies (socket 4) into a fresh
    `evc.wasm`, like `mirror.mjs` does for the DMI, and check it reaches
