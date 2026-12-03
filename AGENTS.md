@@ -1,0 +1,87 @@
+# AGENTS.md
+
+Runs SimRail's own cab-screen WebAssembly modules outside the game (Node and
+browser), fed with bus traffic captured from the running game. Start with
+[README.md](README.md) for status; the docs below are the source of truth.
+
+## Read before you work
+
+| Task | Read first |
+|---|---|
+| Anything touching captures, memtap, instrumented builds or the game install | [docs/capture.md](docs/capture.md) (safety rules, existing captures, memtap on fast rings) |
+| ETCS: evc, dmi, RBC, balises, cohost, evc_replay, mirror | [docs/protocol-etcs.md](docs/protocol-etcs.md) |
+| Cab screens (`pyscreen`, `io`) | [docs/protocol-pyscreen.md](docs/protocol-pyscreen.md) |
+| Host core, module layout, data flow | [docs/architecture.md](docs/architecture.md), then [docs/host-abi.md](docs/host-abi.md) |
+| Browser view, server, live relay | [docs/browser-view.md](docs/browser-view.md) |
+| Input into the screens or the game | [docs/input.md](docs/input.md) |
+| Running any CLI (arguments, env vars) | [docs/tools.md](docs/tools.md) |
+| Choosing what to do next | [docs/backlog.md](docs/backlog.md) |
+
+## Hard rules
+
+- Commit only code and docs. Game modules, assets and capture data stay out of
+  git (`captures/` and `build/` are gitignored).
+- Treat the game install as read-only. Capturing is the one exception:
+  `tools/swap-module.ps1` replaces game files, single player only, and every
+  swap ends with `swap-module.ps1 -Module <m> -Restore`. memtap only reads
+  process memory.
+- Verify capture integrity before reasoning about record order or counts:
+  captures from before the memtap fix (all of 2026-12-03's) can hold torn,
+  reordered, duplicate and missing records on fast rings, and `blockRecords()`
+  delivers records at the prologue boundary twice. Check the block (resyncs,
+  timer reversals, gaps) first; see capture.md "memtap on fast rings".
+- Back claims with a rerun: run the tool and compare with the numbers the docs
+  record (e.g. evc_replay's Level 2 / FS at 801909).
+
+## Captures
+
+- They live only in the main checkout:
+  `C:\Users\nitro\Repositories\simrail-cabview\captures\<session>`. From a
+  worktree, use that absolute path; a worktree has no `captures\`.
+- The session list and contents are in capture.md "Existing captures". A
+  folder there may be newer than the docs, or empty (`20261203-135250` is).
+- Identify a session's blocks before using one:
+  `node tools/read_tap.mjs <session> --summary`, and
+  `node tools/decode_text.mjs <session> "^(evc|rbc|DMI|SRV|pyscreen|io)"`
+  (open records: channel and tag per socket).
+
+## Names
+
+- **36WEd** = Impuls 2 = serie `SimRail/36WEd`: cab-screen module `36wed`
+  (`pyscreen` + `io`) plus the ETCS pair `evc.wasm` + `dmi.wasm`.
+- **E186** = `traxx_renderer` (one 2048x2048 sheet for all cab screens).
+- Module/socket table: architecture.md; serie keys: protocol-etcs.md
+  (`evc_sim`); browser screen regions: `web/screens.mjs`.
+- Tags are big-endian 4-char ids (`tagName()` in `src/host/bus.mjs`); a u32
+  read little-endian prints reversed (`_MIS` is `SIM_`).
+
+## Entry points
+
+| Goal | Tool |
+|---|---|
+| Text buses (`evc_sim`, `evc_dmi`) of a capture or `traffic.tsv` | `tools/decode_text.mjs` |
+| Binary ETCS (Euroradio on `rbc_<phone>`, balise telegrams) | `tools/decode_rbc.mjs` |
+| `pyscreen` fields | `tools/decode_pyscreen.mjs` |
+| Replay a captured DMI to PNGs | `src/mirror.mjs` |
+| Replay a capture's inputs into a fresh evc | `src/evc_replay.mjs` |
+| evc + dmi offline (Level 2 with `DRIVE`, `RBC`, `BALISE`) | `src/cohost.mjs` |
+| Render a cab-screen module / capture to PNG | `src/probe.mjs` |
+| memtap regression check (no game needed) | `tools/memtap_selftest.ps1` |
+| Browser view | `node server/main.mjs --capture <session>` |
+| Unit tests | `node --test web/` (`npm test` is a stub) |
+
+Game modules come from `SIMRAIL_SCREENS` (default
+`E:\SteamLibrary\steamapps\common\SimRail\SimRail_Data\StreamingAssets\screens`).
+
+## Shell gotchas (PowerShell)
+
+- Env vars set with `$env:X = ...` persist across commands; clear them
+  (`Remove-Item Env:X`) between unrelated runs.
+- Capture a node tool's full output to a file and read that; piping into
+  `Select-Object -First N` stops the process early, so tools that write at
+  exit (cohost's `traffic.tsv`) write nothing.
+
+## Related
+
+Sibling repo `simrail-tscx` (controller, MQTT). Input into the running game
+goes through SimRail's MQTT external input: docs/input.md.
