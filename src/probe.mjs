@@ -1,10 +1,18 @@
-// Load a SimRail screen module with logging stubs for every host import,
-// run its startup exports, and report what it asks the host for.
+// Load a SimRail screen module on the host core (src/host/), log every host
+// call, and optionally simulate, replay a capture and render PNGs.
 //
 // usage: node src/probe.mjs <module.wasm>
+// env: SIMULATE, REPLAY/REPLAY_N/REPLAY_EVERY/REPLAY_FROM, PNG/PNG_SCALE,
+//      DUMP_TEXTURES, UVSTATS, RING, OUT_DIR, FRAMES, SEND_EMPTY, RAW_DEBUG,
+//      TIMER_SCALE, SIMRAIL_SCREENS (see README).
 import { readFile } from 'node:fs/promises';
-import { readFileSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs';
-import { readDrawData } from './imgui_draw.mjs';
+import { writeFileSync, mkdirSync } from 'node:fs';
+import { loadScreen } from './host/screen.mjs';
+import { MemoryTextureStore } from './host/textures.mjs';
+import { ManualClock, WallClock } from './host/clock.mjs';
+import { FeedPlayer } from './host/feed.mjs';
+import { nodeFileSource } from './node/files.mjs';
+import { captureReplay } from './node/capture.mjs';
 import { render } from './raster.mjs';
 import { encodePng } from './png.mjs';
 
@@ -14,133 +22,79 @@ if (!path) {
   process.exit(1);
 }
 
-const module = await WebAssembly.compile(await readFile(path));
-let instance;
-const mem = () => new Uint8Array(instance.exports.memory.buffer);
-const str = (ptr, len) => new TextDecoder().decode(mem().subarray(ptr, ptr + len));
-
+const OUT_DIR = process.env.OUT_DIR ?? 'build/files';
 // Imports whose first two args look like (ptr, len) of a string.
 const STRING_ARGS = new Set(['debug_print', 'read_file', 'write_file', 'open_socket']);
 
-const calls = [];
-const imports = {};
-for (const { module: ns, name, kind } of WebAssembly.Module.imports(module)) {
-  if (kind !== 'function') throw new Error(`unexpected import kind ${kind} for ${ns}.${name}`);
-  imports[ns] ??= {};
-  imports[ns][name] = (...args) => {
-    let note = '';
-    // RAW_DEBUG=1: debug_print carries two ints from tools/patch_entry.mjs probes.
-    if (STRING_ARGS.has(name) && !(name === 'debug_print' && process.env.RAW_DEBUG)) {
-      try { note = ` "${str(args[0], args[1])}"`; } catch { note = ' <bad string>'; }
-    }
-    console.log(`  ${ns}.${name}(${args.join(', ')})${note}`);
-    calls.push({ name, args });
-    return OVERRIDES[name] ? OVERRIDES[name](...args) : 0;
-  };
-}
+let screen;
+// During a replay the clock follows the recorded timer (milliseconds).
+const wall = new WallClock(0n, Number(process.env.TIMER_SCALE ?? 1e3) / 1e3);
+const replayClock = new ManualClock();
+let replaying = false;
+const clock = { now: () => (replaying ? replayClock : wall).now() };
 
-const SCREENS = process.env.SIMRAIL_SCREENS ?? 'E:\\SteamLibrary\\steamapps\\common\\SimRail\\SimRail_Data\\StreamingAssets\\screens';
-// The game sets a file root per module; cab screens use res/, the ETCS pair uses etcs/.
-const ROOTS = ['res', 'etcs'].map(d => `${SCREENS}\\${d}`);
-const findFile = p => { for (const r of ROOTS) { try { return readFileSync(`${r}\\${p}`); } catch {} } };
-const OUT_DIR = process.env.OUT_DIR ?? 'build/files';
-let nextSocket = 1;
-let nextTexture = 1;
-const textures = new Map();
+const textures = new MemoryTextureStore();
 let lastDraw;
-const dump = (ptr, n = 16) => [...mem().subarray(ptr, ptr + n)].map(b => b.toString(16).padStart(2, '0')).join(' ');
 
-// Experimental host behaviour, refined as we learn the ABI.
-const TIMER_SCALE = Number(process.env.TIMER_SCALE ?? 1e3); // timer units per second (ms, per captures)
-let replayTime;
-const t0 = performance.now();
-const OVERRIDES = {
-  // During a replay the clock follows the recorded timer (milliseconds).
-  get_timer: () => replayTime ?? BigInt(Math.round((performance.now() - t0) / 1000 * TIMER_SCALE)),
-  open_socket: () => nextSocket++,
-  texture_create: (w, h, ptr) => {
-    const id = nextTexture++;
-    textures.set(id, { w, h, pixels: mem().slice(ptr, ptr + w * h * 4) });
-    return id;
-  },
-  texture_destroy: id => { textures.delete(id); },
-  present: ptr => {
-    lastDraw = readDrawData(instance.exports.memory.buffer, ptr);
-    const cmds = lastDraw.lists.reduce((n, l) => n + l.cmds.length, 0);
-    console.log(`    draw data: ${lastDraw.displaySize.join('x')}, ${lastDraw.lists.length} lists, ${cmds} cmds, ${lastDraw.totalVtx} vtx, textures ${[...new Set(lastDraw.lists.flatMap(l => l.cmds.map(c => c.texture)))].join(',')}`);
-    if (process.env.UVSTATS) {
-      // Histogram of vertex v coordinates (tenths of the atlas height), plus vertex alpha.
-      const bins = Array(10).fill(0), alpha = new Map();
-      let neg = 0;
-      for (const l of lastDraw.lists) {
-        const v = new DataView(l.vtx);
-        for (let o = 0; o < l.vtx.byteLength; o += 20) {
-          if (v.getFloat32(o + 8, true) < 0 || v.getFloat32(o + 12, true) < 0) neg++;
-          bins[Math.min(9, Math.max(0, Math.floor(v.getFloat32(o + 12, true) * 10)))]++;
-          const a = v.getUint32(o + 16, true) >>> 24;
-          alpha.set(a, (alpha.get(a) ?? 0) + 1);
-        }
-      }
-      console.log(`    v histogram: ${bins.join(' ')}; negative uv: ${neg}; alpha: ${[...alpha].map(([a, n]) => `${a}x${n}`).join(' ')}`);
-    }
-  },
-  // Returns a host-allocated (alloc_mem) copy of the file, or 0 if missing,
-  // and writes the length at out. The guest copies the data and frees it.
-  read_file: (ptr, len, out) => {
-    const data = findFile(str(ptr, len));
-    if (!data) { console.log('    missing'); return 0; }
-    const buf = instance.exports.alloc_mem(data.length);
-    mem().set(data, buf);
-    new DataView(instance.exports.memory.buffer).setUint32(out, data.length, true);
-    console.log(`    ${data.length} bytes at ${buf}`);
-    return buf;
-  },
-  write_file: (ptr, len, data, size) => {
-    const out = `${OUT_DIR}/${str(ptr, len)}`;
-    mkdirSync(OUT_DIR, { recursive: true });
-    writeFileSync(out, mem().slice(data, data + size));
-    console.log(`    wrote ${size} bytes to ${out}`);
-    return 0;
-  },
+const onCall = (ns, name, args) => {
+  let note = '';
+  // RAW_DEBUG=1: debug_print carries two ints from tools/patch_entry.mjs probes.
+  if (STRING_ARGS.has(name) && !(name === 'debug_print' && process.env.RAW_DEBUG)) {
+    try { note = ` "${screen?.guest.string(args[0], args[1]) ?? ''}"`; } catch { note = ' <bad string>'; }
+  }
+  console.log(`  ${ns}.${name}(${args.join(', ')})${note}`);
 };
 
-instance = await WebAssembly.instantiate(module, imports);
-const ex = instance.exports;
-console.log('exports:', Object.entries(ex).map(([k, v]) => typeof v === 'function' ? `${k}/${v.length}` : k).join(', '));
-console.log(`memory: ${ex.memory.buffer.byteLength} bytes`);
+const onPresent = draw => {
+  lastDraw = draw;
+  const cmds = draw.lists.reduce((n, l) => n + l.cmds.length, 0);
+  console.log(`    draw data: ${draw.displaySize.join('x')}, ${draw.lists.length} lists, ${cmds} cmds, ${draw.totalVtx} vtx, textures ${[...new Set(draw.lists.flatMap(l => l.cmds.map(c => c.texture)))].join(',')}`);
+  if (process.env.UVSTATS) {
+    // Histogram of vertex v coordinates (tenths of the atlas height), plus vertex alpha.
+    const bins = Array(10).fill(0), alpha = new Map();
+    let neg = 0;
+    for (const l of draw.lists) {
+      const v = new DataView(l.vtx);
+      for (let o = 0; o < l.vtx.byteLength; o += 20) {
+        if (v.getFloat32(o + 8, true) < 0 || v.getFloat32(o + 12, true) < 0) neg++;
+        bins[Math.min(9, Math.max(0, Math.floor(v.getFloat32(o + 12, true) * 10)))]++;
+        const a = v.getUint32(o + 16, true) >>> 24;
+        alpha.set(a, (alpha.get(a) ?? 0) + 1);
+      }
+    }
+    console.log(`    v histogram: ${bins.join(' ')}; negative uv: ${neg}; alpha: ${[...alpha].map(([a, n]) => `${a}x${n}`).join(' ')}`);
+  }
+};
 
-console.log('_initialize()');
-ex._initialize?.();
-console.log(`init(${'0, '.repeat(ex.init.length).slice(0, -2)})`);
-console.log('  ->', ex.init(...Array(ex.init.length).fill(0)));
+const files = nodeFileSource({
+  outDir: OUT_DIR,
+  onRead: (p, data) => console.log(data ? `    ${data.length} bytes` : '    missing'),
+  onWrite: (p, bytes, full) => console.log(`    wrote ${bytes.length} bytes to ${full}`),
+});
 
-const table = ex.__indirect_function_table;
+const module = await WebAssembly.compile(await readFile(path));
+const ex0 = WebAssembly.Module.exports(module);
+console.log('exports:', ex0.map(e => e.name).join(', '));
+console.log('_initialize(), init()');
+screen = await loadScreen(module, { files, clock, textures, onPresent, onCall, autostart: false });
+screen.initResult = screen.start();
+console.log('  ->', screen.initResult);
+const { guest, sockets, ui } = screen;
+console.log(`memory: ${guest.memory.buffer.byteLength} bytes; sockets: ${sockets.list().map(s => `${s.handle}=${s.name}/${s.tag}`).join(' ')}; ui: ${ui ? 'yes' : 'no'}`);
 
 // Deliver a fake join + message to every socket the module listens on,
-// then fire pending delay timers. Messages are host-allocated and freed after.
+// then fire pending delay timers.
 if (process.env.SIMULATE) {
-  const deliver = (sock, kind, payload = new Uint8Array()) => {
-    const r = calls.findLast(c => c.name === 'socket_receive' && c.args[0] === sock);
-    const buf = ex.alloc_mem(Math.max(payload.length, 1));
-    mem().set(payload, buf);
-    console.log(`deliver kind=${kind} len=${payload.length} to socket ${sock}`);
-    table.get(r.args[1])(r.args[3], kind, 7, 0, buf, payload.length);
-    ex.free_mem(buf);
-  };
-  const socks = [...new Set(calls.filter(c => c.name === 'socket_receive').map(c => c.args[0]))];
-  for (const s of socks) {
-    deliver(s, 1);
-    deliver(s, 3, new TextEncoder().encode(`hello socket ${s}`));
+  for (const s of sockets.list()) {
+    console.log(`deliver join + message to socket ${s.handle}`);
+    sockets.deliver(s.handle, 1, 7n);
+    sockets.deliver(s.handle, 3, 7n, new TextEncoder().encode(`hello socket ${s.handle}`));
   }
-  const input = calls.findLast(c => c.name === 'on_input_event');
-  if (input) {
-    console.log(`input event: table[${input.args[0]}](${input.args[2]}, 1, 0.5, 0.25)`);
-    table.get(input.args[0])(input.args[2], 1, 0.5, 0.25);
+  if (ui?.inputEvent.pending) {
+    console.log('input event (1, 0.5, 0.25)');
+    ui.input(1, 0.5, 0.25);
   }
-  for (const d of calls.filter(c => c.name === 'delay')) {
-    console.log(`fire delay(${d.args[0]}): table[${d.args[1]}](${d.args[3]})`);
-    table.get(d.args[1])(d.args[3]);
-  }
+  console.log(`fire ${screen.timers.fireDue(null)} delay timers`);
 }
 
 // Replay a memtap capture session into the module: the join, then the first
@@ -148,31 +102,16 @@ if (process.env.SIMULATE) {
 // REPLAY_FROM=<ms> skips snapshots recorded before then (other messages,
 // like the schema, are always delivered).
 if (process.env.REPLAY) {
-  const { records } = await import('./tapfile.mjs');
   const dir = process.env.REPLAY;
-  const files = readdirSync(dir).filter(f => /^(prologue|ring)_.*\.bin$/.test(f)).sort();
   const n = Number(process.env.REPLAY_N ?? 200), every = Number(process.env.REPLAY_EVERY ?? 10);
-  const from = BigInt(process.env.REPLAY_FROM ?? 0);
-  let sent = 0, lastTimer = -1n;
-  const frame = () => {
-    const r = calls.findLast(c => c.name === 'on_present_request');
-    if (r) table.get(r.args[0])(r.args[2]);
-  };
-  outer: for (const f of files) {
-    for (const r of records(readFileSync(`${dir}/${f}`))) {
-      if (r.timer < lastTimer || ![1, 3].includes(r.kind)) continue;
-      lastTimer = r.timer;
-      if (r.timer < from && r.kind === 3 && r.data.readUInt32LE(0) === 2) continue;
-      replayTime = r.timer;
-      const reg = calls.findLast(c => c.name === 'socket_receive' && c.args[0] === r.sock);
-      if (!reg) continue;
-      const buf = ex.alloc_mem(Math.max(r.data.length, 1));
-      mem().set(r.data, buf);
-      table.get(reg.args[1])(reg.args[3], r.kind, Number(r.peer & 0xffffffffn), Number(r.peer >> 32n), buf, r.data.length);
-      ex.free_mem(buf);
-      if (r.kind === 3 && ++sent % every === 0) frame();
-      if (sent >= n) break outer;
-    }
+  const player = new FeedPlayer(sockets, { onTimer: t => replayClock.set(t) });
+  replaying = true;
+  let sent = 0;
+  for (const r of captureReplay(dir, { from: BigInt(process.env.REPLAY_FROM ?? 0) })) {
+    if (r.kind !== 1 && r.kind !== 3) continue;
+    if (!player.push(r)) continue;
+    if (r.kind === 3 && ++sent % every === 0) ui?.requestFrame();
+    if (sent >= n) break;
   }
   console.log(`replayed ${sent} messages from ${dir}`);
   if (process.env.PNG && lastDraw) {
@@ -192,7 +131,7 @@ if (process.env.REPLAY) {
 // Find instrumented ring blocks (see tools/instrument.mjs) and save their
 // records in tap format, the same way tools/memtap.ps1 reads the game process.
 if (process.env.RING) {
-  const m = mem();
+  const m = guest.bytes();
   const marker = new TextEncoder().encode('SIMRAIL-CABVIEW1');
   for (let i = m.indexOf(marker[0]); i >= 0; i = m.indexOf(marker[0], i + 1)) {
     if (!marker.every((b, k) => m[i + k] === b)) continue;
@@ -210,25 +149,22 @@ if (process.env.RING) {
   }
 }
 
-// Fire the registered present-request callback once, like the host would per frame.
-const reg = calls.find(c => c.name === 'on_present_request');
-if (reg) {
-  const [cb, aux, ud] = reg.args;
-  console.log(`callbacks: present=${cb}/${table.get(cb).length} aux=${aux}/${table.get(aux).length}`);
-  for (const rx of calls.filter(c => c.name === 'socket_receive')) {
-    const [sock, fn, cancel, ful] = rx.args;
-    console.log(`receive cb for socket ${sock}: table[${fn}]/${table.get(fn).length}, cancel table[${cancel}]/${table.get(cancel).length}`);
+// Fire the registered present-request callback a few times, like the host would per frame.
+if (ui?.presentRequest.pending) {
+  const p = ui.presentRequest;
+  console.log(`callbacks: present=table[${p.fn}] cancel=table[${p.cancel}]`);
+  for (const s of sockets.list()) {
+    const r = s.receive;
+    console.log(`receive cb for socket ${s.handle} (${s.name}): table[${r.fn}], cancel table[${r.cancel}], pending=${r.pending}`);
   }
   if (process.env.SEND_EMPTY) {
-    const [, fn, , ful] = calls.find(c => c.name === 'socket_receive').args;
-    const buf = ex.alloc_mem(16);
-    console.log(`deliver empty message to pyscreen: table[${fn}](${ful}, ...)`);
-    try { table.get(fn)(ful, ...[0, buf, 0].slice(0, table.get(fn).length - 1)); } catch (e) { console.log('  threw:', e.message); }
+    const s = sockets.list()[0];
+    console.log(`deliver empty message to socket ${s.handle}`);
+    try { sockets.deliver(s.handle, 3, 0n); } catch (e) { console.log('  threw:', e.message); }
   }
   for (let f = 0; f < Number(process.env.FRAMES ?? 5); f++) {
-    const r = calls.findLast(c => c.name === 'on_present_request');
-    console.log(`frame ${f}: table[${r.args[0]}](${r.args[2]})`);
+    console.log(`frame ${f}: table[${ui.presentRequest.fn}](${ui.presentRequest.fulfiller})`);
     await new Promise(res => setTimeout(res, 20));
-    table.get(r.args[0])(r.args[2]);
+    ui.requestFrame();
   }
 }
