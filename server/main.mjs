@@ -101,7 +101,7 @@ async function handle(req, res) {
 }
 
 const server = createServer((req, res) => {
-  if (req.url === '/') { res.writeHead(302, { Location: '/web/index.html' }); return res.end(); }
+  if (req.url === '/') { res.writeHead(302, { Location: '/web/picker.html' }); return res.end(); }
   handle(req, res).catch(e => {
     console.error(req.url, e);
     if (!res.headersSent) send(res, 500, 'internal error'); else res.destroy();

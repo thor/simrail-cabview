@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>cab view: screens</title>
+<style>
+  html, body { margin: 0; background: #111; color: #ccc; font: 14px system-ui, sans-serif; }
+  header { position: sticky; top: 0; z-index: 1; display: flex; gap: 12px; align-items: center; padding: 10px 16px; background: #1b1b1b; border-bottom: 1px solid #333; }
+  header h1 { flex: 1; margin: 0; font-size: 16px; font-weight: 600; color: #eee; }
+  button { font: inherit; padding: 8px 14px; border-radius: 6px; border: 1px solid #555; background: #2a2a2a; color: #eee; }
+  button.go { background: #2d5d9f; border-color: #3b74c4; }
+  button:disabled { opacity: 0.4; }
+  main { padding: 8px 16px 24px; }
+  h2 { font-size: 13px; font-weight: 600; color: #888; margin: 18px 0 8px; text-transform: uppercase; letter-spacing: 0.05em; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; align-items: start; }
+  .card { position: relative; border: 2px solid #333; border-radius: 8px; background: #000; overflow: hidden; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .card.on { border-color: #3b74c4; }
+  .card canvas { display: block; width: 100%; height: auto; background: #000; }
+  .card .info { display: flex; align-items: center; gap: 8px; padding: 6px 8px; background: #1b1b1b; }
+  .card .name { flex: 1; }
+  .card .order { min-width: 20px; height: 20px; border-radius: 50%; border: 1px solid #555; text-align: center; line-height: 20px; font-size: 12px; }
+  .card.on .order { background: #3b74c4; border-color: #3b74c4; color: #fff; }
+  .card .only { font-size: 12px; color: #8ab4f8; text-decoration: none; padding: 2px 4px; }
+  .card .state { position: absolute; left: 8px; top: 6px; font-size: 11px; color: #777; }
+  #status { color: #777; font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Screens</h1>
+  <span id="status"></span>
+  <button id="clear">Clear</button>
+  <button id="go" class="go" disabled>Show</button>
+</header>
+<main id="list"></main>
+<script type="module" src="picker.mjs"></script>
+</body>
+</html>
