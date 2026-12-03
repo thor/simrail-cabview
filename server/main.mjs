@@ -1,9 +1,9 @@
 // HTTP server for the browser cab view: the page (web/), the shared host
 // code (src/), the game's modules and files (read-only), and a capture
-// replay as a tap record stream.
+// replay or a live memtap session as a tap record stream.
 //
-// usage: node server/main.mjs --capture <captures/session> [--port 8080] [--lan]
-//        [--screens <...\StreamingAssets\screens>]
+// usage: node server/main.mjs [--capture <captures/session>] [--live <captures or session>]
+//        [--port 8080] [--lan] [--screens <...\StreamingAssets\screens>]
 //
 // Binds to 127.0.0.1. --lan binds to all interfaces so a tablet on the same
 // network can open http://<pc-ip>:<port>/ — there is no authentication, so
@@ -17,12 +17,14 @@ import { inside, screensDir } from '../src/node/files.mjs';
 import { pickBlock } from '../src/node/capture.mjs';
 import { GameAssets } from './assets.mjs';
 import { captureReplayStream, writeTapStream } from './capture-stream.mjs';
+import { liveSession, liveBlocks, pickLiveBlock, liveTapStream } from './live-stream.mjs';
 
 const { values: args } = parseArgs({
   options: {
     port: { type: 'string', default: '8080' },
     lan: { type: 'boolean', default: false },
     capture: { type: 'string' },
+    live: { type: 'string' },
     screens: { type: 'string', default: screensDir() },
   },
 });
@@ -72,6 +74,22 @@ async function handle(req, res) {
       loop: q.get('loop') !== '0', signal: ac.signal,
     }));
   }
+  if (path === '/feed/live' || path === '/feed/live/blocks') {
+    if (!args.live) return send(res, 404, 'server started without --live');
+    const opts = { block: url.searchParams.get('block') ?? undefined, module: url.searchParams.get('module') ?? undefined };
+    const session = liveSession(args.live);
+    const block = session && pickLiveBlock(session, opts);
+    if (path.endsWith('/blocks')) {
+      return send(res, 200, JSON.stringify({ session, pick: block, blocks: session ? liveBlocks(session) : [] }), 'application/json');
+    }
+    if (!block) return send(res, 404, `no live block yet in ${session ?? args.live}; is memtap running?`);
+    const ac = new AbortController();
+    res.on('close', () => ac.abort());
+    return writeTapStream(req, res, liveTapStream(session, block, {
+      signal: ac.signal,
+      superseded: () => { const s = liveSession(args.live); return s !== session || pickLiveBlock(s, opts) !== block; },
+    }));
+  }
 
   const [, top, ...rest] = path.split('/');
   if (STATIC.includes(top)) {
@@ -91,5 +109,5 @@ const server = createServer((req, res) => {
 });
 const host = args.lan ? '0.0.0.0' : '127.0.0.1';
 server.listen(Number(args.port), host, () => {
-  console.log(`cab view: http://${args.lan ? '<this-pc-ip>' : '127.0.0.1'}:${args.port}/  (screens: ${args.screens}, capture: ${args.capture ?? 'none'})`);
+  console.log(`cab view: http://${args.lan ? '<this-pc-ip>' : '127.0.0.1'}:${args.port}/  (screens: ${args.screens}, capture: ${args.capture ?? 'none'}, live: ${args.live ?? 'none'})`);
 });

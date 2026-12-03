@@ -1,7 +1,7 @@
 // Tap-format record streams over HTTP. The wire format is a plain sequence
 // of tap records (src/tap.mjs) in a chunked response; the browser parses it
-// with TapStreamParser. A capture replay is one source; a live memtap relay
-// can later feed writeTapStream() the same way.
+// with TapStreamParser. A capture replay is one source; the live relay
+// (live-stream.mjs) feeds writeTapStream() the same way.
 import { encodeRecord, blockRecords } from '../src/tap.mjs';
 import { receivedRecords, isPyscreenSnapshot } from '../src/host/feed.mjs';
 import { pickBlock, blockStreams } from '../src/node/capture.mjs';

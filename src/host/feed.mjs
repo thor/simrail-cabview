@@ -1,6 +1,6 @@
 // Feeding tap records (src/tap.mjs) into a running screen. Environment-neutral.
 // The records come from a capture file (Node), the capture stream (browser)
-// or, later, a live memtap relay; whatever produces them goes through
+// or the live memtap relay; whatever produces them goes through
 // Feed.push(), which only queues: the guest receives them when the host loop
 // pumps (src/host/loop.mjs), never from inside push().
 import { peerParts } from '../tap.mjs';
