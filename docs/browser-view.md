@@ -122,9 +122,22 @@ node server/main.mjs --live captures               # follows the newest session
   up to 32 MiB of the ring file, without the records the ring repeats from the
   prologue (matched by content, as `blockRecords()` does), merged in time
   order, and only the last pyscreen snapshot per socket), so a fresh guest
-  catches up (schema, ETCS join burst and DMI state), then the records as
-  memtap appends them (polled every 30 ms). memtap re-saves a prologue as it
-  fills up, so the schema is there even if memtap started before the cab.
+  catches up (schema, ETCS join burst and DMI state), then a live-edge record
+  (kind 9, `LIVE_EDGE` in `src/tap.mjs`), then the records as memtap appends
+  them (polled every 30 ms). memtap re-saves a prologue as it fills up, so the
+  schema is there even if memtap started before the cab.
+- **The page shows only the live state** (`JoinGate` in `web/feed.mjs`): the
+  guest receives the history like any records and draws, but its frames are
+  not shown; the page shows the frame of the first step after the live edge
+  (the whole history delivered) and everything after it. Until then the
+  screen stays black and the status line says `catching up`. Before, the
+  history played on screen: a 36WEd DMI session of 22 MB (26k records, 23
+  minutes, block `1e28c955e60-2` of `20261203-150934`) took 2.5 s to catch
+  up on localhost (headless Edge), drawn as about 7 frames 2048 records apart, the
+  DMI clock running from 09:23 to 09:36 before the live state (measured with
+  `tools/fake_memtap.mjs ... --block 1e28c955e60-2 --from 6380000`). The catch-up
+  still takes that long (now behind a black screen), longer on a tablet over
+  Wi-Fi (the history's bytes). Capture feeds are shown from the start.
 - **Takeover:** when the block's ring file has stopped growing for 3 s and
   another block (cab reloaded, new memtap session) would now be picked, the
   stream ends; the page then polls `/feed/live/blocks` every 2 s and reloads
@@ -162,7 +175,7 @@ refuses anything outside its root; module names must match `[a-z0-9_]+`.
 | `/feed/live/blocks?block&module` | JSON: the followed session, its blocks (`tags` from open records, size, mtime) and the block `/feed/live` would pick |
 | `/feed/default` | JSON `{ feed, live, capture }`: the feed of pages without `feed` (`live` unless only `--capture`), and which feeds the server has |
 | `/web/...`, `/src/...` | the pages and the shared host code |
-| `/` | redirect to `/web/picker.html` |
+| `/` | redirect to `/web/picker.html` (query kept: `/?feed=capture`) |
 
 The page (`web/main.mjs`) preloads the manifest because `read_file` is
 synchronous (anything else falls back to a synchronous XHR), compiles the
@@ -174,7 +187,9 @@ delivers queued records and requests one frame. The reader waits for the next
 frame whenever a socket queue holds half of `QUEUE_LIMIT` (4096), so the burst of
 records before `from` isn't dropped; the status line shows `dropped a/b` (queue
 overflow / records for unopened sockets) if anything is lost. The feed is an
-async iterable of tap records, so the live relay uses the same path.
+async iterable of tap records, so the live relay uses the same path
+(`readFeed()` in `web/feed.mjs`, which also hands the live edge to the
+page's `JoinGate`).
 
 The capture stream paces records by their timer at `speed`, shortens gaps over
 250 ms (the prologue-to-ring gap), and loops unless `loop=0` or `to` is given.

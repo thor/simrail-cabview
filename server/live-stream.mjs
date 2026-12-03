@@ -7,11 +7,12 @@
 // A client first gets the block's history at once (the prologue and the ring
 // file without the records it repeats from the prologue, merged in time order
 // like blockRecords(), and only the last pyscreen snapshot per socket), so a fresh guest catches up (schema,
-// ETCS join burst and state), then the records as memtap appends them.
+// ETCS join burst and state), then a live-edge record (kind 9, src/tap.mjs;
+// the page shows nothing before it), then the records as memtap appends them.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { join } from 'node:path';
-import { records, TapStreamParser, peerParts, prologueOverlap, byTimer } from '../src/tap.mjs';
+import { records, TapStreamParser, peerParts, prologueOverlap, byTimer, LIVE_EDGE } from '../src/tap.mjs';
 import { isPyscreenSnapshot } from '../src/host/feed.mjs';
 import { tagName } from '../src/host/bus.mjs';
 import { captureBlocks } from '../src/node/capture.mjs';
@@ -94,6 +95,8 @@ export async function* liveTapStream(session, block, { signal, superseded = () =
     const keep = new Set(lastSnapshot.values());
     const catchUp = past.filter((r, i) => !isPyscreenSnapshot(r) || keep.has(i));
     for (let i = 0; i < catchUp.length; i += batch) yield catchUp.slice(i, i + batch);
+    // The page applies the history without showing it, and shows from here on.
+    yield [{ sock: 0, kind: LIVE_EDGE, timer: catchUp.at(-1)?.timer ?? 0n, peer: 0n, data: new Uint8Array() }];
 
     let grew = Date.now(), asked = 0;
     while (!signal?.aborted) {
