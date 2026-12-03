@@ -1,0 +1,48 @@
+// Screens per module: regions of a module's display (x, y, w, h in display
+// units) that are shown as one screen. A train uses one or more modules; the
+// picker lists these and the view shows them.
+export const SCREENS = {
+  // E186: one 2048x2048 sheet holding all cab displays.
+  traxx_renderer: [
+    { id: 'main', label: 'E186 main display', region: [120, 40, 1160, 880] },
+    { id: 'speedo', label: 'E186 speedometer', region: [120, 1030, 1160, 870] },
+    { id: 'radio', label: 'E186 radio', region: [1280, 12, 480, 292] },
+  ],
+  // ETCS DMI: a 640x480 display.
+  dmi: [
+    { id: 'dmi', label: 'ETCS DMI', region: [0, 0, 640, 480] },
+  ],
+};
+
+export const DEFAULT_MODULE = 'traxx_renderer';
+
+// Region of a screen id, `full`, or `x,y,w,h` (null = whole display).
+export function regionOf(module, arg = 'full') {
+  const hit = SCREENS[module]?.find(s => s.id === arg);
+  if (hit) return hit.region;
+  return /^\d+(,\d+){3}$/.test(arg) ? arg.split(',').map(Number) : null;
+}
+
+// Parse a selection `module:id,module:id,...` (an id may also be `full` or
+// `x;y;w;h`) into [{ module, id, label, region }].
+export function parseSelection(text) {
+  return text.split(',').filter(Boolean).map(item => {
+    const [module, id = 'full'] = item.split(':');
+    if (!/^[a-z0-9_]+$/.test(module)) throw new Error(`bad module name: ${module}`);
+    const known = SCREENS[module]?.find(s => s.id === id);
+    return { module, id, label: known?.label ?? `${module} ${id}`, region: regionOf(module, id.replaceAll(';', ',')) };
+  });
+}
+
+export const selectionText = screens => screens.map(s => `${s.module}:${s.id}`).join(',');
+
+// Feed URL for a module: `feed` (default /feed/capture) plus the stream
+// parameters, each overridable per module as `<module>.<param>` (e.g.
+// dmi.block=1ac when one capture holds several modules).
+const FEED_PARAMS = ['block', 'from', 'to', 'speed', 'loop'];
+export function feedUrlFor(module, q, base = location.href) {
+  const get = k => q.get(`${module}.${k}`) ?? q.get(k);
+  const url = new URL(get('feed') ?? '/feed/capture', base);
+  for (const k of FEED_PARAMS) if (get(k) !== null) url.searchParams.set(k, get(k));
+  return url;
+}

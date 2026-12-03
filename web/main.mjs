@@ -3,7 +3,7 @@
 //
 // URL parameters:
 //   module  screen module name (default traxx_renderer)
-//   region  full | main | speedo | radio (traxx_renderer sheet regions), or x,y,w,h
+//   region  full, a screen id of the module (web/screens.mjs), or x,y,w,h
 //   feed    record stream URL (default /feed/capture; live = /feed/live)
 //   block, from, to, speed, loop   passed to the capture stream
 //   scale   canvas pixels per display unit (default 1)
@@ -19,19 +19,13 @@ import { HttpFileSource } from './files.mjs';
 import { WebGLRenderer } from './renderer.mjs';
 import { httpTapStream, isLiveFeed, reloadWhenLive } from './feed.mjs';
 import { attachInput } from './input.mjs';
-
-// Screen regions on the 2048x2048 E186 sheet (x, y, w, h).
-const REGIONS = {
-  main: [120, 40, 1160, 880],
-  speedo: [120, 1030, 1160, 870],
-  radio: [1280, 12, 480, 292],
-};
+import { DEFAULT_MODULE, regionOf } from './screens.mjs';
 
 const q = new URLSearchParams(location.search);
-const moduleName = q.get('module') ?? 'traxx_renderer';
+const moduleName = q.get('module') ?? DEFAULT_MODULE;
 const scale = Number(q.get('scale') ?? 1);
 const regionArg = q.get('region') ?? 'full';
-const region = REGIONS[regionArg] ?? (/^\d+(,\d+){3}$/.test(regionArg) ? regionArg.split(',').map(Number) : null);
+const region = regionOf(moduleName, regionArg);
 const view = region && { x: region[0], y: region[1], w: region[2], h: region[3] };
 const feedArg = q.get('feed') ?? '/feed/capture';
 const feedUrl = new URL(feedArg === 'live' ? '/feed/live' : feedArg, location.href);
