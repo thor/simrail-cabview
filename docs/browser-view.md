@@ -28,6 +28,10 @@ URL parameters of `web/index.html`:
 | `status=0` | hide the status line |
 | `feed` | record stream URL (default `/feed/capture`); `live` = `/feed/live` |
 | `maxtex` | pretend `MAX_TEXTURE_SIZE` is lower (tests atlas downsampling) |
+| `input` | `1` forwards touches to the module, `tap` ignores swipes (see [input.md](input.md)); off by default |
+
+`web/cohost.html` runs `evc` + `dmi` in the page with touch input and no
+capture (parameters in [input.md](input.md)).
 
 ## Live relay
 

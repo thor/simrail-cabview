@@ -26,8 +26,12 @@ built locally (into `build/`, which is gitignored like `captures/`).
 - **Live relay**: `server/main.mjs --live captures` follows memtap while it
   runs and streams to the browser, so the tablet mirrors the running game
   (tested offline; not yet in the game).
-- **Not yet:** tablet input, and Level 2 / FS without a capture (needs the
-  evc_sim / RBC traffic). See [docs/backlog.md](docs/backlog.md).
+- **Touch works in the browser** (`input=1`), and `web/cohost.html` runs an
+  interactive ETCS DMI with no capture. Input into the running game doesn't
+  exist yet ([docs/input.md](docs/input.md)).
+- **Not yet:** input into the game (cab buttons, DMI touch), and Level 2 / FS
+  without a capture (needs the evc_sim / RBC traffic). See
+  [docs/backlog.md](docs/backlog.md).
 
 ## Quick start
 
@@ -66,5 +70,6 @@ in [docs/capture.md](docs/capture.md).
 | [docs/capture.md](docs/capture.md) | Instrumenting, memtap, swap and restore, safety rules, next capture |
 | [docs/protocol-pyscreen.md](docs/protocol-pyscreen.md) | The cab screens' `pyscreen` schema and snapshots |
 | [docs/protocol-etcs.md](docs/protocol-etcs.md) | `evc_sim` / `evc_dmi`, the in-game timeline, acknowledgements, cohost scripts |
+| [docs/input.md](docs/input.md) | Touch in the browser, the ETCS cohost page, routes for cab buttons (MQTT) |
 | [docs/tools.md](docs/tools.md) | Every CLI and tool, with arguments and environment variables |
 | [docs/backlog.md](docs/backlog.md) | Next steps and known issues |

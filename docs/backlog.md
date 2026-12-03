@@ -31,14 +31,15 @@ Next steps, roughly in order, and known issues. Background:
    count as input, once tablet input exists.
 6. **Tablet polish**: test on a real tablet, fullscreen and wake lock, regions
    per device.
-7. **Tablet input.**
-   - Cab screens: buttons go through the game's input system
-     (`physics_input_traxx_e186/display1_F1`, ...), not the bus, so the tablet
-     needs another way to trigger them (for example SimRailConnect's commands).
-   - ETCS DMI: touch would need the DMI's outgoing `evc_dmi` commands (or
-     input events) injected into the game's bus; memtap is read-only and can't.
-     Offline, `ui.input(type, x, y)` with type 0 press / 2 move / 1 release,
-     normalized and y up, already drives the DMI (cohost).
+7. **Tablet input** ([input.md](input.md)).
+   - Done: touch in the browser (`web/input.mjs`, `input=1` / `input=tap`),
+     and a fully interactive evc + dmi page (`web/cohost.html`).
+   - Cab screens: buttons are game inputs
+     (`physics_input_traxx_e186/display1_F1`, ...). Next: verify them in
+     SimRail's built-in MQTT external input (`request_topics`), then a
+     server-side MQTT client with an allow-list (design in input.md).
+   - ETCS DMI in the game: touch would need the DMI's input or outgoing
+     `evc_dmi` commands injected into the game; memtap is read-only and can't.
 
 ## Known issues
 
