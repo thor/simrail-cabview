@@ -3,7 +3,10 @@
 //
 // usage: node src/probe.mjs <module.wasm>
 import { readFile } from 'node:fs/promises';
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs';
+import { readDrawData } from './imgui_draw.mjs';
+import { render } from './raster.mjs';
+import { encodePng } from './png.mjs';
 
 const path = process.argv[2];
 if (!path) {
@@ -42,32 +45,52 @@ const findFile = p => { for (const r of ROOTS) { try { return readFileSync(`${r}
 const OUT_DIR = process.env.OUT_DIR ?? 'build/files';
 let nextSocket = 1;
 let nextTexture = 1;
+const textures = new Map();
+let lastDraw;
 const dump = (ptr, n = 16) => [...mem().subarray(ptr, ptr + n)].map(b => b.toString(16).padStart(2, '0')).join(' ');
 
 // Experimental host behaviour, refined as we learn the ABI.
-const TIMER_SCALE = Number(process.env.TIMER_SCALE ?? 1e6); // timer units per second (guess)
+const TIMER_SCALE = Number(process.env.TIMER_SCALE ?? 1e3); // timer units per second (ms, per captures)
+let replayTime;
 const t0 = performance.now();
 const OVERRIDES = {
-  get_timer: () => BigInt(Math.round((performance.now() - t0) / 1000 * TIMER_SCALE)),
+  // During a replay the clock follows the recorded timer (milliseconds).
+  get_timer: () => replayTime ?? BigInt(Math.round((performance.now() - t0) / 1000 * TIMER_SCALE)),
   open_socket: () => nextSocket++,
-  texture_create: (w, h, ptr) => { console.log(`    at ptr: ${dump(ptr, 32)}`); return nextTexture++; },
-  present: (ptr) => { for (let o = 0; o < 128; o += 32) console.log(`    ${ptr + o}: ${dump(ptr + o, 32)}`); },
-  // Guess: host allocates in guest memory and writes {u32 ptr, u32 len} at out.
+  texture_create: (w, h, ptr) => {
+    const id = nextTexture++;
+    textures.set(id, { w, h, pixels: mem().slice(ptr, ptr + w * h * 4) });
+    return id;
+  },
+  texture_destroy: id => { textures.delete(id); },
+  present: ptr => {
+    lastDraw = readDrawData(instance.exports.memory.buffer, ptr);
+    const cmds = lastDraw.lists.reduce((n, l) => n + l.cmds.length, 0);
+    console.log(`    draw data: ${lastDraw.displaySize.join('x')}, ${lastDraw.lists.length} lists, ${cmds} cmds, ${lastDraw.totalVtx} vtx, textures ${[...new Set(lastDraw.lists.flatMap(l => l.cmds.map(c => c.texture)))].join(',')}`);
+    if (process.env.UVSTATS) {
+      // Histogram of vertex v coordinates (tenths of the atlas height), plus vertex alpha.
+      const bins = Array(10).fill(0), alpha = new Map();
+      for (const l of lastDraw.lists) {
+        const v = new DataView(l.vtx);
+        for (let o = 0; o < l.vtx.byteLength; o += 20) {
+          bins[Math.min(9, Math.max(0, Math.floor(v.getFloat32(o + 12, true) * 10)))]++;
+          const a = v.getUint32(o + 16, true) >>> 24;
+          alpha.set(a, (alpha.get(a) ?? 0) + 1);
+        }
+      }
+      console.log(`    v histogram: ${bins.join(' ')}; alpha: ${[...alpha].map(([a, n]) => `${a}x${n}`).join(' ')}`);
+    }
+  },
+  // Returns a host-allocated (alloc_mem) copy of the file, or 0 if missing,
+  // and writes the length at out. The guest copies the data and frees it.
   read_file: (ptr, len, out) => {
     const data = findFile(str(ptr, len));
-    const dv = () => new DataView(instance.exports.memory.buffer);
-    if (!data) {
-      console.log('    missing');
-      dv().setUint32(out, 0, true);
-      dv().setUint32(out + 4, 0, true);
-      return 1;
-    }
+    if (!data) { console.log('    missing'); return 0; }
     const buf = instance.exports.alloc_mem(data.length);
     mem().set(data, buf);
-    dv().setUint32(out, buf, true);
-    dv().setUint32(out + 4, data.length, true);
+    new DataView(instance.exports.memory.buffer).setUint32(out, data.length, true);
     console.log(`    ${data.length} bytes at ${buf}`);
-    return 0;
+    return buf;
   },
   write_file: (ptr, len, data, size) => {
     const out = `${OUT_DIR}/${str(ptr, len)}`;
@@ -114,6 +137,52 @@ if (process.env.SIMULATE) {
   for (const d of calls.filter(c => c.name === 'delay')) {
     console.log(`fire delay(${d.args[0]}): table[${d.args[1]}](${d.args[3]})`);
     table.get(d.args[1])(d.args[3]);
+  }
+}
+
+// Replay a memtap capture session into the module: the join, then the first
+// REPLAY_N received messages in order, with a frame after every REPLAY_EVERY.
+// REPLAY_FROM=<ms> skips snapshots recorded before then (other messages,
+// like the schema, are always delivered).
+if (process.env.REPLAY) {
+  const { records } = await import('./tapfile.mjs');
+  const dir = process.env.REPLAY;
+  const files = readdirSync(dir).filter(f => /^(prologue|ring)_.*\.bin$/.test(f)).sort();
+  const n = Number(process.env.REPLAY_N ?? 200), every = Number(process.env.REPLAY_EVERY ?? 10);
+  const from = BigInt(process.env.REPLAY_FROM ?? 0);
+  let sent = 0, lastTimer = -1n;
+  const frame = () => {
+    const r = calls.findLast(c => c.name === 'on_present_request');
+    if (r) table.get(r.args[0])(r.args[2]);
+  };
+  outer: for (const f of files) {
+    for (const r of records(readFileSync(`${dir}/${f}`))) {
+      if (r.timer < lastTimer || ![1, 3].includes(r.kind)) continue;
+      lastTimer = r.timer;
+      if (r.timer < from && r.kind === 3 && r.data.readUInt32LE(0) === 2) continue;
+      replayTime = r.timer;
+      const reg = calls.findLast(c => c.name === 'socket_receive' && c.args[0] === r.sock);
+      if (!reg) continue;
+      const buf = ex.alloc_mem(Math.max(r.data.length, 1));
+      mem().set(r.data, buf);
+      table.get(reg.args[1])(reg.args[3], r.kind, Number(r.peer & 0xffffffffn), Number(r.peer >> 32n), buf, r.data.length);
+      ex.free_mem(buf);
+      if (r.kind === 3 && ++sent % every === 0) frame();
+      if (sent >= n) break outer;
+    }
+  }
+  console.log(`replayed ${sent} messages from ${dir}`);
+  if (process.env.PNG && lastDraw) {
+    const img = render(lastDraw, textures, Number(process.env.PNG_SCALE ?? 0.5));
+    writeFileSync(process.env.PNG, encodePng(img.width, img.height, img.pixels));
+    console.log(`wrote ${process.env.PNG} (${img.width}x${img.height})`);
+    if (process.env.DUMP_TEXTURES) {
+      for (const [id, t] of textures) {
+        const file = process.env.PNG.replace(/\.png$/, `.tex${id}.png`);
+        writeFileSync(file, encodePng(t.w, t.h, t.pixels));
+        console.log(`wrote ${file} (${t.w}x${t.h})`);
+      }
+    }
   }
 }
 
