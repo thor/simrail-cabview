@@ -56,7 +56,12 @@ export async function writeTapStream(req, res, source) {
     const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
     let o = 0;
     for (const p of parts) { out.set(p, o); o += p.length; }
-    if (!res.write(out)) await new Promise(r => res.once('drain', r).once('close', r));
+    if (!res.write(out)) {
+      await new Promise(r => {
+        const done = () => { res.off('drain', done); res.off('close', done); r(); };
+        res.on('drain', done).on('close', done);
+      });
+    }
   }
   if (!closed) res.end();
 }
