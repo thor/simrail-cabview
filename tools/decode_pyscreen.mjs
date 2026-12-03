@@ -1,36 +1,40 @@
 // Decode pyscreen traffic from a memtap capture session into named fields.
 //
-// usage: node tools/decode_pyscreen.mjs <session dir> [--schema] [--last] [--changes] [--field a,b]
+// usage: node tools/decode_pyscreen.mjs <session dir> [--block <addr>] [--schema] [--last] [--changes] [--field a,b]
+//   --block    capture block (address or part of it); default: the one block
+//              whose prologue holds a pyscreen socket
 //   --schema   list the schema fields
 //   --last     print the last snapshot
 //   --changes  list fields that changed during the capture, with their range
 //   --field    print a time series of these fields (one line per change)
-import { readFileSync, readdirSync } from 'node:fs';
+//
+// Only the pyscreen socket is decoded (pyscreenSocket() in src/pyscreen.mjs);
+// other sockets of the block (36wed's io) are ignored.
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { records } from '../src/tap.mjs';
-import { parseSchema, parseSnapshot, MSG, TYPES } from '../src/pyscreen.mjs';
+import { records, blockRecords } from '../src/tap.mjs';
+import { decodePyscreen, pyscreenSocket, TYPES } from '../src/pyscreen.mjs';
+import { captureBlocks, pickBlock, blockStreams } from '../src/node/capture.mjs';
 
 const args = process.argv.slice(2);
 const flag = f => args.includes(f);
-const fi = args.indexOf('--field');
-const fields = fi >= 0 ? args[fi + 1].split(',') : [];
-const dir = args.find((a, i) => !a.startsWith('--') && args[i - 1] !== '--field');
+const opt = name => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined; };
+const fields = opt('--field')?.split(',') ?? [];
+const dir = args.find((a, i) => !a.startsWith('--') && !['--field', '--block'].includes(args[i - 1]));
 
-// Prologue first (has the schema), then the ring; drop ring records already in the prologue.
-const files = readdirSync(dir).filter(f => /^(prologue|ring)_.*\.bin$/.test(f)).sort().map(f => join(dir, f));
-let schema;
-const snaps = [];
-let lastTimer = -1n;
-for (const f of files) {
-  for (const r of records(readFileSync(f))) {
-    if (r.kind !== 3 || r.timer < lastTimer) continue;
-    lastTimer = r.timer;
-    const type = r.data.readUInt32LE(0);
-    if (type === MSG.SCHEMA) schema = parseSchema(Buffer.from(r.data));
-    else if (type === MSG.SNAPSHOT && schema) snaps.push({ t: Number(r.timer), v: parseSnapshot(Buffer.from(r.data), schema) });
-  }
+// The block: --block, else the one whose prologue (open records, schema) shows a pyscreen socket.
+const prologue = block => { try { return records(readFileSync(join(dir, `prologue_${block}.bin`))); } catch { return []; } };
+let block = opt('--block');
+if (block) block = pickBlock(dir, block);
+else {
+  const all = captureBlocks(dir);
+  const hits = all.filter(b => pyscreenSocket(prologue(b)) !== undefined);
+  if (hits.length !== 1) { console.log(`${hits.length ? 'several' : 'no'} blocks with a pyscreen socket${hits.length ? `: ${hits.join(', ')}` : ` (blocks: ${all.join(', ')})`}; pick one with --block`); process.exit(1); }
+  block = hits[0];
 }
-if (!schema) { console.log('no schema in capture'); process.exit(1); }
+
+const { schema, snaps } = decodePyscreen(blockRecords(blockStreams(dir, block)));
+if (!schema) { console.log(`no pyscreen schema in block ${block}`); process.exit(1); }
 console.log(`schema: ${TYPES.map(t => `${schema[t].length} ${t}`).join(', ')}; ${snaps.length} snapshots, t=${snaps[0]?.t}..${snaps.at(-1)?.t} ms`);
 
 if (flag('--schema')) for (const t of TYPES) console.log(`${t}: ${schema[t].join(' ')}`);
