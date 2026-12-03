@@ -1,0 +1,89 @@
+# Browser view
+
+The cab view in a browser: the original screen module runs in the page on the
+same host core as the Node tools (see [architecture.md](architecture.md)), is
+fed a capture replay over a chunked HTTP stream, and draws with WebGL.
+
+## Run
+
+```powershell
+node server/main.mjs --capture captures\<session> [--port 8080] [--lan] [--screens <...\StreamingAssets\screens>]
+# open http://127.0.0.1:8080/web/index.html?from=40000
+```
+
+`--screens` defaults to `SIMRAIL_SCREENS` or the E: Steam library path.
+Stop the server with Ctrl+C.
+
+URL parameters of `web/index.html`:
+
+| Parameter | Meaning |
+|---|---|
+| `module` | screen module name (default `traxx_renderer`) |
+| `region` | `full`, `main`, `speedo`, `radio` (E186 sheet regions) or `x,y,w,h` on the 2048 sheet |
+| `scale` | canvas pixels per display unit (default 1) |
+| `block` | capture block (needed if the session has several) |
+| `from`, `to` | capture ms; records before `from` are sent at once (minus pyscreen snapshots); `to` stops there and disables looping |
+| `speed` | playback rate (default 1) |
+| `loop=0` | don't loop (default loops) |
+| `status=0` | hide the status line |
+| `feed` | record stream URL (default `/feed/capture`) |
+| `maxtex` | pretend `MAX_TEXTURE_SIZE` is lower (tests atlas downsampling) |
+
+## Network and safety
+
+The server binds to **127.0.0.1**. `--lan` binds to all interfaces so a
+tablet on the same network can open `http://<pc-ip>:<port>/`; there is no
+authentication, so use it only on a trusted network. Windows Firewall allow
+rules are per node.exe path; if the tablet can't connect, allow the port on the
+private profile (admin PowerShell):
+
+```powershell
+New-NetFirewallRule -DisplayName "simrail-cabview 8080" -Direction Inbound -Protocol TCP -LocalPort 8080 -Action Allow -Profile Private
+```
+
+The server only serves `web/` and `src/` from the repo, and the game's modules
+and files read-only. Every file route resolves paths with `inside()` and
+refuses anything outside its root; module names must match `[a-z0-9_]+`.
+
+## How it fits together
+
+| Route | Serves |
+|---|---|
+| `/game/module/<name>.wasm` | the module from `screens/` |
+| `/game/manifest/<name>` | files the module reads during start-up, found by a dry run in Node (`server/assets.mjs`) |
+| `/game/file/<name>/<path>` | a module file from its roots (`res/`, or `etcs/` first for dmi/evc) |
+| `/feed/capture?block&from&to&speed&loop` | one capture block's received records as a paced tap-record stream (`server/capture-stream.mjs`) |
+| `/web/...`, `/src/...` | the page and the shared host code |
+
+The page (`web/main.mjs`) preloads the manifest because `read_file` is
+synchronous (anything else falls back to a synchronous XHR), compiles the
+module, and starts it with a `ManualClock`, a private `Bus` and the
+`WebGLRenderer` as texture store and presenter. Records from the stream go
+through `Feed.push()` (queue only); each animation frame calls
+`step(clock, [screen], dt)`, which fires timers, delivers queued records and
+requests one frame. The feed is an async iterable of tap records, so a live
+relay can replace the capture stream without touching the rest.
+
+The capture stream paces records by their timer at `speed`, shortens gaps over
+250 ms (the prologue-to-ring gap), and loops unless `loop=0` or `to` is given.
+It removes its `drain`/`close` listeners after each backpressure wait.
+
+The renderer samples bitmap quads at `abs(uv)` with `highp` UVs. If
+`MAX_TEXTURE_SIZE` is below the atlas height it halves the atlas (see
+[backlog.md](backlog.md)). A lost WebGL context reloads the page once restored.
+
+## Checking against the Node harness
+
+```powershell
+$env:REPLAY = "captures\20261203-033154"; $env:REPLAY_N = 3000; $env:REPLAY_EVERY = 10; $env:REPLAY_FROM = 40000
+$env:PNG = "build/harness.png"; $env:PNG_SCALE = 1
+node src/probe.mjs "$screens\traxx_renderer.wasm"
+# the 3000th message after from=40000 has timer 75093 in that capture
+node server/main.mjs --capture captures\20261203-033154      # in another shell
+node tools/screenshot.mjs "http://127.0.0.1:8080/web/index.html?from=40000&to=75093&speed=10&loop=0&status=0" build/browser.png --size 2048x2048 --wait 9000
+```
+
+In headless Edge (SwiftShader WebGL) the two match except for anti-aliased
+edges (about 0.1% of pixels differ by more than 8/255, from LINEAR vs nearest
+texture filtering). `tools/screenshot.mjs` kills its Edge process tree and
+removes its temporary profile when done; stop the server yourself.

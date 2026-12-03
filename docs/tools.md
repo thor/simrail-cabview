@@ -1,0 +1,116 @@
+# Tools
+
+Every CLI in the repo, with arguments and environment variables. Run from the
+repo root. PowerShell env vars persist in the shell session, so clear them
+(`Remove-Item Env:REPLAY`) between unrelated runs.
+
+Common: `SIMRAIL_SCREENS` overrides the game's `screens/` directory (default
+`E:\SteamLibrary\steamapps\common\SimRail\SimRail_Data\StreamingAssets\screens`).
+Module files are read from `res/` (cab screens) or `etcs/` first (dmi, evc);
+the game install is never written to. `npm install` provides `wabt` for the
+module-rewriting tools.
+
+## Hosts (`src/`)
+
+### `src/probe.mjs <module.wasm>`
+
+Loads one module, logs every host call, runs frames on a manual clock (delay
+timers fire), optionally simulates or replays a capture, renders PNGs.
+
+| Env | Default | Meaning |
+|---|---|---|
+| `FRAMES`, `FRAME_MS` | 5, 50 | frames to run after init / replay, clock step per frame |
+| `PNG`, `PNG_SCALE` | -, 0.5 | render the last frame; `PNG_EVERY=n` also writes `<PNG>-<frame>.png` |
+| `DUMP_TEXTURES=1`, `UVSTATS=1` | | texture PNGs next to `PNG`; vertex uv/alpha statistics |
+| `SIMULATE=1` | | fake join + message on every socket and one input event |
+| `REPLAY=<session dir>` | | replay a capture block: `REPLAY_N` (200 messages), `REPLAY_EVERY` (frame every 10), `REPLAY_FROM` (ms; skips earlier pyscreen snapshots), `REPLAY_BLOCK` (address part; needed if the session has several blocks) |
+| `RING=1`, `OUT_DIR` | build/files | save instrumented ring blocks; `write_file` output also goes to `OUT_DIR` |
+| `RAW_DEBUG=1` | | `debug_print` carries two ints (`tools/patch_entry.mjs` probes) |
+| `QUIET=1` | | don't log host calls |
+
+Reference check: `REPLAY=captures\20261203-033154 REPLAY_N=3000
+REPLAY_EVERY=10 REPLAY_FROM=40000 PNG_SCALE=1` on `traxx_renderer.wasm`
+renders the full E186 sheet (main display, speedometer, radio).
+
+### `src/cohost.mjs`
+
+Runs `evc.wasm` + `dmi.wasm` on one bus and clock, logs `evc_dmi` traffic,
+optional scripted sim peer and DMI input, renders DMI PNGs. Scripts:
+[protocol-etcs.md](protocol-etcs.md#running-evc--dmi-offline-cohost).
+
+| Env | Default | Meaning |
+|---|---|---|
+| `SECONDS`, `FRAME_MS` | 20, 50 | simulated run time and frame step |
+| `OUT` | build/cohost | PNGs, `traffic.tsv` (hex), `traffic.txt` (readable, minus state json and `setVset`), `files/` |
+| `PNG_EVERY_MS`, `PNG_SCALE` | 1000, 1 | `<OUT>/dmi-<ms>.png` cadence |
+| `SIM="ms:statement\|..."` | | sim peer statements on `evc_sim`, sent from `SIM_TAG` (`SRC_`) to `SIM_TO` (`SRV_`) |
+| `CLOCK=h:m:s` | | also send `wall_clock_time` once a second |
+| `INPUT="ms:x:y[:hold];..."` | | DMI taps in pixels (640x480, y down), held 100 ms or `hold` ms |
+| `LOG_ALL=1`, `VERBOSE=1` | | log every channel; print module debug output |
+| `EVC_WASM`, `DMI_WASM`, `RING=1` | | module overrides; dump instrumented capture rings to `<OUT>/ring/` |
+
+### `src/mirror.mjs <session dir> [module.wasm]`
+
+Replays one capture block's received traffic into a fresh module (default
+`dmi.wasm`) on the recorded timeline, with frames every `FRAME_MS`, and renders
+PNGs at chosen recorded times.
+
+| Env | Default | Meaning |
+|---|---|---|
+| `BLOCK` | | capture block (address part); required if the session has several |
+| `AT=t,t,...` | | recorded times (ms, as `decode_text.mjs` prints them) to render |
+| `EVERY_MS` | | also render every n ms of recorded time |
+| `FROM`, `TO` | whole block | recorded time range (before `FROM` it runs in 1 s steps) |
+| `OUT`, `PNG_SCALE`, `FRAME_MS`, `VERBOSE=1` | build/mirror, 1, 50 | |
+
+## Browser view (`server/`, `web/`)
+
+- `node server/main.mjs --capture <session> [--port 8080] [--lan] [--screens <dir>]`:
+  see [browser-view.md](browser-view.md) for routes and URL parameters.
+  Binds 127.0.0.1 unless `--lan`.
+- `node tools/screenshot.mjs <url> <out.png> [--wait 8000] [--size 1024x1024] [--browser <msedge.exe>] [--gl swiftshader] [--port 9333]`:
+  headless Edge screenshot over DevTools after a real-time wait; prints the
+  page's console, title, status line and WebGL renderer, then kills the Edge
+  process tree and deletes its temporary profile.
+
+## Capture (`tools/`)
+
+See [capture.md](capture.md) for the procedure and safety rules.
+
+| Tool | Usage | What |
+|---|---|---|
+| `instrument.mjs` | `<in.wasm> <out.wasm>` | instrumented build: original behaviour plus ring-buffer capture of all bus traffic (1 MiB ring, 256 KiB prologue, kind 8 open records) |
+| `memtap.ps1` | `[-Seconds 0] [-Out captures] [-PollMs 50] [-RescanSeconds 10] [-ProcessId <pid>]` | follows instrumented rings in the running game (read-only) and writes `<Out>/<session>/{prologue,ring}_<addr>.bin`; `-ProcessId` reads another process (offline test) |
+| `MemTap.cs` | | read-only process memory reader loaded by memtap.ps1 |
+| `swap-module.ps1` | `-Module <name> -Tap <build.wasm>` / `-Module <name> -Restore` `[-Screens <dir>]` | **modifies the game install**: swaps in a build (keeps `.wasm.orig`) or restores it |
+| `ring_host.mjs` | `<dmi.instrumented.wasm> <evc.instrumented.wasm>`; env `SECONDS` (25), `LATE_MS` (8000) | offline stand-in for the game to test memtap: real-time dmi + late evc with a sim peer; prints its pid |
+
+## Capture analysis (`tools/`)
+
+| Tool | Usage | What |
+|---|---|---|
+| `read_tap.mjs` | `<file-or-dir> [--sockets a,b] [--hex N] [--summary]` | lists records, or a per socket/kind summary |
+| `decode_pyscreen.mjs` | `<session> [--schema] [--last] [--changes] [--field a,b]` | `pyscreen` captures as named fields |
+| `decode_text.mjs` | `<session or traffic.tsv> [regex] [--full] [--changes] [--block <addr>]` | text protocols (`evc_dmi`, `evc_sim`) per block, one statement per line; the regex matches the statement text (for open records, the channel name); `--changes` prints only changed fields of the EVC state json; also reads cohost's `traffic.tsv` (as the DMI saw it) |
+| `dmi_taps.mjs` | `[--touch] <start ms> <step ms> <keys>` | key string to cohost `INPUT` taps: soft-key layout (E186) or `--touch` (36WEd); `.` waits a step, `!` after a key holds it 2.5 s |
+| `analyze_frames.mjs` | `<capture.bin> [--sock N] [--size N] [--hex]` | which 4-byte words change across fixed-size messages |
+
+## Module inspection and patching (`tools/`)
+
+These write new files only; patched builds are for the harness (or, with
+care, for swapping in; see [capture.md](capture.md)).
+
+| Tool | Usage | What |
+|---|---|---|
+| `trace.mjs` | `<in.wasm> <out.wasm> "<regex>"` | copy that calls `debug_print(<function index>, 0)` on entry to matching functions |
+| `patch_entry.mjs` | `<in.wasm> <out.wasm> "<regex>" "<WAT snippet>" [...]` | copy with WAT snippets at function entry (e.g. log struct fields via `debug_print(a, b)`); run the probe with `RAW_DEBUG=1` |
+| `append_custom_section.mjs` | `<in.wasm> <out.wasm>` | byte-different copy with identical behaviour (showed the game doesn't check integrity) |
+| `wat_func.mjs` | `<module.wasm> "<regex>"` | WAT of matching functions (host glue such as `callback_*`) |
+| `wasm_iface.py` | `<module.wasm> ...` | custom sections, imports, exports |
+| `wasm_names.py` | `<module.wasm> "<regex>"` | function indices and debug names |
+| `wasm_functype.py` | `<module.wasm> "<regex>"` | type signatures of matching functions |
+| `pe_exports.py` | `<dll>` | exports of a PE DLL (e.g. `libsimrailwasmruntime.dll`) |
+
+Removed: `build_tap.mjs` (a stand-alone tap module; it blanked the whole cab
+in-game and is superseded by `instrument.mjs`) and `find-captures.ps1` (looked
+for its `write_file` output, which never reaches disk).

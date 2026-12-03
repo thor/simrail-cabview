@@ -1,4 +1,4 @@
-// Decode tap capture files (tap_NNNNN.bin from build_tap.mjs, ring_*.bin from memtap.ps1).
+// Decode tap capture files (prologue_*.bin / ring_*.bin from memtap.ps1).
 //
 // usage: node tools/read_tap.mjs <file-or-dir> [--sockets pyscreen,io] [--hex N] [--summary]
 import { readFileSync, readdirSync, statSync } from 'node:fs';
