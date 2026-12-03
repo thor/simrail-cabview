@@ -5,42 +5,29 @@
 // - resyncs: places where the parser had to skip bytes to find the next record
 //   (a torn record; memtap before the fast-ring fix, docs/capture.md)
 // - reversals: a ring record older than the one before it, in file order
-//   (blockRecords() silently drops such records)
+//   (blockRecords() sorts them back into time order)
 // - duplicates: identical records (socket, kind, time, peer, payload) within
 //   the prologue (the module's own repeats) or within the ring (real repeats,
 //   or memtap re-reading after an overrun)
 // - gaps: pauses between consecutive records of the merged block longer than
 //   gapMs (loss, or the bus simply being quiet: judge against its cadence)
-// - blockRecordsMissing: ring records that blockRecords() drops although the
-//   prologue doesn't hold them (a sparse prologue tail; docs/backlog.md)
-import { records, blockRecords } from './tap.mjs';
+// - blockRecordsMissing: merged records that blockRecords() doesn't deliver.
+//   Both now use mergeBlock() (src/tap.mjs), so this is 0 unless they drift
+//   apart again (it was the sparse prologue tail; docs/backlog.md item B)
+import { records, blockRecords, mergeBlock } from './tap.mjs';
+
+export { mergeBlock };
 
 const tagName = tag => String.fromCharCode(tag >>> 24, (tag >>> 16) & 255, (tag >>> 8) & 255, tag & 255);
 const key = r => `${r.sock}/${r.kind}/${r.timer}/${r.peer}/${Buffer.from(r.data).toString('hex')}`;
-
-// Every record of a block once: the prologue, then each ring record the
-// prologue doesn't already hold (matched by content, as a multiset), in time
-// order (stable, so records of one ms keep their order). Unlike blockRecords()
-// this doesn't drop ring records older than the prologue's last one: a nearly
-// full prologue keeps taking small records only, so its last time can lie far
-// past what it covers.
-export function mergeBlock(pro, raw) {
-  const inPrologue = new Map();
-  for (const r of pro) inPrologue.set(key(r), (inPrologue.get(key(r)) ?? 0) + 1);
-  const extra = raw.filter(r => {
-    const n = inPrologue.get(key(r));
-    if (n) { inPrologue.set(key(r), n - 1); return false; }
-    return true;
-  });
-  return [...pro, ...extra].map((r, i) => [r, i]).sort((a, b) => (a[0].timer < b[0].timer ? -1 : a[0].timer > b[0].timer ? 1 : a[1] - b[1])).map(([r]) => r);
-}
 
 export function checkBlock({ prologue, ring }, { gapMs = 1000 } = {}) {
   const resyncs = { count: 0, bytes: 0 };
   const parse = buf => (buf ? [...records(buf, n => { resyncs.count++; resyncs.bytes += n; })] : []);
   const pro = parse(prologue), raw = parse(ring);
   const kept = mergeBlock(pro, raw);
-  // What blockRecords() (used by decode_text, mirror, evc_replay, ...) leaves out.
+  // What blockRecords() (used by decode_text, mirror, evc_replay, ...) leaves out:
+  // a guard that it keeps merging like mergeBlock().
   const delivered = new Map();
   for (const r of blockRecords([prologue, ring])) delivered.set(key(r), (delivered.get(key(r)) ?? 0) + 1);
   let blockRecordsMissing = 0;
