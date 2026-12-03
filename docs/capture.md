@@ -54,6 +54,26 @@ The merged records come in time order.
 - Captures stay local (`captures/` is gitignored); they contain only bus
   traffic, but don't commit or share game assets.
 
+## One command: `mise run live`
+
+`tools/live.ps1` does the whole Impuls 2 (36WEd) round trip and follows the
+rules above: it instruments `36wed`, `dmi` and `evc` from the originals, swaps
+them in, starts the live relay ([browser-view.md](browser-view.md#live-relay)),
+waits for SimRail and runs memtap (`-RescanSeconds 5`). On Ctrl+C, when the game
+exits, or on an error, it stops the relay and restores the originals.
+
+```powershell
+mise run live            # relay on 127.0.0.1:8080
+mise run live:lan        # relay on the LAN too (trusted network only)
+mise run live:restore    # only restore the originals (after a killed run); safe to repeat
+mise run live -- -Modules traxx_renderer -Seconds 600 -Port 8081   # other module(s), time limit, port
+```
+
+Load the cab after starting it (a cab loaded before keeps the modules it
+had). memtap writes ~2.8 GB/h for 36wed; keep an eye on disk space. If the
+window is closed instead of Ctrl+C, the `finally` may not run: then
+`mise run live:restore`.
+
 ## Cab screen capture (pyscreen)
 
 ```powershell
