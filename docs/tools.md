@@ -49,6 +49,23 @@ optional scripted sim peer and DMI input, renders DMI PNGs. Scripts:
 | `LOG_ALL=1`, `VERBOSE=1` | | log every channel; print module debug output |
 | `EVC_WASM`, `DMI_WASM`, `RING=1` | | module overrides; dump instrumented capture rings to `<OUT>/ring/` |
 
+### `src/evc_replay.mjs <session dir> [evc block]`
+
+Replays a capture's evc inputs (sim statements on `evc_sim`, the driver's DMI
+commands on `evc_dmi`, the RBC's messages on `rbc_<phone>` once it is opened)
+into a fresh `evc.wasm` on the recorded clock, then prints the published
+`etcs::level` / `etcs::mode` next to the capture's and compares the EVC's RBC
+messages (sequence, per-type counts, identical bytes). Message order within a
+few tens of ms depends on `FRAME_MS`; compare outcomes. See
+[protocol-etcs.md](protocol-etcs.md#replaying-the-evc).
+
+| Env | Default | |
+|---|---|---|
+| `FRAME_MS` | 10 | step |
+| `UNTIL` | end of capture | game ms to stop at |
+| `PNG_AT=t,t,...` | | also host `dmi.wasm` and save its frame at these game ms (`OUT/dmi-<t>.png`) |
+| `OUT`, `PNG_SCALE`, `VERBOSE`, `EVC_WASM`, `DMI_WASM` | `build/evc_replay`, 1 | |
+
 ### `src/mirror.mjs <session dir> [module.wasm]`
 
 Replays one capture block's received traffic into a fresh module (default
