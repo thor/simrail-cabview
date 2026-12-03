@@ -4,6 +4,13 @@ import { TapStreamParser } from '../src/tap.mjs';
 
 export const isLiveFeed = url => url.pathname === '/feed/live';
 
+// The feed pages use without a `feed` parameter: `live` unless the server
+// runs with --capture only (GET /feed/default). If the server can't be asked,
+// `live`, whose page waits for the relay and reloads.
+export async function defaultFeed() {
+  try { return (await (await fetch('/feed/default', { cache: 'no-store' })).json()).feed; } catch { return 'live'; }
+}
+
 // A live feed ends when another ring block takes over (cab reloaded, new
 // memtap session) or the server goes away; the guest's state belongs to the
 // old block, so wait until the relay has a block again and reload the page.

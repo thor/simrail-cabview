@@ -11,7 +11,7 @@ A. **Test capture + live relay in the game** (the user wants to test it; do
    [capture.md](capture.md) (instrument from the originals, `swap-module.ps1`,
    single player, always `-Restore`) and
    [browser-view.md](browser-view.md#live-relay) (`node server/main.mjs --live
-   captures`, then `web/picker.html?feed=live`). Check: memtap reports 0 lost
+   captures`, then `http://<pc>:8080/`, the live picker). Check: memtap reports 0 lost
    on every block (36wed's fast ring included), `node tools/check_capture.mjs
    captures\<session>` finds the blocks clean, latency on the tablet, and the
    open points of item 7 below.

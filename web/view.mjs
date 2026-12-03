@@ -8,12 +8,13 @@
 //            default <module>:<region> as in web/index.html
 //   at       index of the first screen shown (default 0)
 //   feed, block, from, to, speed, loop   feed of every module, each also as
-//            <module>.<param> (e.g. dmi.block=1ac)
+//            <module>.<param> (e.g. dmi.block=1ac); feed as in web/index.html
 //   scale, maxtex, status=0              as in web/index.html
 import { ManualClock } from '../src/host/timers.mjs';
 import { step } from '../src/host/loop.mjs';
 import { WebGLRenderer } from './renderer.mjs';
 import { startGuest, guestStatus } from './guest.mjs';
+import { defaultFeed } from './feed.mjs';
 import { DEFAULT_MODULE, feedUrlFor, parseSelection, selectionText } from './screens.mjs';
 import { attachGestures, clientToRegion } from './swipe.mjs';
 import { fixedScale, deviceSize, frameFor } from './fit.mjs';
@@ -114,9 +115,10 @@ window.cabview = {
 
 select(at);
 show(`loading ${[...modules.keys()].join(', ')}...`);
+const fallbackFeed = await defaultFeed();
 for (const [name, m] of modules) {
   startGuest(name, {
-    clock, textures: m.renderer, feedUrl: feedUrlFor(name, q),
+    clock, textures: m.renderer, feedUrl: feedUrlFor(name, q, fallbackFeed),
     present: draw => { m.lastDraw = draw; render(m); },
   }).then(g => { m.guest = g; }, e => { m.error = e; console.error(e); });
 }
