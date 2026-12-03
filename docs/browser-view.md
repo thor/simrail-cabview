@@ -34,8 +34,22 @@ So the URLs need no `feed` for the server's own mode; links between pages
 
 `web/screens.mjs` lists the screens per module: an `id`, a `label` and a
 `region` (`x, y, w, h` in the module's display units). Today: `traxx_renderer`
-(E186: `main`, `speedo`, `radio` on its 2048 sheet) and `dmi` (`dmi`, the
-640x480 display). A new train adds its module's entry there.
+(E186: `main`, `speedo`, `radio` on its 2048 sheet), `36wed` (Impuls 2:
+`main`, the whole 1024x768 display) and `dmi` (`dmi`, the 640x480 display).
+A new train adds its module's entry there.
+
+Per train (display sizes from rendering each module with `src/probe.mjs`):
+
+| Train | Screens |
+|---|---|
+| E186 | `traxx_renderer:main`, `:speedo`, `:radio` |
+| Impuls 2 (36WEd) | `36wed:main` (the EMU's own screen, title `EZT: Ekran główny`; its menu pages, speedometer included, take the same place), `dmi:dmi` (ETCS; the train has two DMI instances, pick one with `dmi.block`) |
+| EN76 / EN96 (Elf), not in the table | `en76_renderer` / `en96_renderer` draw a 2048x1024 sheet with two screens side by side: a status display at about `0,0,640,480` and the speedometer at `664,0,800,600` (rendered with the Impuls's pyscreen data, as there is no Elf capture yet) |
+
+The pyscreen data doesn't say which train it is (the E186 and the 36WEd
+schemas both have 173 bool, 51 int, 142 double and 3 string fields), so the
+live relay feeds every pyscreen module the newest `DIS_` block: on the Impuls,
+pick the `36wed` screens (`/?modules=36wed,dmi`), not the E186's.
 
 **Picker** (`web/picker.html`): a card per screen with a live thumbnail; tap
 cards to select (the badge shows the order), then *Show*, or *open* for one
@@ -71,6 +85,9 @@ node server/main.mjs --capture captures\20261203-033154
 # http://127.0.0.1:8080/web/view.html?from=40000&screens=traxx_renderer:main,traxx_renderer:speedo,traxx_renderer:radio
 node server/main.mjs --capture captures\20261203-043012
 # http://127.0.0.1:8080/web/picker.html?modules=dmi&block=1ac&from=6470000
+node server/main.mjs --capture captures\20261203-150934
+# Impuls 2, its own screen and the DMI:
+# http://127.0.0.1:8080/web/view.html?screens=36wed:main,dmi:dmi&block=1ded8aaa270&dmi.block=1e28c955e60-2&from=490000&dmi.from=5100000
 ```
 
 `web/index.html` (`web/main.mjs`) is the original single-screen view; the

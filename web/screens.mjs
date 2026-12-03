@@ -8,6 +8,13 @@ export const SCREENS = {
     { id: 'speedo', label: 'E186 speedometer', region: [120, 1030, 1160, 870] },
     { id: 'radio', label: 'E186 radio', region: [1280, 12, 480, 292] },
   ],
+  // Impuls 2 (36WEd): one 1024x768 display, the EMU's own screen ("EZT:
+  // Ekran główny"); its menu pages (messages, devices, lighting, speedometer,
+  // doors, ...) replace the main page in the same place. Its ETCS screen is
+  // the dmi module.
+  '36wed': [
+    { id: 'main', label: 'Impuls 2 main display', region: [0, 0, 1024, 768] },
+  ],
   // ETCS DMI: a 640x480 display.
   dmi: [
     { id: 'dmi', label: 'ETCS DMI', region: [0, 0, 640, 480] },

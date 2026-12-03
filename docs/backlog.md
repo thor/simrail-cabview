@@ -90,9 +90,17 @@ D. **Pick the locomotive when starting `mise run live`** (user request). Today
    Open: the same in the browser page (`web/cohost.html`), a longer synthetic
    track (MA extension, speed changes), and the level acknowledgement in the
    script.
-6. **36wed cab screens in the browser view**: `web/screens.mjs` has no table
-   for `36wed` yet; the `135454` ring has its `pyscreen` + `io` (usable after
-   item 2 for new captures; the existing one has gaps).
+6. **36wed cab screens in the browser view**: done. `web/screens.mjs` has
+   `36wed:main` (the whole 1024x768 display; rendered from `150934` block
+   `1ded8aaa270`, see [browser-view.md](browser-view.md#screens-picker-and-multi-screen-view)).
+   Open: the 36wed menu pages (Komunikaty, Prędkościomierz, Drzwi, ...) are
+   picked by touch on the in-game screen; setting `menuposition` /
+   `menuposition1` in replayed snapshots didn't change the page, so the
+   mirrored view may stay on the main page while the cab shows another
+   (needs a capture where the driver changes pages: does it show in
+   `pyscreen`, `io`, or nowhere?). Which radio module (if any) the Impuls's
+   cab runs is unknown: only `36wed`, `dmi` and `evc` are instrumented, and
+   the 36WEd prefabs live in the patched `resources/assets_0001.unity3d.rep`.
 7. **Live relay: try it in the game.** `server/main.mjs --live captures`
    follows memtap's files (see [browser-view.md](browser-view.md#live-relay)),
    tested offline with `fake_memtap.mjs` (E186) and `ring_host.mjs` + memtap
