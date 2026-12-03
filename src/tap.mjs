@@ -8,9 +8,12 @@
 // peer is the bus peer as the guest sees it: low u32 = tag (e.g. 'SRC_' as a
 // big-endian u32), high u32 = index (unique per bus). Kind 8 ('open') is
 // written by instrumented builds on open_socket: own tag in peer, channel
-// name as data.
+// name as data. Kind 9 ('live_edge') only occurs in the live relay's stream
+// (server/live-stream.mjs): the history a joining client catches up on ends
+// there, and what follows is live. No socket, peer or data.
 
-export const KIND = { 1: 'join', 2: 'leave', 3: 'msg', 4: 'input', 5: 'send_to', 6: 'broadcast', 7: 'broadcast_tid', 8: 'open' };
+export const KIND = { 1: 'join', 2: 'leave', 3: 'msg', 4: 'input', 5: 'send_to', 6: 'broadcast', 7: 'broadcast_tid', 8: 'open', 9: 'live_edge' };
+export const LIVE_EDGE = 9;
 
 export const peerParts = peer => ({ tag: Number(BigInt(peer) & 0xffffffffn), index: Number(BigInt(peer) >> 32n) });
 export const peerOf = (tag, index) => BigInt(tag >>> 0) | (BigInt(index >>> 0) << 32n);

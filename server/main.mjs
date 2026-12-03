@@ -108,7 +108,8 @@ async function handle(req, res) {
 }
 
 const server = createServer((req, res) => {
-  if (req.url === '/') { res.writeHead(302, { Location: '/web/picker.html' }); return res.end(); }
+  const root = req.url.match(/^\/(\?.*)?$/);
+  if (root) { res.writeHead(302, { Location: `/web/picker.html${root[1] ?? ''}` }); return res.end(); }
   handle(req, res).catch(e => {
     console.error(req.url, e);
     if (!res.headersSent) send(res, 500, 'internal error'); else res.destroy();
