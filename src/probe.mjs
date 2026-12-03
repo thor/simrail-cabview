@@ -106,6 +106,11 @@ if (process.env.SIMULATE) {
     deliver(s, 1);
     deliver(s, 3, new TextEncoder().encode(`hello socket ${s}`));
   }
+  const input = calls.findLast(c => c.name === 'on_input_event');
+  if (input) {
+    console.log(`input event: table[${input.args[0]}](${input.args[2]}, 1, 0.5, 0.25)`);
+    table.get(input.args[0])(input.args[2], 1, 0.5, 0.25);
+  }
   for (const d of calls.filter(c => c.name === 'delay')) {
     console.log(`fire delay(${d.args[0]}): table[${d.args[1]}](${d.args[3]})`);
     table.get(d.args[1])(d.args[3]);

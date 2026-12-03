@@ -34,7 +34,7 @@ export function* records(buf) {
   }
 }
 
-const KIND = { 1: 'join', 2: 'leave', 3: 'msg' };
+const KIND = { 1: 'join', 2: 'leave', 3: 'msg', 4: 'input' };
 const hex = b => [...b].map(x => x.toString(16).padStart(2, '0')).join(' ');
 const ascii = b => [...b].map(x => (x >= 32 && x < 127 ? String.fromCharCode(x) : '.')).join('');
 
@@ -42,7 +42,11 @@ for (const f of files) {
   console.log(`== ${f}`);
   for (const r of records(readFileSync(f))) {
     const head = r.data.subarray(0, hexBytes);
-    console.log(`${String(r.timer).padStart(14)} ${(sockets[r.sock] ?? `sock${r.sock}`).padEnd(10)} ${KIND[r.kind] ?? r.kind} peer=${r.peer} len=${r.data.length}`);
-    if (r.data.length) console.log(`    ${hex(head)}\n    ${ascii(head)}`);
+    const sock = r.sock === 255 ? 'input' : sockets[r.sock] ?? `sock${r.sock}`;
+    console.log(`${String(r.timer).padStart(14)} ${sock.padEnd(10)} ${KIND[r.kind] ?? r.kind} peer=${r.peer} len=${r.data.length}`);
+    if (r.kind === 4) {
+      const dv = new DataView(r.data.buffer, r.data.byteOffset, r.data.byteLength);
+      console.log(`    type=${dv.getUint32(0, true)} x=${dv.getFloat32(4, true)} y=${dv.getFloat32(8, true)}`);
+    } else if (r.data.length) console.log(`    ${hex(head)}\n    ${ascii(head)}`);
   }
 }
