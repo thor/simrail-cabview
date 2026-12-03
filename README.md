@@ -29,7 +29,17 @@ and assets from your local install, and instrumented copies are built locally.
 
 | Path | What |
 |---|---|
-| `src/probe.mjs` | Node host for one screen module: logs host calls, simulates, replays captures, renders PNGs |
+| `src/host/guest.mjs` | `Guest` (instance wrapper: memory helpers, `call`, `start`) and `Future` (one-shot guest callback) |
+| `src/host/base_abi.mjs` | `simrail_base_v1`: files, `delay`, sockets, quit. Injected `files`, `clock`, `bus`; bus events queue per socket and reach the guest only in `pump()` |
+| `src/host/ui_abi.mjs` | `simrail_ui_v1`: injected `TextureStore` and presenter; `frame()` and `input()` resolve the guest's pending futures |
+| `src/host/bus.mjs` | In-process bus: channels, join/leave/message, peer `{tag, index}`, `send_to` by index, `broadcast_tid` by tag, traffic observers |
+| `src/host/timers.mjs` | `ManualClock` (advance/set, fires due timers in order) and `RealClock` (setTimeout) |
+| `src/host/screen.mjs` | `loadScreen()`: wires a guest to the base ABI, and the UI ABI only if UI deps are given (evc needs none) |
+| `src/replay.mjs` | Replays tap capture streams into a screen's sockets on a manual clock |
+| `src/ring.mjs` | Reads instrumented ring blocks out of guest memory |
+| `src/node/files.mjs`, `src/node/png_out.mjs` | Node adapters: per-module file roots (`etcs/` for dmi/evc, `res/` otherwise), PNG output |
+| `src/probe.mjs` | CLI for one module: logs host calls, frames on a manual clock (delay timers fire), simulates, replays captures, renders PNGs |
+| `src/cohost.mjs` | CLI that runs `evc.wasm` + `dmi.wasm` on one bus, logs `evc_dmi` traffic, optional scripted sim peer and DMI input, renders DMI PNGs |
 | `src/tapfile.mjs` | Parser for tap capture streams |
 | `src/pyscreen.mjs` | Decoder for the `pyscreen` schema and snapshots |
 | `src/imgui_draw.mjs` | Reads `ImDrawData` out of module memory |
