@@ -10,18 +10,15 @@ Next steps, roughly in order, and known issues. Background:
    This unblocks Level 2 / FS offline: learn what the game's sim peer sends on
    `evc_sim` (`speed`, `distance`, `etcs::telegram`, ...) and how the RBC is
    connected (an extra channel such as `rbc_<phone>`?), then script it in cohost.
-2. **Live relay.** A process that follows memtap's live records and serves the
-   same tap-record stream as `/feed/capture` (`writeTapStream` in
-   `server/capture-stream.mjs` takes any async iterable of record batches),
-   plus a reconnecting feed in `web/feed.mjs`. Everything after `Feed.push()`
-   stays as it is. Open points: memtap is a PowerShell script writing files;
-   the relay needs its records as a stream (tail the capture files, or a
-   variant that writes to stdout or a socket), and late joiners need the block's
-   prologue (schema, ETCS join burst) before the live tail.
-3. **Live ETCS DMI on the tablet**: mirror the in-game DMI from live `evc_dmi`
-   traffic. Mirroring a capture already works in Node (`src/mirror.mjs`) and in
-   the browser (`?module=dmi&region=0,0,640,480&block=1ac&from=6470000` on the
-   36WEd capture shows FS); what's missing is the live feed (item 2).
+2. **Live relay: try it in the game.** `server/main.mjs --live captures`
+   follows memtap's files (see [browser-view.md](browser-view.md#live-relay)),
+   tested offline with `fake_memtap.mjs` (E186) and `ring_host.mjs` + memtap
+   (DMI). Still to check in a real session: latency on the tablet, E186 with
+   memtap started before and after the cab, the ETCS DMI (block chosen by its
+   `DMI_` tag), and a cab reload taking over.
+3. **Long sessions**: memtap's ring files grow without bound (pyscreen about
+   160 KB/s); the relay replays at most the last 32 MiB plus the prologue to a
+   new client. A rotating or size-capped memtap output would bound disk use.
 4. **Screen picker start page**: list the screens available for the current
    train, ideally with a live or recent preview thumbnail each, and let the user
    pick one. Screens come from the module(s) the train uses and their regions on
@@ -53,9 +50,10 @@ Next steps, roughly in order, and known issues. Background:
 - **Level 2 / FS offline**: blocked on item 1; selecting Level 2 in cohost
   makes the EVC ask for RBC data (`EnterRBCdata()`) and nothing answers.
 - `blockRecords` keeps ring records whose timer equals the prologue's last one,
-  so a wrapped ring can repeat the records at that one timestamp (a one-shot
-  ETCS message there could be delivered twice). Not seen in the existing captures,
-  whose rings start with the prologue.
+  so the records at that one timestamp can be delivered twice (in the 36WEd
+  capture, one 18-byte message at 6250156 for block `1ac`). The live relay
+  drops ring records identical to the prologue's at that timer;
+  `blockRecords` could do the same.
 - The capture stream loops by re-sending the same records into the same guest
   instance; fine for pyscreen (full snapshots), not meaningful for ETCS.
 - The browser view's region table and default module are E186-specific.

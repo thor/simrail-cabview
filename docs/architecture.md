@@ -104,6 +104,7 @@ game: screen module (instrumented copy) --ring buffer in its memory--> memtap.ps
                                                                                              |
    Node:    blockStreams -> blockRecords -> receivedRecords -> replay() / Timeline -> Feed.push -> BaseAbi queue -> step() -> guest -> present -> raster -> PNG
    Browser: server/capture-stream.mjs (paced, chunked tap stream) -> TapStreamParser -> Feed.push -> ... step() on rAF -> present -> WebGL
+   Live:    server/live-stream.mjs (tails the session memtap is writing: history, then new records) -> same as Browser
 ```
 
 A capture block is one module instance (one ring). Records are delivered to
@@ -112,5 +113,6 @@ opens its sockets in the same order as in the game. Peers in records are
 `u64 = tag | index << 32` and reach the guest as `peer_lo = tag`,
 `peer_hi = index`.
 
-A live relay (backlog) would replace the capture file with memtap's live
-records; everything after `Feed.push` stays the same.
+The live relay (`--live`, see [browser-view.md](browser-view.md#live-relay))
+follows memtap's files instead of a finished capture; everything after
+`Feed.push` is the same.

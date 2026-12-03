@@ -22,7 +22,10 @@ Formats are in [architecture.md](architecture.md) (data flow) and
   **read-only**, finds the ring blocks and appends their records to
   `captures/<session>/prologue_<addr>.bin` and `ring_<addr>.bin`, one pair per
   block (= module instance). It rescans every `-RescanSeconds` (default 10) for
-  blocks that appear later and saves each prologue again at the end.
+  blocks that appear later, re-saves a prologue (atomically) whenever it has
+  grown, checked once a second, and once more at the end. The live relay
+  (`server/main.mjs --live`, see [browser-view.md](browser-view.md#live-relay))
+  follows these files while memtap runs.
 - `tools/swap-module.ps1` puts a build in place of a game module, keeping the
   original as `<module>.wasm.orig`, and `-Restore` puts it back.
 

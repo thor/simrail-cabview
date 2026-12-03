@@ -65,9 +65,12 @@ PNGs at chosen recorded times.
 
 ## Browser view (`server/`, `web/`)
 
-- `node server/main.mjs --capture <session> [--port 8080] [--lan] [--screens <dir>]`:
+- `node server/main.mjs [--capture <session>] [--live <captures or session>] [--port 8080] [--lan] [--screens <dir>]`:
   see [browser-view.md](browser-view.md) for routes and URL parameters.
   Binds 127.0.0.1 unless `--lan`.
+- `node tools/fake_memtap.mjs <captures/session> <out dir> [--block b] [--from ms] [--speed 1] [--ring-start ms]`:
+  offline stand-in for memtap to test the live relay: writes a new session in
+  `<out dir>` from a capture block in real time (records before `--from` at once).
 - `node tools/screenshot.mjs <url> <out.png> [--wait 8000] [--size 1024x1024] [--browser <msedge.exe>] [--gl swiftshader] [--port 9333]`:
   headless Edge screenshot over DevTools after a real-time wait; prints the
   page's console, title, status line and WebGL renderer, then kills the Edge
@@ -80,7 +83,7 @@ See [capture.md](capture.md) for the procedure and safety rules.
 | Tool | Usage | What |
 |---|---|---|
 | `instrument.mjs` | `<in.wasm> <out.wasm>` | instrumented build: original behaviour plus ring-buffer capture of all bus traffic (1 MiB ring, 256 KiB prologue, kind 8 open records) |
-| `memtap.ps1` | `[-Seconds 0] [-Out captures] [-PollMs 50] [-RescanSeconds 10] [-ProcessId <pid>]` | follows instrumented rings in the running game (read-only) and writes `<Out>/<session>/{prologue,ring}_<addr>.bin`; `-ProcessId` reads another process (offline test) |
+| `memtap.ps1` | `[-Seconds 0] [-Out captures] [-PollMs 50] [-RescanSeconds 10] [-ProcessId <pid>]` | follows instrumented rings in the running game (read-only) and writes `<Out>/<session>/{prologue,ring}_<addr>.bin` (prologues re-saved as they fill up, for the live relay); `-ProcessId` reads another process (offline test) |
 | `MemTap.cs` | | read-only process memory reader loaded by memtap.ps1 |
 | `swap-module.ps1` | `-Module <name> -Tap <build.wasm>` / `-Module <name> -Restore` `[-Screens <dir>]` | **modifies the game install**: swaps in a build (keeps `.wasm.orig`) or restores it |
 | `ring_host.mjs` | `<dmi.instrumented.wasm> <evc.instrumented.wasm>`; env `SECONDS` (25), `LATE_MS` (8000) | offline stand-in for the game to test memtap: real-time dmi + late evc with a sim peer; prints its pid |
