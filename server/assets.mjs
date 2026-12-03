@@ -48,6 +48,8 @@ export class GameAssets {
         screen.start();
         return [...paths];
       })());
+      // Don't cache a failed dry run.
+      this.#manifests.get(name).catch(() => this.#manifests.delete(name));
     }
     return this.#manifests.get(name);
   }

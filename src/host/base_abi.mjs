@@ -72,6 +72,7 @@ export class BaseAbi {
         if (!s) return;
         s.endpoint.leave();
         if (s.pending) this.toCancel.push(s.pending);
+        s.pending = undefined;
         this.sockets.delete(h);
       },
       socket_receive: (h, fn, cancel, ful) => {
@@ -127,6 +128,13 @@ export class BaseAbi {
       }
     }
     return delivered;
+  }
+
+  // Largest per-socket queue, for feeds that must wait for the loop to drain.
+  queued() {
+    let n = 0;
+    for (const s of this.sockets.values()) n = Math.max(n, s.queue.length);
+    return n;
   }
 
   socketByName(name) {

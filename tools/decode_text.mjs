@@ -54,7 +54,7 @@ const blocks = tsv ? [dir] : [...new Set(files.map(f => f.replace(/^(prologue|ri
   .filter(b => !only || b.includes(only));
 function* recordsOf(block) {
   if (tsv) return yield* tsvRecords(block);
-  yield* blockRecords([`prologue_${block}`, `ring_${block}`].map(f => (files.includes(f) ? readFileSync(`${dir}/${f}`) : undefined)).filter(Boolean));
+  yield* blockRecords([`prologue_${block}`, `ring_${block}`].map(f => (files.includes(f) ? readFileSync(`${dir}/${f}`) : undefined)));
 }
 
 // Flatten a json value into path -> printable value. Arrays stay whole.

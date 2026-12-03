@@ -60,8 +60,11 @@ synchronous (anything else falls back to a synchronous XHR), compiles the
 module, and starts it with a `ManualClock`, a private `Bus` and the
 `WebGLRenderer` as texture store and presenter. Records from the stream go
 through `Feed.push()` (queue only); each animation frame calls
-`step(clock, [screen], dt)`, which fires timers, delivers queued records and
-requests one frame. The feed is an async iterable of tap records, so a live
+`step(clock, [screen], dt)` (dt clamped to 250 ms), which fires timers,
+delivers queued records and requests one frame. The reader waits for the next
+frame whenever a socket queue holds half of `QUEUE_LIMIT` (4096), so the burst of
+records before `from` isn't dropped; the status line shows `dropped a/b` (queue
+overflow / records for unopened sockets) if anything is lost. The feed is an async iterable of tap records, so a live
 relay can replace the capture stream without touching the rest.
 
 The capture stream paces records by their timer at `speed`, shortens gaps over
@@ -75,6 +78,7 @@ The renderer samples bitmap quads at `abs(uv)` with `highp` UVs. If
 ## Checking against the Node harness
 
 ```powershell
+$screens = "E:\SteamLibrary\steamapps\common\SimRail\SimRail_Data\StreamingAssets\screens"   # or SIMRAIL_SCREENS
 $env:REPLAY = "captures\20261203-033154"; $env:REPLAY_N = 3000; $env:REPLAY_EVERY = 10; $env:REPLAY_FROM = 40000
 $env:PNG = "build/harness.png"; $env:PNG_SCALE = 1
 node src/probe.mjs "$screens\traxx_renderer.wasm"

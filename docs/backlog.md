@@ -19,9 +19,9 @@ Next steps, roughly in order, and known issues. Background:
    variant that writes to stdout or a socket), and late joiners need the block's
    prologue (schema, ETCS join burst) before the live tail.
 3. **Live ETCS DMI on the tablet**: mirror the in-game DMI from live `evc_dmi`
-   traffic. Mirroring works from captures (`src/mirror.mjs`); the browser view
-   needs `module=dmi&block=<addr>` support checked end to end (the page and
-   server already pass `block` and resolve `etcs/` files for dmi).
+   traffic. Mirroring a capture already works in Node (`src/mirror.mjs`) and in
+   the browser (`?module=dmi&region=0,0,640,480&block=1ac&from=6470000` on the
+   36WEd capture shows FS); what's missing is the live feed (item 2).
 4. **Screen picker start page**: list the screens available for the current
    train, ideally with a live or recent preview thumbnail each, and let the user
    pick one. Screens come from the module(s) the train uses and their regions on
@@ -52,8 +52,16 @@ Next steps, roughly in order, and known issues. Background:
   would fix it.
 - **Level 2 / FS offline**: blocked on item 1; selecting Level 2 in cohost
   makes the EVC ask for RBC data (`EnterRBCdata()`) and nothing answers.
+- `blockRecords` keeps ring records whose timer equals the prologue's last one,
+  so a wrapped ring can repeat the records at that one timestamp (a one-shot
+  ETCS message there could be delivered twice). Not seen in the existing captures,
+  whose rings start with the prologue.
 - The capture stream loops by re-sending the same records into the same guest
   instance; fine for pyscreen (full snapshots), not meaningful for ETCS.
 - The browser view's region table and default module are E186-specific.
+- The start-up manifest only lists files read during `init()`; the DMI reads
+  about 20 more (symbols, a font) later, which the page fetches with synchronous
+  XHR (status `sync reads`). A static per-module list, or a longer dry run,
+  would avoid the stalls.
 - What the game does on shutdown (`on_quit_request`, `on_quit`) is unverified;
   `screen.shutdown()` resolves `on_quit` and cancels pending receives.

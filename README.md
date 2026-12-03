@@ -43,7 +43,7 @@ $env:PNG = "build/frame.png"; $env:PNG_SCALE = 1
 node src/probe.mjs "$screens\traxx_renderer.wasm"
 
 # ETCS: mirror a captured DMI, or run evc + dmi together
-$env:BLOCK = "1ac"; $env:AT = "6470000"; node src/mirror.mjs captures\<session>
+$env:BLOCK = "1ac"; $env:AT = "6470000"; node src/mirror.mjs captures\20261203-043012   # FS in the 36WEd capture
 node src/cohost.mjs     # see docs/protocol-etcs.md for the SR / SN scripts
 ```
 

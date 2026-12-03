@@ -5,7 +5,7 @@ import { TapStreamParser } from '../src/tap.mjs';
 // Records from a chunked HTTP response in tap format (server/capture-stream.mjs).
 export async function* httpTapStream(url, { signal } = {}) {
   const res = await fetch(url, { signal, cache: 'no-store' });
-  if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`${url}: HTTP ${res.status} ${await res.text()}`);
   const reader = res.body.getReader();
   const parser = new TapStreamParser();
   for (;;) {

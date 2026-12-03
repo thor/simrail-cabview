@@ -13,6 +13,7 @@ import { ManualClock } from '../src/host/timers.mjs';
 import { Bus } from '../src/host/bus.mjs';
 import { step } from '../src/host/loop.mjs';
 import { Feed } from '../src/host/feed.mjs';
+import { QUEUE_LIMIT } from '../src/host/base_abi.mjs';
 import { HttpFileSource } from './files.mjs';
 import { WebGLRenderer } from './renderer.mjs';
 import { httpTapStream } from './feed.mjs';
@@ -80,16 +81,21 @@ async function main() {
     for await (const r of httpTapStream(feedUrl)) {
       feed.push(r);
       stats.records++;
+      // Backpressure: the head of a capture (records before `from`) arrives
+      // at once; let step() drain the queues before they reach QUEUE_LIMIT.
+      while (screen.base.queued() >= QUEUE_LIMIT / 2) await new Promise(requestAnimationFrame);
     }
     console.info('feed ended');
   })().catch(e => { stats.error = e; console.error(e); });
 
   let last = performance.now();
   const tick = now => {
-    step(clock, [screen], Math.max(0, now - last));
+    // Clamped: after a hidden tab, don't replay every periodic timer tick.
+    step(clock, [screen], Math.min(Math.max(0, now - last), 250));
     last = now;
     show(`${moduleName} ${regionArg} | frames ${stats.frames} | records ${stats.records}` +
       (files.misses.length ? ` | sync reads ${files.misses.length}` : '') + (stats.error ? ` | feed: ${stats.error.message}` : '') +
+      (screen.base.dropped || feed.dropped ? ` | dropped ${screen.base.dropped}/${feed.dropped}` : '') +
       (renderer.error ? ` | ${renderer.error}` : '') + (renderer.downsampled ? ' | atlas downsampled' : ''));
     document.title = `cab view (${stats.frames} frames)`;
     requestAnimationFrame(tick);
