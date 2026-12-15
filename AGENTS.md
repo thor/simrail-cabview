@@ -95,7 +95,7 @@ row for each new doc.
 | Is a capture block trustworthy? | `tools/check_capture.mjs` |
 | Proxy runtime DLL: tap all bus traffic + inject (build `native/runtime-proxy`, offline `harness`, install `tools/swap-runtime.ps1`, client `tools/hook_client.mjs`) | [docs/bus-hook.md](docs/bus-hook.md) |
 | Same hook without replacing a game file: `simrail-hook.exe inject --wait` (built with `native/runtime-proxy`) | [docs/bus-hook.md](docs/bus-hook.md) "Injected mode" |
-| User release: `simrail-cabview.exe` (serve + inject into SimRail; or install/uninstall the hook as a file), build `node release/build.mjs` | `release/cli.mjs`, [docs/release.md](docs/release.md) |
+| User release: `simrail-cabview.exe` (window: log, start/stop, LAN/Inject; runs `simrail-cabview-cli.exe`: serve + inject into SimRail, or install/uninstall the hook as a file), build `node release/build.mjs` | `native/cabview-app`, `release/cli.mjs`, [docs/release.md](docs/release.md) |
 | Unit tests | `npm test` (`node --test src/ web/ server/ release/`) |
 | Short wrappers for the above (test, serve, capture:check, decode, probe, hook:*) | `mise tasks`; `mise run <task> --help` (docs/tools.md "mise tasks") |
 

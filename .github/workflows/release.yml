@@ -29,8 +29,13 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 26
+      - name: Rust toolchain (current stable)
+        run: rustup update stable --no-self-update && rustup default stable
       - name: Build the proxy runtime DLL
         working-directory: native/runtime-proxy
+        run: cargo build --release --locked
+      - name: Build the app window
+        working-directory: native/cabview-app
         run: cargo build --release --locked
       - name: Build the release exe and zip
         run: node release/build.mjs

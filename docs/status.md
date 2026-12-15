@@ -45,10 +45,12 @@ in [backlog.md](backlog.md).
   active modules, "Waiting for a cab" before one, and switches by itself when
   another train loads; the picker stays one tap away for a single screen.
   Needs the in-game check of instance records (backlog C).
-- **User release builds** (`node release/build.mjs`): one
-  `simrail-cabview.exe` that installs/uninstalls the proxy DLL and serves the
-  browser view from the detected install ([release.md](release.md)). Checked
-  locally against a capture and a fake install; no GitHub release yet.
+- **User release builds** (`node release/build.mjs`): `simrail-cabview.exe`,
+  a small window (Rust, egui: log, start/stop, URL, LAN and Inject settings)
+  over `simrail-cabview-cli.exe` (Node SEA: the server and injector, and
+  install/uninstall/serve from the command line) ([release.md](release.md)).
+  The window is checked locally against a capture (start/stop, both toggles,
+  close and a hard kill end the server, single instance); not yet in the game.
 - **Not yet:** input into the game (cab buttons; DMI touch untried there). See
   [backlog.md](backlog.md).
 
