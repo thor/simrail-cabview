@@ -1,0 +1,88 @@
+// Offline stand-in for the proxy runtime DLL's stream (docs/bus-hook.md) when
+// testing `server/main.mjs --hook`: replays capture blocks as hook records
+// on 127.0.0.1. Per block, its sends (kinds 5/6/7) are sent by the block's
+// module (own tag from its open record, a made-up index), and what it
+// received (kind 3) is sent by the recorded sender as a broadcast_tid to the
+// block's own tag. So give one end of each channel only: the evc block for
+// the DMI (its evc_dmi sends), a pyscreen block (its received records, from
+// the Unity peer). Joins, leaves and opens are not sent (the DLL sees none).
+//
+// Each block's records before its `@from` go out at once, the rest paced in
+// real time, all blocks aligned at their `from` (each module has its own
+// timer). The replay starts with the first client and goes to every client;
+// a client first gets the open records, like the DLL's snapshot. Command
+// lines from clients are printed.
+//
+// usage: node tools/fake_hook.mjs <captures/session> --block <b>[@from] [--block ...] [--port 8765] [--speed 1]
+//   then: node server/main.mjs --hook
+import { createServer } from 'node:net';
+import { parseArgs } from 'node:util';
+import { encodeRecord, blockRecords, peerParts, peerOf } from '../src/tap.mjs';
+import { pickBlock, blockStreams } from '../src/node/capture.mjs';
+
+const { values: o, positionals: [dir] } = parseArgs({
+  allowPositionals: true,
+  options: { block: { type: 'string', multiple: true }, port: { type: 'string', default: '8765' }, speed: { type: 'string', default: '1' } },
+});
+if (!dir || !o.block) { console.error('usage: node tools/fake_hook.mjs <captures/session> --block <b>[@from] [--block ...] [--port 8765] [--speed 1]'); process.exit(1); }
+
+const channels = []; // channel id = index of its name
+const channelId = name => { if (!channels.includes(name)) channels.push(name); return channels.indexOf(name); };
+const u32 = v => { const b = new Uint8Array(4); new DataView(b.buffer).setUint32(0, v >>> 0, true); return b; };
+const cat = (a, b) => { const out = new Uint8Array(a.length + b.length); out.set(a); out.set(b, a.length); return out; };
+
+// Hook records of one block, timer relative to `from`.
+function hookRecords(recs, { from = 0n, index = 100 } = {}) {
+  const socks = new Map(); // sock -> { id, tag }
+  const out = [];
+  for (const r of recs) {
+    if (r.kind === 8) { socks.set(r.sock, { id: channelId(new TextDecoder().decode(r.data)), tag: peerParts(r.peer).tag }); continue; }
+    const s = socks.get(r.sock);
+    if (!s) continue;
+    const timer = r.timer - from;
+    if (r.kind === 3) out.push({ sock: s.id, kind: 7, timer, peer: r.peer, data: cat(u32(s.tag), r.data) });
+    else if (r.kind >= 5 && r.kind <= 7) {
+      const target = r.kind === 6 ? 0 : peerParts(r.peer).tag; // capture send records: peer = target index / tag
+      out.push({ sock: s.id, kind: r.kind, timer, peer: peerOf(s.tag, index), data: cat(u32(target), r.data) });
+    }
+  }
+  return out;
+}
+
+const all = o.block.flatMap((spec, i) => {
+  const [b, from = '0'] = spec.split('@');
+  const block = pickBlock(dir, b);
+  const recs = hookRecords(blockRecords(blockStreams(dir, block)), { from: BigInt(from), index: 100 + i });
+  console.log(`${block}: ${recs.length} sends from ${from}`);
+  return recs;
+}).sort((a, b) => (a.timer < b.timer ? -1 : a.timer > b.timer ? 1 : 0));
+console.log(`channels: ${channels.map((n, i) => `${i}=${n}`).join(' ')}`);
+
+const clients = new Set();
+const speed = Number(o.speed);
+let started = false;
+const write = recs => { if (!recs.length) return; const buf = Buffer.concat(recs.map(encodeRecord)); for (const c of clients) c.write(buf); };
+const start = () => {
+  started = true;
+  let i = all.findIndex(r => r.timer >= 0n);
+  if (i < 0) i = all.length;
+  write(all.slice(0, i));
+  console.log(`${i} records at once, ${all.length - i} to follow`);
+  const t0 = performance.now();
+  const timer = setInterval(() => {
+    const now = BigInt(Math.floor((performance.now() - t0) * speed));
+    const batch = [];
+    while (i < all.length && all[i].timer <= now) batch.push(all[i++]);
+    write(batch);
+    if (i >= all.length) { clearInterval(timer); console.log('done'); }
+  }, 20);
+};
+
+createServer(c => {
+  c.write(Buffer.concat(channels.map((name, id) => encodeRecord({ sock: id, kind: 8, timer: 0n, data: new TextEncoder().encode(name) }))));
+  clients.add(c);
+  c.on('data', d => process.stdout.write(`command: ${d}`));
+  c.on('error', () => {});
+  c.on('close', () => clients.delete(c));
+  if (!started) start();
+}).listen(Number(o.port), '127.0.0.1', () => console.log(`fake hook on 127.0.0.1:${o.port}`));

@@ -35,7 +35,10 @@ in [backlog.md](backlog.md).
   every bus message and injects through the bus exports; its harness drives
   the real runtime's bus without the game. Also runs injected by
   `simrail-hook.exe` (no game file replaced), verified offline the same way.
-  Not yet run in the game ([bus-hook.md](bus-hook.md)).
+  Not yet run in the game ([bus-hook.md](bus-hook.md)). `server/main.mjs --hook`
+  feeds the browser from its stream (DMI and `36wed:main` render from a capture
+  replayed by `tools/fake_hook.mjs`; relay and `/hook/cmd` checked against
+  the harness).
 - **Not yet:** input into the game (cab buttons, DMI touch). See
   [backlog.md](backlog.md).
 

@@ -2,8 +2,12 @@
 // code (src/), the game's modules and files (read-only), and a capture
 // replay or a live memtap session as a tap record stream.
 //
-// usage: node server/main.mjs [--capture <captures/session>] [--live <captures or session>]
-//        [--port 8080] [--lan] [--screens <...\StreamingAssets\screens>]
+// usage: node server/main.mjs [--capture <captures/session>] [--live <captures or session> | --hook [host:port]]
+//        [--inject] [--port 8080] [--lan] [--screens <...\StreamingAssets\screens>]
+//
+// --hook feeds /feed/live from the proxy runtime DLL's stream (default
+// 127.0.0.1:8765) instead of memtap's files; --inject also accepts commands
+// for it on POST /hook/cmd.
 //
 // Binds to 127.0.0.1. --lan binds to all interfaces so a tablet on the same
 // network can open http://<pc-ip>:<port>/ — there is no authentication, so
@@ -18,16 +22,27 @@ import { pickBlock } from '../src/node/capture.mjs';
 import { GameAssets } from './assets.mjs';
 import { captureReplayStream, writeTapStream } from './capture-stream.mjs';
 import { liveSession, liveBlocks, pickLiveBlock, liveTapStream } from './live-stream.mjs';
+import { HookRelay, pickChannels, hookTapStream } from './hook-stream.mjs';
 
+// `--hook` without a value means the default address.
+const argv = process.argv.slice(2);
+const hookAt = argv.indexOf('--hook');
+if (hookAt >= 0 && (!argv[hookAt + 1] || argv[hookAt + 1].startsWith('--'))) argv.splice(hookAt + 1, 0, '127.0.0.1:8765');
 const { values: args } = parseArgs({
+  args: argv,
   options: {
     port: { type: 'string', default: '8080' },
     lan: { type: 'boolean', default: false },
     capture: { type: 'string' },
     live: { type: 'string' },
+    hook: { type: 'string' },
+    inject: { type: 'boolean', default: false },
     screens: { type: 'string', default: screensDir() },
   },
 });
+if (args.live && args.hook) throw new Error('--live and --hook both feed /feed/live: give one');
+const relay = args.hook && new HookRelay({ host: args.hook.split(':')[0], port: Number(args.hook.split(':')[1] ?? 8765) }).start();
+const live = args.live || args.hook;
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const STATIC = ['web', 'src']; // served from the repo, nothing else
@@ -40,7 +55,7 @@ const assets = new GameAssets(args.screens);
 // Feed of pages without a `feed` parameter: live, unless only --capture is
 // given (with both, feed=capture plays the capture; with neither, pages
 // wait for a relay that isn't there and say so).
-const DEFAULT_FEED = args.capture && !args.live ? 'capture' : 'live';
+const DEFAULT_FEED = args.capture && !live ? 'capture' : 'live';
 
 const send = (res, status, body, type = 'text/plain; charset=utf-8') => {
   res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
@@ -51,6 +66,7 @@ const typeOf = path => TYPES[extname(path).toLowerCase()] ?? 'application/octet-
 async function handle(req, res) {
   const url = new URL(req.url, 'http://localhost');
   const path = decodeURIComponent(url.pathname);
+  if (path === '/hook/cmd' && req.method === 'POST') return hookCommand(req, res);
   if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'method not allowed');
 
   let m;
@@ -67,7 +83,19 @@ async function handle(req, res) {
     return bytes ? send(res, 200, bytes, typeOf(m[2])) : send(res, 404, 'no such file');
   }
   if (path === '/feed/default') {
-    return send(res, 200, JSON.stringify({ feed: DEFAULT_FEED, live: !!args.live, capture: !!args.capture }), 'application/json');
+    return send(res, 200, JSON.stringify({ feed: DEFAULT_FEED, live: !!live, capture: !!args.capture }), 'application/json');
+  }
+  if (relay && (path === '/feed/live' || path === '/feed/live/blocks')) {
+    const module = url.searchParams.get('module') ?? undefined, block = url.searchParams.get('block') ?? undefined;
+    const pick = relay.connected && pickChannels(relay.channels, module, block);
+    if (path.endsWith('/blocks')) {
+      const channels = [...relay.channels.values()].map(({ id, name, seq, count, headBytes, tailBytes }) => ({ id, name, seq, count, bytes: headBytes + tailBytes }));
+      return send(res, 200, JSON.stringify({ hook: args.hook, connected: relay.connected, pick: pick ? [...pick.socks.keys()].join(',') : null, channels }), 'application/json');
+    }
+    if (!pick) return send(res, 404, relay.connected ? `waiting for game: no channel for ${module} yet` : `waiting for game: hook ${args.hook} not reachable`);
+    const ac = new AbortController();
+    res.on('close', () => ac.abort());
+    return writeTapStream(req, res, hookTapStream(relay, pick, { module, block, signal: ac.signal }));
   }
   if (path === '/feed/capture') {
     if (!args.capture) return send(res, 404, 'server started without --capture');
@@ -107,6 +135,24 @@ async function handle(req, res) {
   send(res, 404, 'not found');
 }
 
+// POST /hook/cmd: command lines (join/send/leave/input, docs/bus-hook.md) for
+// the DLL. Needs --inject; from other hosts only with --lan. The custom
+// header makes a cross-site page's request need a preflight, which fails.
+const COMMAND = /^(join|send|leave|input) [\x21-\x7e ]+$/;
+async function hookCommand(req, res) {
+  if (!relay || !args.inject) return send(res, 403, 'server started without --hook --inject');
+  const local = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
+  if (!local && !args.lan) return send(res, 403, 'commands only from this computer (or --lan)');
+  if (req.headers['x-cabview'] === undefined) return send(res, 403, 'missing X-Cabview header');
+  let body = '';
+  for await (const chunk of req) if ((body += chunk).length > 1 << 20) return send(res, 413, 'too long');
+  const lines = body.split(/\r?\n/).filter(Boolean);
+  const bad = lines.find(l => !COMMAND.test(l));
+  if (bad !== undefined || !lines.length) return send(res, 400, `not a command: ${bad ?? '(empty)'}`);
+  if (!lines.every(l => relay.command(l))) return send(res, 503, 'waiting for game: hook not connected');
+  send(res, 202, `queued ${lines.length}`);
+}
+
 const server = createServer((req, res) => {
   const root = req.url.match(/^\/(\?.*)?$/);
   if (root) { res.writeHead(302, { Location: `/web/picker.html${root[1] ?? ''}` }); return res.end(); }
@@ -117,5 +163,5 @@ const server = createServer((req, res) => {
 });
 const host = args.lan ? '0.0.0.0' : '127.0.0.1';
 server.listen(Number(args.port), host, () => {
-  console.log(`cab view: http://${args.lan ? '<this-pc-ip>' : '127.0.0.1'}:${args.port}/  (screens: ${args.screens}, capture: ${args.capture ?? 'none'}, live: ${args.live ?? 'none'}, default feed: ${DEFAULT_FEED})`);
+  console.log(`cab view: http://${args.lan ? '<this-pc-ip>' : '127.0.0.1'}:${args.port}/  (screens: ${args.screens}, capture: ${args.capture ?? 'none'}, live: ${args.live ?? (args.hook ? `hook ${args.hook}${args.inject ? ' +inject' : ''}` : 'none')}, default feed: ${DEFAULT_FEED})`);
 });
