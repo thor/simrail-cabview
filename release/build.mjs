@@ -1,7 +1,7 @@
 // Builds the Windows release into dist/ (docs/release.md):
 //   dist/simrail-cabview.exe                         Node single executable: release/cli.mjs, with
 //                                                    server/ src/ web/ package.json in its read-only VFS
-//   dist/simrail-cabview-<version>-windows-x64.zip   the exe, the proxy DLL, README.txt
+//   dist/simrail-cabview-<version>-windows-x64.zip   the exe, simrail-hook.exe + simrail_hook.dll (the hook), README.txt
 // Build the proxy first: cargo build --release (in native/runtime-proxy).
 //
 // usage: node release/build.mjs
@@ -14,8 +14,9 @@ import { zipFiles } from 'node:zlib';
 const root = resolve(import.meta.dirname, '..');
 const dist = join(root, 'dist');
 const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-const proxy = join(root, 'native', 'runtime-proxy', 'target', 'release', 'libsimrailwasmruntime.dll');
-if (!existsSync(proxy)) throw new Error(`No proxy build at ${proxy}: cargo build --release in native/runtime-proxy`);
+const bin = join(root, 'native', 'runtime-proxy', 'target', 'release');
+const proxy = join(bin, 'libsimrailwasmruntime.dll'), injector = join(bin, 'simrail-hook.exe');
+for (const f of [proxy, injector]) if (!existsSync(f)) throw new Error(`No hook build at ${f}: cargo build --release in native/runtime-proxy`);
 
 rmSync(dist, { recursive: true, force: true });
 mkdirSync(dist);
@@ -38,5 +39,5 @@ execFileSync(process.execPath, ['--build-sea', join(dist, 'sea-config.json')], {
 const readme = join(dist, 'README.txt');
 writeFileSync(readme, readFileSync(join(root, 'release', 'README.txt'), 'utf8').replaceAll('{version}', version).replace(/\r?\n/g, '\r\n'));
 const zip = join(dist, `simrail-cabview-${version}-windows-x64.zip`);
-await pipeline(zipFiles([[exe, 'simrail-cabview.exe'], [proxy, 'libsimrailwasmruntime.dll'], [readme, 'README.txt']]), createWriteStream(zip));
+await pipeline(zipFiles([[exe, 'simrail-cabview.exe'], [injector, 'simrail-hook.exe'], [proxy, 'simrail_hook.dll'], [readme, 'README.txt']]), createWriteStream(zip));
 console.log(`${zip}  (${Object.keys(assets).length} embedded files)`);
