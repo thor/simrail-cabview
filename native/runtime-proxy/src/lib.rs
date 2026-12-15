@@ -289,6 +289,8 @@ extern "system" fn SimrailWasmRuntime_ExecutionEnvironment_createBus(env: P) -> 
 extern "system" fn SimrailWasmRuntime_BusNamespace_add(ns: P, name: *const u8, len: usize, router: P) {
     init();
     call!("BusNamespace_add", fn(P, *const u8, usize, P))(ns, name, len, router);
+    // catch_unwind can't catch an access violation: check pointers first.
+    if router.is_null() || name.is_null() { return; }
     observe(|| unsafe {
         let name = String::from_utf8_lossy(std::slice::from_raw_parts(name, len)).into_owned();
         let core = *((router as usize + 0x10) as *const usize); // router handle: {ctx, refcount, core}
@@ -319,6 +321,7 @@ extern "system" fn SimrailWasmRuntime_BusRouter__destroy(router: P) {
 extern "system" fn SimrailWasmRuntime_BusRouter_createSocket(router: P, tag: u32) -> P {
     init();
     let s = call!("BusRouter_createSocket", fn(P, u32) -> P)(router, tag);
+    if s.is_null() { return s; }
     observe(|| unsafe {
         // socket handle: {ctx, refcount, socket}; socket +0x18 = peer {tag, index}
         let peer = *((*((s as usize + 0x10) as *const usize) + 0x18) as *const u64);
