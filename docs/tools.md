@@ -23,7 +23,7 @@ the description and arguments, read in the script as `$env:usage_<name>`).
 |---|---|---|
 | `install` | `npm ci` when `package*.json` changed | |
 | `test` | `npm test` | |
-| `serve` | `server/main.mjs` | `[--capture <session>] [--live \| --live-from <session>] [--port 8080] [--lan] [--screens <dir>]` |
+| `serve` | `server/main.mjs` | `[--capture <session>] [--hook \| --live \| --live-from <session>] [--port 8080] [--lan] [--screens <dir>]` |
 | `capture:check` | `read_tap --summary`, then `check_capture` (its exit code) | `<session> [--block <addr>]` |
 | `decode:text` | `decode_text.mjs` | `<session or traffic.tsv> [regex] [--block] [--full] [--changes]` |
 | `decode:pyscreen` | `decode_pyscreen.mjs` | `<session> [--block] [--field a,b] [--schema] [--last] [--changes]` |
