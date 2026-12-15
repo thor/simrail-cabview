@@ -61,6 +61,17 @@ backlog.
 - **Touch in the browser**: `web/input.mjs` (`input=1` / `input=tap`), and a
   fully interactive evc + dmi page (`web/cohost.html`); see
   [input.md](input.md).
+- **36wed messages lost in the browser** (backlog item D, page side): a 90 s
+  hook recording of the Impuls with the driver engaging cruise control
+  decoded `io` ([protocol-pyscreen.md](protocol-pyscreen.md#io-36wed)): the
+  module reads it once per frame, and Unity's `error_code` handshake (the
+  message list) lasts 1-4 messages. Rendered offline through `HookRelay` +
+  `hookTapStream` with a frame every 33 ms (30 fps) the module acked 3 of the 6
+  codes (20 fps: 4): "Piaskowanie aktywne" never showed and a cleared "Pętla bezp.
+  przerwana" stayed on screen; at 60 fps without network bunching all were
+  seen. `BaseAbi.pump()` now runs a guest frame between two `io` messages:
+  at 30 and 20 fps the module acks every code, as in the game (its `PNL_`
+  writes match the recording's). Test: `src/host/base_abi.test.mjs`.
 
 ## Hook, relay and release (2026-12-15)
 
