@@ -41,16 +41,19 @@ B. **Doc findability** (from a review of what agents had to search for):
 C. **Every train's screens, picked from what the game loaded: confirm in the
    game.** Built and checked offline (DLL names each instance's module and
    environment, `/feed/live/loaded`, the view opens on the current train's
-   screens and follows train changes; [worklog.md](worklog.md)). Open: in
-   the game, check the instance records (module names from the
-   `createModule` path; `instantiate`'s environment equal to the channels'
-   open-record environment; which environment `dmi` and `evc` live in), that
+   screens and follows train changes; [worklog.md](worklog.md)). Instance
+   records confirmed in the game ([bus-hook.md](bus-hook.md#in-the-game),
+   second run). Open: that
    `/` shows the Impuls's `36wed:main` + DMI only, and that switching trains
    switches the view; then each other train: confirm or fix the `estimate:
    true` regions in `web/screens.mjs` (the view adds the whole display after
    them) and its sockets (`MODULE_SOCKETS`: pyscreen with or without io).
 D. **Find why the 36wed (Impuls 2) display stops getting records for minutes
-   while driving.** Seen live in `20261203-163055` (user driving, `mise run
+   while driving.** Hook run 2026-12-15: the status page in the browser
+   showed stale values for minutes (power while lowering the pantograph)
+   although the hook recorded `pyscreen` steadily at ~100 messages/s in the
+   active cab; so look at the relay and page side first (snapshot handling,
+   `isPyscreenSnapshot`, which channel was served). Seen live in `20261203-163055` (user driving, `mise run
    live:lan`): `ring_1f39a3ea270.bin` (36wed) did not grow from 17:30:03 to
    ~17:32:20 while the dmi rings (+94 KB/10 s) and the evc ring (+171 KB/10 s)
    kept growing; then it resumed. Matches `150934`'s 36wed block `1dee4afa270`:
@@ -74,6 +77,16 @@ E. **Input into the game through the hook** (the hook can inject; nothing
    `join` / `send` on a channel, e.g. an `evc_dmi` command as the DMI would
    send it. Check what the game does with both before exposing them to
    users; keep `/hook/cmd` off by default (`--inject`).
+
+F. **Late joiners: history per sending socket, not per channel.** The DLL
+   keeps each channel's first 64 KiB; in the game that misses what a late
+   client needs ([bus-hook.md](bus-hook.md#in-the-game), second run): after a
+   cab change, the current EVC's start-up (`setSerie`, sent when its new
+   socket joins) is long past the channel's first 64 KiB, and the `pyscreen`
+   schema comes once at cab load. Keep the first N KiB of each socket's sends
+   while it is a member (dropped at its leave), serve those with the joins.
+   The relay's own `head` (first 256 KiB per channel) has the same gap once
+   its 32 MiB tail has rolled past the current EVC's join.
 
 ## Next steps
 
