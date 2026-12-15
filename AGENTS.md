@@ -27,10 +27,12 @@ browser), fed with bus traffic captured from the running game. Start with
   restores on exit; `mise run live:restore` after a killed run). Swapping
   while the game runs is fine (a cab loads its modules when it is loaded).
   memtap only reads process memory.
-- Git: no remote. Work in a worktree on a branch; when the work is done and
-  `npm test` passes, rebase it onto `master` and fast-forward
-  (`git merge --ff-only`): linear history, no merge commits. Then remove the
-  worktree and branch. Captures live only in the main checkout (see below).
+- Git: remote `origin` is the private GitHub repo `thor/simrail-cabview`,
+  default branch `main`. Work in a worktree on a branch; when the work is done
+  and `npm test` passes, rebase it onto `main`, fast-forward
+  (`git merge --ff-only`) and `git push origin main`: linear history, no merge
+  commits, no force-push. Then remove the worktree and branch. Captures live
+  only in the main checkout (see below).
 - Verify capture integrity before reasoning about record order or counts:
   captures from before the memtap fix (2026-12-03 up to `135454`) can hold torn,
   reordered, duplicate and missing records on fast rings. `blockRecords()` and
