@@ -67,3 +67,20 @@ test('bitmapRects: UV rect per vertex of negative-UV quads, zero for glyphs', ()
   assert.deepEqual([...r.slice(0, 16)], Array(16).fill(0));
   for (let i = 4; i < 8; i++) assert.deepEqual([...r.slice(i * 4, i * 4 + 4)], [0.5, 0.25, 0.75, 0.5]);
 });
+
+test('bitmapRects: a lone triangle before a bitmap quad does not shift the quads', () => {
+  // A filled triangle (3 indices, e.g. a needle tip), a bitmap quad, a glyph quad:
+  // grouping by 6 from the command start mixed them (sheared dials, smeared text).
+  const verts = [
+    [0, 0, 0.9, 0.9], [8, 0, 0.9, 0.9], [8, 8, 0.9, 0.9],
+    [10, 0, -0.5, -0.25], [42, 0, -0.75, -0.25], [42, 32, -0.75, -0.5], [10, 32, -0.5, -0.5],
+    [0, 0, 0.1, 0.1], [8, 0, 0.2, 0.1], [8, 8, 0.2, 0.2], [0, 8, 0.1, 0.2],
+  ];
+  const vtx = new ArrayBuffer(verts.length * 20), dv = new DataView(vtx);
+  verts.forEach((v, i) => v.forEach((x, k) => dv.setFloat32(i * 20 + k * 4, x, true)));
+  const idx = new Uint16Array([0, 1, 2, 3, 4, 5, 3, 5, 6, 7, 8, 9, 7, 9, 10]);
+  const r = bitmapRects({ vtx, idx, cmds: [{ elemCount: 15, idxOffset: 0, vtxOffset: 0 }] });
+  for (let i = 3; i < 7; i++) assert.deepEqual([...r.slice(i * 4, i * 4 + 4)], [0.5, 0.25, 0.75, 0.5]);
+  assert.deepEqual([...r.slice(0, 12)], Array(12).fill(0));
+  assert.deepEqual([...r.slice(28)], Array(16).fill(0));
+});
