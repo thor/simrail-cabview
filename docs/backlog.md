@@ -32,7 +32,7 @@ B. **Doc findability** (from a review of what agents had to search for):
       endianness, PowerShell env vars and `Select-Object -First`, `captures\`
       from worktrees, `EVC_` tag check, Q_LINK).
    6. AGENTS.md docs index: the glossary, the captures index (the README only
-      points to AGENTS.md).
+      links `docs/`).
    AGENTS.md's Captures and Names sections can then shrink to pointers.
 C. **Pick the locomotive when starting `mise run live`** (user request). Today
    `tools/live.ps1` instruments and swaps a fixed set (`36wed`, `dmi`, `evc`,
