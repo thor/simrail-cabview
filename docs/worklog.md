@@ -175,6 +175,15 @@ backlog.
   `fake_hook.mjs --late` + server: `late: true`, then after `--switch`
   `late: false` with `dmi` known; headless Edge shows the notice on both
   pages. Open: a cache to replay start-up after a late attach (backlog).
+- **Current train view kept steady** (seen in the game: a train reload made
+  the new instances at 376-394 s and destroyed the old at 407 s, the radio
+  was busy while loading, then idle; the view reloaded several times, radio
+  displays came and went): `followTrain()` in `web/screens.mjs` waits 5 s
+  without instance changes, keeps a shown module while an instance lives,
+  adds on activity, lets a newer idle-replacing module drop the old train's;
+  estimated modules show only their whole display. Tested with the log's
+  sequence: one change at the first cab, one when the radio got busy, none
+  at the destroy ([browser-view.md](browser-view.md)).
 
 ## Tooling
 

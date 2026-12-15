@@ -60,19 +60,28 @@ relay knows the train from the DLL's instance records instead.
 
 **Current train** (`web/view.html` without `screens`, `module` or
 `modules`, on a live feed; what `/` opens): the view asks
-`/feed/live/loaded` and shows `trainScreens()` (`web/screens.mjs`): every
-screen of the modules with an active instance, or of all loaded ones when
-none is active, in the relay's order, without `evc` (no display). On the
-Impuls that is `36wed:main`, `dmi:dmi`. A module without a table gets its
-whole display (`<module>:full`, labelled "<train> whole display"); one with
-`estimate: true` regions gets its estimated screens and then its whole
-display, in case an estimate is off. Before the relay names a module the
-page shows *Waiting for a cab* (*Waiting for the game* while the relay has
-no hook, *Connection lost* without the server, *Reload the cab* when
-`late`: the hook got in after the cab loaded) and asks every 2 s. After
-that it keeps asking every 2 s and, when two answers in a row give another
-set (another train, a cab unloaded, the active cab end's modules changed),
-reloads (dropping `at`), so the guests start on the new train's channels.
+`/feed/live/loaded` every 2 s and decides with `followTrain()`
+(`web/screens.mjs`; its state is kept in `sessionStorage` across the page's
+reloads) which modules to show, without `evc` (no display). In the game a
+new train's instances come up to ~30 s before the old ones are destroyed,
+and the radio is busy while the cab loads, then idle; so: nothing changes
+until the set of instances has been the same for 5 s (one cab load, one
+reload); a module with an active instance is added (none shown and none
+active: all loaded, a cab standing still); a shown module stays while an
+instance of it lives, idle or not; an added module whose instances are all
+newer than all of an idle shown module's replaces it (the train left
+behind, before the game destroys it). Not per instance: a cab-end
+activation makes a newer `36wed` beside the old one. On the Impuls that is
+`36wed:main`, `dmi:dmi`, plus the radio once it was busy. `trainScreens()`
+gives a module's screens; a module without a table, or with `estimate: true`
+regions (until confirmed), its whole display (`<module>:full`, labelled
+"<train> whole display"). Before the relay names a module the page shows
+*Waiting for a cab* (*Waiting for the game* while the relay has no hook,
+*Connection lost* without the server, *Reload the cab* when `late`: the hook
+got in after the cab loaded). When the decision changes (another train, a
+cab unloaded) it reloads (dropping `at`), so the guests start on the new
+train's channels. Tested on the hook log's reload sequence
+(`web/screens.test.mjs`).
 With memtap's relay (`/feed/live/loaded` says `hook: false`), a capture
 feed or `modules=`, it goes to the picker instead. Needs a DLL with instance
 records; an older one leaves it waiting.

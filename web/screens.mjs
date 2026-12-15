@@ -63,19 +63,45 @@ export const DEFAULT_MODULE = 'traxx_renderer';
 // Modules the game loads that draw nothing (evc: the ETCS computer).
 const NO_DISPLAY = new Set(['evc']);
 
-// The current train's screens from /feed/live/loaded, as a selection text:
-// every screen of the modules with an active instance (else of all loaded
-// ones: a cab standing still), in the relay's order. A module without a
-// table shows its whole display; one with estimated regions also gets its
-// whole display last, in case the estimate is off. '' = no cab known.
-export function trainScreens(loaded) {
-  const mods = loaded?.known ? loaded.modules.filter(m => !NO_DISPLAY.has(m.module)) : [];
-  const active = mods.filter(m => m.active);
-  return [...new Set((active.length ? active : mods).map(m => m.module))].flatMap(n => {
-    const list = SCREENS[n] ?? [];
-    return [...list.map(s => `${n}:${s.id}`), ...(!list.length || list.some(s => s.estimate) ? [`${n}:full`] : [])];
-  }).join(',');
+// Which modules the automatic view shows, from one /feed/live/loaded answer
+// and the last state ({ ids, since, shown }; null: a fresh page, which takes
+// the current set at once). The game makes a new train's instances up to
+// ~30 s before it destroys the old ones, and a radio is busy while a cab
+// loads, then idle; so:
+// - settle: nothing changes until the set of instances has been the same
+//   for `settle` ms (one cab load, one change);
+// - sticky: a shown module stays while any instance of it lives, idle or not;
+// - activity adds: a module with an active instance is added (none shown
+//   and none active: all loaded ones, a cab standing still);
+// - newest wins: an added module whose instances are all newer than all of
+//   an idle shown module's drops that one (the train left behind). Not per
+//   instance: a cab-end activation makes a newer 36wed beside the old one.
+export const SETTLE_MS = 5000;
+export function followTrain(prev, loaded, now, settle = SETTLE_MS) {
+  const live = loaded?.known ? loaded.modules.filter(m => !NO_DISPLAY.has(m.module)) : [];
+  const ids = live.map(m => m.instance).sort((a, b) => a - b).join();
+  const since = !prev ? now - settle : ids === prev.ids ? prev.since : now;
+  let shown = prev?.shown ?? [];
+  if (now - since >= settle) {
+    const of = n => live.filter(m => m.module === n);
+    const idOf = (n, f) => f(...of(n).map(m => m.instance));
+    const isActive = n => of(n).some(m => m.active);
+    const mods = [...new Set(live.map(m => m.module))];
+    const kept = shown.filter(n => mods.includes(n));
+    const added = mods.filter(n => isActive(n) && !kept.includes(n));
+    shown = [...kept.filter(k => isActive(k) || !added.some(a => idOf(a, Math.min) > idOf(k, Math.max))), ...added];
+    if (!shown.length) shown = mods;
+  }
+  return { ids, since, shown };
 }
+
+// The selection text for followTrain()'s modules: a module's screens; its
+// whole display if it has no table or estimated regions (until confirmed).
+// '' = no cab known.
+export const trainScreens = shown => shown.flatMap(n => {
+  const list = SCREENS[n] ?? [];
+  return !list.length || list.some(s => s.estimate) ? [`${n}:full`] : list.map(s => `${n}:${s.id}`);
+}).join(',');
 
 // /feed/live/loaded, or null if the server can't be asked.
 export async function fetchLoaded() {
