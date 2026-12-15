@@ -484,6 +484,11 @@ blended only within a canvas pixel of a texel edge) and keeps the sample half
 a texel inside the quad's UV rect (a per-vertex attribute from
 `bitmapRects()`). Glyphs and fills are sampled with plain LINEAR. At
 `scale` 1 or below, bitmaps are sampled as before.
+`bitmapRects()` walks the indices by triangle, not in fixed groups of 6: a
+draw command also holds lone triangles (needle tips, arrows), and after one
+the 6-groups straddled a bitmap quad and a glyph quad. Their mixed UV rects
+clamped the samples onto a band: the E186 clock and dials came out as
+diagonal lines of mirrored labels with a grey smear (Dragon2 too).
 
 DevTools device emulation (`Emulation.setDeviceMetricsOverride`) reports the
 device-pixel box in CSS pixels; `fit.mjs` falls back to CSS size x

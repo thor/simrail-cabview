@@ -105,6 +105,15 @@ backlog.
 
   The old server also ran each module's dry run once per process before the
   first page could start.
+- **Sheared dials and clock fixed** (2026-12-16): `bitmapRects()` grouped
+  indices by 6 from each command's start, so one lone triangle before a
+  bitmap quad made a group mix the bitmap with a glyph quad; the mixed UV
+  rects squeezed the E186 main clock, PZG/kN scales and labels onto a
+  diagonal with a grey smear (same on Dragon2, which draws the same screen).
+  The node probe has no UV clamp, so it was never affected. Repro:
+  `20261203-033154`, `from=40000&to=75093`, `screens=traxx_renderer:main`
+  ([browser-view.md](browser-view.md#sharpness)); test in
+  `web/fit.test.mjs`.
 
 ## Hook, relay and release (2026-12-15)
 
