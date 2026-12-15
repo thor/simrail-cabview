@@ -299,7 +299,7 @@ With the real runtime and `wasmtime.dll` copied out of the game
 ## In the game
 
 Injected mode, Impuls 2 (36WEd), 2026-12-15, `simrail-cabview.exe` from
-`2924247` started before SimRail (`%TEMP%\simrail-hook.log`):
+`5e1b528` started before SimRail (`%TEMP%\simrail-hook.log`):
 
 - The runtime loads about 50 s after SimRail starts, before any cab: the hook
   attached at load (all 7 exports and the 3 cores at the same RVAs as
