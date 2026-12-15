@@ -44,11 +44,14 @@ C. **Every train's screens, picked from what the game loaded: confirm in the
    environment, `/feed/live/loaded`, the view opens on the current train's
    screens and follows train changes; [worklog.md](worklog.md)). Instance
    records confirmed in the game ([bus-hook.md](bus-hook.md#in-the-game),
-   second run). Open: that
-   `/` shows the Impuls's `36wed:main` + DMI only, and that switching trains
-   switches the view; then each other train: confirm or fix the `estimate:
-   true` regions in `web/screens.mjs` (the view adds the whole display after
-   them) and its sockets (`MODULE_SOCKETS`: pyscreen with or without io).
+   second run). A train reload made the view reload several times (new
+   instances ~30 s before the old ones die, the radio busy then idle); now
+   settled, sticky and newest-wins (`followTrain()`, browser-view.md). Open:
+   that `/` shows the Impuls's `36wed:main` + DMI (+ the radio once busy)
+   with one reload per cab load, and that switching trains switches the
+   view; then each other train: confirm or fix the `estimate: true` regions
+   in `web/screens.mjs` (the view shows only the whole display until then;
+   the picker lists them) and its sockets (`MODULE_SOCKETS`: pyscreen with or without io).
 D. **Find why the 36wed (Impuls 2) display stops getting records for minutes
    while driving.** Hook run 2026-12-15: the status page in the browser
    showed stale values for minutes (power while lowering the pantograph)

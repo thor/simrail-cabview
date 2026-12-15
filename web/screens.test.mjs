@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SCREENS, MODULE_LABELS, DEFAULT_MODULES, feedUrlFor, parseSelection, regionOf, trainScreens } from './screens.mjs';
+import { SCREENS, MODULE_LABELS, DEFAULT_MODULES, feedUrlFor, parseSelection, regionOf, trainScreens, followTrain } from './screens.mjs';
 
 const BASE = 'http://pc:8080/web/view.html';
 const url = (search, fallback) => {
@@ -41,18 +41,54 @@ test('screens: ids unique per module, regions are x, y, w, h', () => {
   }
 });
 
-test('trainScreens: the active modules\' screens, else all loaded; none before a cab', () => {
-  const m = (module, active) => ({ module, active });
-  assert.equal(trainScreens(null), '');
-  assert.equal(trainScreens({ known: false, modules: [] }), '');
-  // Impuls 2: the other cab end and the idle radio are left out, evc draws nothing.
-  assert.equal(trainScreens({ known: true, modules: [m('36wed', true), m('dmi', true), m('evc', true), m('36wed', false), m('koliber', false)] }), '36wed:main,dmi:dmi');
-  // Standing still: nothing active, so all loaded; estimated regions get the whole display too.
-  assert.equal(trainScreens({ known: true, modules: [m('koliber', false)] }), 'koliber:radio,koliber:full');
-  // A module without a table: its whole display.
-  assert.equal(trainScreens({ known: true, modules: [m('newtrain', true)] }), 'newtrain:full');
+test('trainScreens: a module\'s screens; the whole display without a table or with estimated regions', () => {
+  assert.equal(trainScreens([]), '');
+  assert.equal(trainScreens(['36wed', 'dmi', 'koliber', 'newtrain']), '36wed:main,dmi:dmi,koliber:full,newtrain:full');
   assert.equal(parseSelection('newtrain:full')[0].label, 'newtrain whole display');
   assert.equal(parseSelection('koliber:full')[0].label, 'Koliber radio whole display');
+});
+
+// /feed/live/loaded from [instance, module, active]; the view's polls as [seconds, instances].
+const loaded = list => ({ known: list.length > 0, modules: list.map(([instance, module, active]) => ({ instance, module, active })) });
+const run = polls => {
+  let state = null;
+  const shown = [];
+  for (const [t, list] of polls) {
+    state = followTrain(state, loaded(list), t * 1000);
+    if (trainScreens(state.shown) !== shown.at(-1)?.[1]) shown.push([t, trainScreens(state.shown)]);
+  }
+  return shown;
+};
+
+test('followTrain: one cab load, one change; an idle radio stays; the old train\'s overlap is not shown (hook log, Impuls reload)', () => {
+  // Instance ids and times as in the game's hook log: evc is `?` there (not listed), and evc draws nothing anyway.
+  const first = [[2, '36wed', true], [3, 'dmi', true], [4, 'dmi', false], [99, 'evc', true]];
+  const radio = [5, 'koliber', false];
+  const reload = [[7, '36wed', false], [8, 'dmi', false], [9, 'dmi', false]];
+  const radio2 = [10, 'koliber', true];
+  const settledNew = [[7, '36wed', true], [8, 'dmi', true], [9, 'dmi', false], [10, 'koliber', false]];
+  assert.deepEqual(run([
+    [200, []],                                  // page open before a cab
+    [231, first], [233, first], [235, first], [237, first],
+    [325, [...first, radio]], [327, [...first, radio]], [331, [...first, radio]], // the radio made, idle
+    [376, [...first, radio, ...reload]], [378, [...first, radio, ...reload]],     // reload: new instances first
+    [394, [...first, radio, ...reload, radio2]], [396, [...first, radio, ...reload, radio2]], [400, [...first, radio, ...reload, radio2]],
+    [402, [...first, radio, ...reload, [10, 'koliber', false]]],                 // the radio's burst is over
+    [407, settledNew], [409, settledNew], [413, settledNew], [431, settledNew],  // old ones destroyed
+  ]), [[200, ''], [237, '36wed:main,dmi:dmi'], [400, '36wed:main,dmi:dmi,koliber:full']]);
+});
+
+test('followTrain: another train replaces an idle one before the game destroys it; nothing at all after the cab', () => {
+  const e186 = [1, 'traxx_renderer', false];
+  const impuls = [[2, '36wed', true], [3, 'dmi', true]];
+  assert.deepEqual(run([
+    [0, [[1, 'traxx_renderer', true]]],
+    [10, [e186, ...impuls]], [16, [e186, ...impuls]], // overlap: only the Impuls
+    [30, impuls], [36, impuls],                       // E186 destroyed: no change
+    [50, []], [56, []],                               // left the train
+  ]), [[0, 'traxx_renderer:main,traxx_renderer:speedo,traxx_renderer:radio'], [16, '36wed:main,dmi:dmi'], [56, '']]);
+  // Standing still (nothing active): all loaded.
+  assert.deepEqual(followTrain(null, loaded([[1, '36wed', false], [2, 'dmi', false]]), 0).shown, ['36wed', 'dmi']);
 });
 
 test('screens: every module has a heading label', () => {
