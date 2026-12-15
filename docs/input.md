@@ -76,12 +76,27 @@ instance the game draws, the active cab's, and injects the press and, 6
 (the 2 s SR acknowledgement) and no moves.
 
 The same tap goes to the page's own module (`ui.input`, `localTap()`: press,
-held `TAP_HOLD` = 6 frames like the DLL's, then release, `flushInput()`), so
+release in the next frame, `flushInput()`), so
 state the module keeps itself (DMI keypad digits being entered, menu
 navigation, the planning scale; the 36wed's menu pages such as TEMPOMAT)
-shows in the browser too (in the first `tap` runs the page released one
-frame after the press, and once the browser's DMI missed a tap the game's
-took); what the EVC answers arrives through the relay as before. Its own bus
+shows in the browser too; what the EVC answers arrives through the relay as
+before.
+
+The page's release must come before that answer. In the Train data window a
+tap on a field's data area accepts it on **release** (the DMI sends
+`ValidateEntryField`), and the selection moves to the next field only when
+the EVC answers (`json({"ValidateEntryField":{...,"TechnicalRange":true,...}})`);
+a release on a field that isn't selected selects it. With the page holding
+its tap 6 frames like the DLL (2026-12-16, one release), the game DMI's
+answer came through the relay mid-hold, the page moved on to Brake
+percentage, and its late release on Length took it back. Offline repro,
+`node tools/dmi_mirror_tap.mjs` (a game DMI with the EVC, a page DMI fed
+the EVC's messages `LATENCY` ms later; game hold 2 frames, relay 30 ms,
+60 fps): page hold 1, 2 or 3 frames ends on Brake percentage like the game,
+6 frames goes to Brake percentage at frame 4 and back to Length at frame 6.
+The DLL's 6-run hold stays: the game DMI's own answer comes only after its
+release. (With the 1-frame hold the browser once missed a tap the game
+took; not reproduced.) Its own bus
 sends stay on the page (its `Bus` is local; the relay only reads). Risk:
 the two DMIs can drift apart, since nothing syncs their local state: a tap
 that one of them misses (the page's DMI was still catching up, the game
