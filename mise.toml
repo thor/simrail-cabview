@@ -4,17 +4,4 @@ run = "npm ci"
 sources = ["package.json", "package-lock.json"]
 outputs = ["node_modules/.package-lock.json"]
 
-[tasks.live]
-description = "Instrument and swap in 36wed, dmi and evc, start the live relay (127.0.0.1:8080) and memtap; Ctrl+C or quitting the game restores the originals"
-depends = ["install"]
-run = "pwsh -NoProfile -File tools/live.ps1"
-
-[tasks."live:lan"]
-description = "Same as live, with the relay also on the LAN (trusted network only: no authentication)"
-depends = ["install"]
-run = "pwsh -NoProfile -File tools/live.ps1 -Lan"
-
-[tasks."live:restore"]
-description = "Put the game's original 36wed, dmi and evc modules back (after a crash or a killed run)"
-alias = "restore"
-run = "pwsh -NoProfile -File tools/live.ps1 -Restore"
+# The other tasks are files in mise-tasks/ (folders give the `:` namespaces).
