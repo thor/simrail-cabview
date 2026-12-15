@@ -16,7 +16,7 @@ import { step } from '../src/host/loop.mjs';
 import { WebGLRenderer } from './renderer.mjs';
 import { startGuest, guestStatus } from './guest.mjs';
 import { serverFeeds, isLiveFeed } from './feed.mjs';
-import { gameTap, sendGameTap, tapPoint, flushInput, PRESS, RELEASE } from './input.mjs';
+import { gameTap, sendGameTap, tapPoint, flushInput, localTap } from './input.mjs';
 import { DEFAULT_MODULE, feedUrlFor, parseSelection, selectionText, followTrain, trainScreens, fetchLoaded } from './screens.mjs';
 import { hydrateIcons } from './icons.mjs';
 import { attachGestures, clientToRegion } from './swipe.mjs';
@@ -29,8 +29,9 @@ const $ = id => document.getElementById(id);
 const server = await serverFeeds();
 const fallbackFeed = server.feed;
 // Modules whose taps go into the game when the server has --inject (the
-// game's own screen of that module, docs/bus-hook.md); only the DMI so far.
-const GAME_INPUT = new Set(['dmi']);
+// game's own screen of that module, docs/bus-hook.md): the ETCS DMI and the
+// Impuls 2's cab screen (its menu pages, e.g. TEMPOMAT, are touch).
+const GAME_INPUT = new Set(['dmi', '36wed']);
 attachFullscreen($('fs'));
 attachWakeLock($('wake'));
 
@@ -174,7 +175,7 @@ window.cabview = {
       // The same tap on the page's module, so its own UI state (keypad
       // digits, menus) follows; its bus sends go nowhere (local Bus).
       const [mx, my] = tapPoint(x, y, m.lastDraw);
-      m.input.push([PRESS, mx, my], [RELEASE, mx, my]);
+      m.input.push(...localTap(mx, my));
     }
   },
 };

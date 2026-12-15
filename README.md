@@ -46,7 +46,7 @@ Windows with SimRail from Steam; nothing else to install.
    [Releases](https://github.com/thor/simrail-cabview/releases) and unzip it.
 2. Double-click `simrail-cabview.exe`. A small window finds SimRail, starts
    the server and shows the address to open, with a live log, Start/Stop and
-   two settings: LAN (tablets on your network) and Inject (DMI taps act in
+   two settings: LAN (tablets on your network) and Inject (taps on the ETCS and Impuls 2 screens act in
    the game, experimental).
 3. Start SimRail and load a cab. The hook attaches to the game while it runs;
    no game file is changed. Started after a cab is loaded, the app asks you

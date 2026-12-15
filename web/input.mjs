@@ -76,13 +76,20 @@ const postHookCommand = async body => {
   if (!res.ok) throw new Error(`/hook/cmd: HTTP ${res.status} ${await res.text()}`);
 };
 
+// A tap for the page's own copy of a module, held like the DLL's `tap`
+// (TAP_HOLD runs, lib.rs): press, TAP_HOLD - 1 empty frames (null), release.
+// So the page's module and the game's see the same tap.
+export const TAP_HOLD = 6;
+export const localTap = (x, y) => [[PRESS, x, y], ...Array(TAP_HOLD - 1).fill(null), [RELEASE, x, y]];
+
 // Deliver queued [type, x, y] events to the module while it has an input
 // listener; at most one press or release per call, so the module draws a
-// frame between a press and its release. Call from the host loop. Returns
-// how many were delivered.
+// frame between a press and its release; a null entry is one frame of
+// waiting. Call from the host loop. Returns how many were delivered.
 export function flushInput(queue, screen) {
   let n = 0;
   while (queue.length) {
+    if (queue[0] === null) { queue.shift(); break; }
     const [type, x, y] = queue[0];
     if (!screen.ui.input(type, x, y)) break; // no listener yet: next frame
     queue.shift();

@@ -246,7 +246,7 @@ impl eframe::App for App {
             });
             ui.separator();
             changed |= ui.checkbox(&mut self.settings.lan, "LAN: serve to tablets on this network (no password: trusted networks only)").changed();
-            changed |= ui.checkbox(&mut self.settings.inject, "Inject: taps on the browser's ETCS screen act in the game (experimental)").changed();
+            changed |= ui.checkbox(&mut self.settings.inject, "Inject: taps on the browser's ETCS and Impuls 2 screens act in the game (experimental)").changed();
             ui.separator();
             ui.horizontal(|ui| {
                 ui.strong("Log");
