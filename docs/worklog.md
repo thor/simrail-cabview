@@ -165,6 +165,16 @@ backlog.
   Harness: the export implemented and detoured, the command's errors logged;
   headless Edge + `fake_hook.mjs`: a tap arrives at the hook as both lines
   ([bus-hook.md](bus-hook.md#stream-and-commands)).
+- **Late attach told plainly** (seen in the game: exe started with the
+  Impuls cab already loaded; `/feed/live/loaded` stayed `known: false`,
+  channels `?0x...`, the view waited silently): the DLL's hello is `hook
+  late` when the injector found the runtime already loaded; the relay keeps
+  `late` until a named instance arrives, `/feed/live/loaded` reports it while
+  nothing is known, and the view and picker say *Reload the cab*. Harness:
+  injected without `--early` greets `hook late`, proxy and `--early` `hook`;
+  `fake_hook.mjs --late` + server: `late: true`, then after `--switch`
+  `late: false` with `dmi` known; headless Edge shows the notice on both
+  pages. Open: a cache to replay start-up after a late attach (backlog).
 
 ## Tooling
 

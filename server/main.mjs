@@ -91,9 +91,10 @@ async function handle(req, res) {
     return send(res, 200, JSON.stringify({ feed: DEFAULT_FEED, live: !!live, capture: !!args.capture, inject: !!(relay && args.inject) }), 'application/json');
   }
   if (path === '/feed/live/loaded') {
-    // Modules the game loaded (hook only); known = the DLL named at least one.
+    // Modules the game loaded (hook only); known = the DLL named at least one;
+    // late = the DLL attached after the cab loaded and has seen no module made since (HookRelay.late).
     const modules = relay ? loadedModules(relay) : [];
-    return send(res, 200, JSON.stringify({ hook: !!relay, connected: !!relay?.connected, known: modules.length > 0, modules }), 'application/json');
+    return send(res, 200, JSON.stringify({ hook: !!relay, connected: !!relay?.connected, known: modules.length > 0, late: !!relay?.late && !modules.length, modules }), 'application/json');
   }
   if (relay && (path === '/feed/live' || path === '/feed/live/blocks')) {
     const module = url.searchParams.get('module') ?? undefined, block = url.searchParams.get('block') ?? undefined;

@@ -49,7 +49,8 @@ Windows with SimRail from Steam; nothing else to install.
    two settings: LAN (tablets on your network) and Inject (DMI taps act in
    the game, experimental).
 3. Start SimRail and load a cab. The hook attaches to the game while it runs;
-   no game file is changed.
+   no game file is changed. Started after a cab is loaded, the app asks you
+   to reload the cab (leave the train and get back in).
 4. For a tablet: tick LAN and open the address the window shows there
    (trusted network only: no password).
 

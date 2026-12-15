@@ -157,6 +157,9 @@ export class HookRelay {
   connected = false;
   replaying = false; // between the DLL's `history` and `live` records
   members = false; // the DLL sends joins and leaves
+  // The DLL attached after the game loaded its runtime (hello `hook late`) and
+  // has seen no module made since: the cab's start-up is lost until a reload.
+  late = false;
   #seq = 0;
   #subs = new Set();
   #socket;
@@ -192,7 +195,7 @@ export class HookRelay {
     s.on('error', () => {});
     s.on('close', () => {
       if (this.connected) this.log('hook: connection closed; waiting for the game');
-      this.connected = this.replaying = this.members = false;
+      this.connected = this.replaying = this.members = this.late = false;
       this.channels.clear();
       this.instances.clear();
       for (const f of this.#subs) f(null);
@@ -217,9 +220,12 @@ export class HookRelay {
       // `history` ... `live` enclose the DLL's history for a new client), kind 2 destroyed.
       const [what, module, env] = new TextDecoder().decode(r.data).split(' ');
       if (r.kind === 8 && (what === 'history' || what === 'live')) this.replaying = what === 'history';
+      else if (r.kind === 8 && what === 'hook') this.late = module === 'late';
       else if (r.kind === 2) this.instances.delete(r.peer);
       else if (r.kind === 8 && what === 'instance') {
-        this.instances.set(r.peer, { id: Number(r.peer), module: module && module !== '?' ? module : undefined, env: /^0x[0-9a-f]+$/i.test(env ?? '') ? BigInt(env) : 0n });
+        const named = module && module !== '?' ? module : undefined;
+        if (named) this.late = false; // the hook saw a module made: the game (re)loaded a cab since
+        this.instances.set(r.peer, { id: Number(r.peer), module: named, env: /^0x[0-9a-f]+$/i.test(env ?? '') ? BigInt(env) : 0n });
       }
       return;
     }

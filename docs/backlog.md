@@ -13,7 +13,8 @@ A. **Hook in the game: what the first run (Impuls 2, 2026-12-15) left
    ends and reload the cab (the relay should follow the active channel);
    restart the game with the app running (new pid and port); attach late
    (start the app after the cab: names come from tags, the EVC's start-up is
-   missed); E186 live (`traxx_renderer:main`, `:speedo`, `:radio`); latency
+   missed, the browser asks for a cab reload: check that the reload names
+   the modules and the screens then draw); E186 live (`traxx_renderer:main`, `:speedo`, `:radio`); latency
    on a real tablet over Wi-Fi; Windows Defender's view of the unsigned
    injector on a clean machine.
 B. **Doc findability** (from a review of what agents had to search for):
@@ -124,20 +125,27 @@ E. **DMI taps into the game: check in the game.** Built offline (view taps
    does; does a scenario in `MissionData` show in the menu. Decision for the
    user: a test scenario has to go into the game install unless
    `MissionData` loads scenarios.
+10. **Start-up cache for a late attach**: the relay (or the DLL) keeps each
+    module's start-up messages (pyscreen/io schema, the EVC's `imperial`,
+    `language`, `setSerie`) on disk, per module, and replays them when the
+    hook attached after the cab loaded (`late`, browser-view.md), so the
+    screens draw without a cab reload. Open: which train is loaded when the
+    instance records came before the hook (channels and tags may tell; a
+    stale cache from another train must not be served).
 
 ### The older route: memtap
 
 The hook replaces memtap for live use; these matter only for captures and
 the memtap relay (`mise run live`, `--live`).
 
-10. **Bigger memtap ring** (optional): a bigger ring in `instrument.mjs` (e.g.
+11. **Bigger memtap ring** (optional): a bigger ring in `instrument.mjs` (e.g.
     8 MiB) for pauses such as GC. `blockRecords()` and the live relay still
     deliver memtap's ring duplicates of old captures (13 in the 36wed ring of
     `135454`).
-11. **memtap relay checks**: E186 with memtap started before and after the
+12. **memtap relay checks**: E186 with memtap started before and after the
     cab, and the ETCS DMI's block chosen by its `DMI_` tag
     ([browser-view.md](browser-view.md#live-relay)).
-12. **Long sessions**: memtap's ring files grow without bound (E186 pyscreen
+13. **Long sessions**: memtap's ring files grow without bound (E186 pyscreen
     about 160 KB/s, 36wed pyscreen + io ~780 KiB/s); the relay replays at most
     the last 32 MiB plus the prologue to a new client. A rotating or
     size-capped memtap output would bound disk use.
@@ -184,6 +192,13 @@ the memtap relay (`mise run live`, `--live`).
   - The 5-byte patch isn't atomic against a thread running those bytes; the
     injector's `--wait` (hook at runtime load) avoids it, a late attach
     doesn't.
+  - A late attach (app started after the cab loaded) misses the module
+    names and the one-time start-up (schema, `setSerie`): nothing can draw
+    until the cab is reloaded. The browser says so (`late`,
+    [browser-view.md](browser-view.md)); next steps item 10 would avoid it.
+    Unchecked in the game: that a cab reload makes `createModule` run again
+    (if the game keeps modules loaded, instances stay `?` and the notice
+    stays up).
 - **Relay from the hook**: an unnamed `io` that only Unity talks on (`SIM_`)
   can't be named by tags and gets no history; a hook without the hello record
   (a DLL older than the relay) is dropped after 5 s, so the exe and DLL must

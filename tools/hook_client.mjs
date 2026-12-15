@@ -34,8 +34,8 @@ const KINDS = { 1: 'join', 2: 'leave', 5: 'send_to', 6: 'broadcast', 7: 'broadca
 const printable = b => b.every(c => c === 9 || c === 10 || c === 13 || (c >= 32 && c < 127));
 
 function describe(r) {
-  if (r.sock === INSTANCES && r.kind === 8 && Buffer.from(r.data).toString() === 'hook') return `${r.timer} hook in pid ${r.peer}`;
-  // kind 8: `hook` (peer = pid) or `instance <module> 0x<env>` (peer = instance id)
+  if (r.sock === INSTANCES && r.kind === 8 && /^hook( late)?$/.test(Buffer.from(r.data).toString())) return `${r.timer} ${Buffer.from(r.data)} in pid ${r.peer}`;
+  // kind 8: `hook` / `hook late` (peer = pid) or `instance <module> 0x<env>` (peer = instance id)
   if (r.sock === INSTANCES) return `${r.timer} ${r.kind === 8 ? `${new TextDecoder().decode(r.data)} #${r.peer}` : `instance #${r.peer} destroyed`}`;
   if (r.kind === 8) {
     channels.set(r.sock, Buffer.from(r.data).toString());

@@ -87,7 +87,9 @@ extern "system" fn simrail_hook_start(_: P) -> u32 {
         std::mem::transmute::<usize, extern "system" fn(u32, unsafe extern "system" fn(u32, *const DllNotification, P), P, *mut P) -> i32>(reg)(0, on_dll_load, std::ptr::null_mut(), &mut cookie)
     } == 0;
     let m = unsafe { GetModuleHandleW(wide(RUNTIME).as_ptr()) };
-    if !m.is_null() { return hook_runtime(m); }
+    // Already loaded: the game made its first buses, instances and start-up
+    // messages (schema, setSerie) without us; the hello says so.
+    if !m.is_null() { LATE.store(true, std::sync::atomic::Ordering::SeqCst); return hook_runtime(m); }
     if !registered { log("injected: LdrRegisterDllNotification failed, not hooking"); return 3; }
     log("injected: waiting for libsimrailwasmruntime.dll");
     0
@@ -95,6 +97,7 @@ extern "system" fn simrail_hook_start(_: P) -> u32 {
 
 const RUNTIME: &str = "libsimrailwasmruntime.dll";
 static HOOKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static LATE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 #[repr(C)]
 struct UnicodeString { len: u16, max: u16, buf: *const u16 }
@@ -196,11 +199,12 @@ fn channel_id(core: usize) -> u8 {
 }
 
 // What a newly connected client needs first: a hello (instance socket, data
-// "hook", peer = our pid: clients check they reached a hook), channel names
-// and live instances.
+// "hook", or "hook late" if injected after the runtime was loaded; peer = our
+// pid: clients check they reached a hook), channel names and live instances.
 fn snapshot() -> Vec<u8> {
     let st = STATE.lock().unwrap_or_else(|e| e.into_inner());
-    let mut out = record(INSTANCES, 8, std::process::id() as u64, b"hook");
+    let hello: &[u8] = if LATE.load(std::sync::atomic::Ordering::SeqCst) { b"hook late" } else { b"hook" };
+    let mut out = record(INSTANCES, 8, std::process::id() as u64, hello);
     for (i, c) in st.channels.iter().enumerate() { out.extend(record(i.min(254) as u8, 8, c.env as u64, c.name.as_bytes())); }
     for (i, inst) in st.instances.iter().enumerate() { if inst.handle != 0 { out.extend(instance_record(i, inst)); } }
     out
