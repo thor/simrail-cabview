@@ -7,11 +7,15 @@ items move to [worklog.md](worklog.md). Background:
 
 ## Now
 
-A. **Live in the game: what the Impuls 2 test (`20261203-150934`) left
-   open.** The 36wed display's long silences (item D); the dmi blocks' 3
-   shared gaps (largest 91 s, memtap 0 lost, evc not silent: a quiet bus? not
-   verified); latency on a real tablet with the sharp renderer and the hidden
-   catch-up; E186 on the live feed (item 5).
+A. **Hook in the game: what the first run (Impuls 2, 2026-12-15) left
+   open** ([bus-hook.md](bus-hook.md#in-the-game)). Drive for a while (do
+   the 36wed silences of item D show on the hook stream too?); switch cab
+   ends and reload the cab (the relay should follow the active channel);
+   restart the game with the app running (new pid and port); attach late
+   (start the app after the cab: names come from tags, the EVC's start-up is
+   missed); E186 live (`traxx_renderer:main`, `:speedo`, `:radio`); latency
+   on a real tablet over Wi-Fi; Windows Defender's view of the unsigned
+   injector on a clean machine.
 B. **Doc findability** (from a review of what agents had to search for):
    1. capture.md "Existing captures": one row per block (session, block,
       module/tag, channels, span, where analysed, `check_capture.mjs`
@@ -34,18 +38,17 @@ B. **Doc findability** (from a review of what agents had to search for):
    6. AGENTS.md docs index: the glossary, the captures index (the README only
       links `docs/`).
    AGENTS.md's Captures and Names sections can then shrink to pointers.
-C. **Pick the locomotive when starting `mise run live`** (user request). Today
-   `tools/live.ps1` instruments and swaps a fixed set (`36wed`, `dmi`, `evc`,
-   or `-Modules`). Instead, show a list of locomotives at start-up (and accept
-   one as an argument, e.g. `mise run live -- -Train 36WEd`), and swap only that
-   train's modules, so other trains' modules stay untouched. Needs a train →
-   modules table, kept next to `web/screens.mjs` or in it, with each entry
-   verified from a capture or the game data: 36WEd (Impuls 2) → `36wed`,
-   `dmi`, `evc`; E186 → `traxx_renderer`; the others in the screens folder
-   (`en76_renderer`, `en96_renderer`, `cd_163`, `dragon2`, `koliber`,
-   `pendolino`, `radio_vo67`) still to be mapped. `live:restore` should then
-   restore every module that has a `.orig` (today only the default three or
-   `-Modules`).
+C. **Every train's screens, picked from what the game loaded.** The hook
+   needs no per-train swapping (the old "pick the locomotive for `mise run
+   live`" request is moot on that route), but the picker and relay only know
+   the Impuls 2 and E186. Needs: `web/screens.mjs` regions for `dragon2`,
+   `pendolino`, `en76_renderer` / `en96_renderer`, `cd_163`, `radio_vo67`,
+   `koliber` (estimates in [bus-hook.md](bus-hook.md#displays-all-11-modules),
+   to confirm with the live feed); the relay's channel list per module
+   (`HookTranslator`) for them; and which modules the current cab runs, so
+   the picker lists only those (the DLL logs instances but not their module:
+   hook `ExecutionEngine_createModule` or `InstanceOptions_setFilePath` and
+   tie instances to their channels).
 D. **Find why the 36wed (Impuls 2) display stops getting records for minutes
    while driving.** Seen live in `20261203-163055` (user driving, `mise run
    live:lan`): `ring_1f39a3ea270.bin` (36wed) did not grow from 17:30:03 to
@@ -60,16 +63,25 @@ D. **Find why the 36wed (Impuls 2) display stops getting records for minutes
    over time (read-only), the last records before and first after each gap
    (`tools/read_tap.mjs --block`, `decode_pyscreen.mjs --block` for which
    fields changed), and what the cab was doing then. The live view freezes
-   during these gaps.
-E. **One tap for every display, with injection: proxy
-   `libsimrailwasmruntime.dll`** ([bus-hook.md](bus-hook.md)). Built and
-   verified offline (`native/runtime-proxy`, its harness drives the real bus);
-   not yet run in the game. Next: `simrail-hook.exe inject --wait` (or
-   install with `tools/swap-runtime.ps1`), load
-   a cab, check the log and `tools/hook_client.mjs` (channel names, module
-   traffic, an injected message, `input` on a real instance); then the relay
-   reading its stream. Would replace items C, D's memtap side, 6 and 10's DMI
-   part.
+   during these gaps. The hook now tells the two apart: if `pyscreen` on the
+   hook stream goes quiet as well, the game stops sending. The memtap-era
+   dmi gaps (3 shared, largest 91 s, `150934`) belong here too.
+E. **Input into the game through the hook** (the hook can inject; nothing
+   was injected in the game yet). DMI touch: `input <instance> <type> <x>
+   <y>` (`Instance_injectInput`) on the DMI's instance, which needs the
+   instance-to-module mapping of item C (`instantiate` is hooked but was
+   never seen offline); then route the browser's taps
+   (`cabview.onTap`, `web/input.mjs`) to `/hook/cmd`. Bus messages:
+   `join` / `send` on a channel, e.g. an `evc_dmi` command as the DMI would
+   send it. Check what the game does with both before exposing them to
+   users; keep `/hook/cmd` off by default (`--inject`).
+F. **Late joiners lose one-time messages.** The relay's history starts when
+   it connects to the hook, so a server started after the cab misses the
+   pyscreen schema and the EVC's start-up (`setSerie`, ...). Suggested DLL
+   changes: keep the first N KB per channel and send them to new clients
+   after the open records; emit join/leave records (from `createSocket` /
+   `BusSocket__destroy` or the router), so the relay needn't synthesize
+   joins from first sends and learns indices of peers that never send.
 
 ## Next steps
 
@@ -105,8 +117,7 @@ E. **One tap for every display, with injection: proxy
    one instance of a module (the 36WEd capture has two DMIs, told apart only
    by `block`).
 8. **Multi-screen view follow-ups**: route taps from
-   `cabview.onTap(x, y, screen)` to the module once tablet input exists
-   (item 10); merge `web/main.mjs` into the view (start-up is duplicated in
+   `cabview.onTap(x, y, screen)` to the module, and into the game (item E); merge `web/main.mjs` into the view (start-up is duplicated in
    `web/guest.mjs`), and test on Safari.
 9. **Tablet polish**: test on a real tablet, fullscreen and wake lock, regions
    per device.
@@ -115,8 +126,20 @@ E. **One tap for every display, with injection: proxy
       (`physics_input_traxx_e186/display1_F1`, ...). Next: verify them in
       SimRail's built-in MQTT external input (`request_topics`), then a
       server-side MQTT client with an allow-list (design in input.md).
-    - ETCS DMI in the game: touch would need the DMI's input or outgoing
-      `evc_dmi` commands injected into the game; memtap is read-only and can't.
+    - ETCS DMI in the game: through the hook's `input` / `send` (item E).
+11. **Release follow-ups**: release-please-action v4 runs on the deprecated
+    Node 20 (v5 exists); code signing (SmartScreen warns, and an unsigned
+    injector may be flagged); the README's "Quick start (from source)" still
+    shows the memtap route for following the game (`--hook` with
+    `mise run hook:build` is the current one).
+12. **Start a test session faster** ([game-launch.md](game-launch.md)): the
+    proposed `mise run game:start -- --train 36wed|e186 [--hook]`
+    (`steam.exe -applaunch 1422130 -skipsplashscreen`, the inject loop, and
+    a generated test scenario with the train fixed). Open checks, one game
+    start each: does `-skipsplashscreen` skip the intro; what `-scene`
+    does; does a scenario in `MissionData` show in the menu. Decision for the
+    user: a test scenario has to go into the game install unless
+    `MissionData` loads scenarios.
 
 ## Known issues
 
@@ -144,3 +167,21 @@ E. **One tap for every display, with injection: proxy
   would avoid the stalls.
 - What the game does on shutdown (`on_quit_request`, `on_quit`) is unverified;
   `screen.shutdown()` resolves `on_quit` and cancels pending receives.
+- **Hook DLL**:
+  - Records are dropped without a count when its 64k-record queue is full
+    (a slow client); nothing reports it.
+  - A socket we `join` is drained one event per `run()`; a channel that
+    broadcasts faster grows its queue until `leave` (`shortcut:` in
+    `lib.rs`).
+  - The detour's prologue decoder knows only the instruction forms the
+    current runtime uses; after a game update some exports may log "not
+    hooked" until it learns the new ones. The core RVAs are found from the
+    exports at runtime, not hard-coded.
+  - The 5-byte patch isn't atomic against a thread running those bytes; the
+    injector's `--wait` (hook at runtime load) avoids it, a late attach
+    doesn't.
+- **Relay from the hook**: an unnamed `io` that only Unity talks on (`SIM_`)
+  can't be named by tags and gets no history; a hook without the hello record
+  (a DLL older than the relay) is dropped after 5 s, so the exe and DLL must
+  come from the same build; `findHook()` runs `tasklist` (~1 s) per
+  reconnect while a discovery file exists.
