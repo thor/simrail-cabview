@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { peerOf, peerParts, LIVE_EDGE } from '../src/tap.mjs';
 import { tagName } from '../src/host/bus.mjs';
-import { HookTranslator, HookRelay, pickChannels, hookTapStream } from './hook-stream.mjs';
+import { HookTranslator, HookRelay, pickChannels, hookTapStream, loadedModules } from './hook-stream.mjs';
 
 const tag = s => new DataView(new TextEncoder().encode(s).buffer).getUint32(0);
 const DMI = tag('DMI_'), EVC = tag('EVC_');
@@ -123,6 +123,31 @@ test('pickChannels: the busiest pyscreen, its io from the same environment', () 
   const old = new HookRelay();
   for (const [id, name] of [[0, 'pyscreen'], [1, 'io'], [2, 'pyscreen'], [3, 'io']]) old.add(open(id, name));
   assert.equal(ids(pickChannels(old.channels, '36wed', '0')), '0,1');
+});
+
+const inst = (id, text, kind = 8) => ({ sock: 255, kind, timer: 0n, peer: BigInt(id), data: new TextEncoder().encode(text) });
+
+test('instances: module and environment per instance, loaded list active first, old records accepted', () => {
+  const { r, clock } = clocked();
+  r.add(open(1, 'evc_dmi', 0xen));
+  r.add(inst(0, 'hook'));
+  r.add(inst(0, 'instance'));               // older DLL: no module
+  r.add(inst(1, 'instance 36wed 0xa'));
+  r.add(inst(2, 'instance 36wed 0xc'));
+  r.add(inst(3, 'instance koliber 0xd'));
+  r.add(inst(4, 'instance ? 0xb'));         // module made before the hook attached
+  r.add(inst(5, 'instance dmi 0x99'));      // its env has no channel: picked by name
+  r.add(inst(6, 'instance koliber 0xd'));
+  r.add(inst(6, '', 2));                    // destroyed
+  assert.deepEqual([...r.instances.keys()], [0n, 1n, 2n, 3n, 4n, 5n]);
+  for (let i = 0; i < 3; i++) r.add(send(5, 7, [SRC, 1], DIS, 'x'));
+  r.add(send(1, 7, [EVC, 5], DMI, 'json'));
+  const list = loadedModules(r, clock.t).map(m => `${m.instance}:${m.module}:${m.env}:${m.active}:${m.channels.map(c => c.id)}`);
+  assert.deepEqual(list, ['2:36wed:0xc:true:5,6', '5:dmi:0x99:true:1', '1:36wed:0xa:false:2,3', '3:koliber:0xd:false:7']);
+  // A page's pick follows its module's environments: koliber gets its own pyscreen, not the busy one.
+  assert.equal(ids(pickChannels(r.channels, 'koliber', undefined, clock.t, r.envsOf('koliber'))), '7');
+  assert.equal(ids(pickChannels(r.channels, 'koliber', undefined, clock.t)), '5');
+  assert.equal(ids(pickChannels(r.channels, '36wed', undefined, clock.t, r.envsOf('36wed'))), '5,6');
 });
 
 test('hook stream: switches when its channel goes quiet and another is busy, not before', async () => {
