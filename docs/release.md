@@ -70,7 +70,7 @@ nothing it can't do.
 |---|---|
 | `start [--inject] [--lan] [--port N] [--no-open] [--no-attach] [server args]` | what the window runs, and the double-click below with options; `--no-attach` skips the inject loop (tests, `--capture`) |
 | (double-click, no args) | find SimRail, serve (`--hook`), open `http://127.0.0.1:8080/` (or the port the server got if 8080 is busy: `listening` from `server/main.mjs`), then inject into every SimRail run (`injectLoop()` in `release/hook.mjs`: `simrail-hook.exe inject --wait`, wait for the game to exit, repeat); skipped when the hook is installed as a file |
-| `--inject` | as the double-click, with the server's `--inject`: taps on the browser's DMI go to the game's (experimental, [input.md](input.md)) |
+| `--inject` | as the double-click, with the server's `--inject`: taps on the browser's DMI and Impuls 2 cab screen go to the game's (experimental, [input.md](input.md)) |
 | `install` / `uninstall` | alternative: swap the DLL in as a file / put the original back (as `tools/swap-runtime.ps1`); refused while SimRail runs |
 | `serve [args]` | `server/main.mjs` with `--screens <install>\SimRail_Data\StreamingAssets\screens` and, without `--hook`/`--live`/`--capture`, `--hook` added; every other arg passes through (`--lan`, `--port`, `--inject`) |
 | `--version` | the package version |
