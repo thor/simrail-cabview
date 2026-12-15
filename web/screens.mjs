@@ -60,6 +60,28 @@ export const DEFAULT_MODULES = Object.keys(SCREENS).filter(m => !SCREENS[m].some
 
 export const DEFAULT_MODULE = 'traxx_renderer';
 
+// Modules the game loads that draw nothing (evc: the ETCS computer).
+const NO_DISPLAY = new Set(['evc']);
+
+// The current train's screens from /feed/live/loaded, as a selection text:
+// every screen of the modules with an active instance (else of all loaded
+// ones: a cab standing still), in the relay's order. A module without a
+// table shows its whole display; one with estimated regions also gets its
+// whole display last, in case the estimate is off. '' = no cab known.
+export function trainScreens(loaded) {
+  const mods = loaded?.known ? loaded.modules.filter(m => !NO_DISPLAY.has(m.module)) : [];
+  const active = mods.filter(m => m.active);
+  return [...new Set((active.length ? active : mods).map(m => m.module))].flatMap(n => {
+    const list = SCREENS[n] ?? [];
+    return [...list.map(s => `${n}:${s.id}`), ...(!list.length || list.some(s => s.estimate) ? [`${n}:full`] : [])];
+  }).join(',');
+}
+
+// /feed/live/loaded, or null if the server can't be asked.
+export async function fetchLoaded() {
+  try { return await (await fetch('/feed/live/loaded', { cache: 'no-store' })).json(); } catch { return null; }
+}
+
 // Region of a screen id, `full`, or `x,y,w,h` (null = whole display).
 export function regionOf(module, arg = 'full') {
   const hit = SCREENS[module]?.find(s => s.id === arg);
@@ -74,7 +96,8 @@ export function parseSelection(text) {
     const [module, id = 'full'] = item.split(':');
     if (!/^[a-z0-9_]+$/.test(module)) throw new Error(`bad module name: ${module}`);
     const known = SCREENS[module]?.find(s => s.id === id);
-    return { module, id, label: known?.label ?? `${module} ${id}`, region: regionOf(module, id.replaceAll(';', ',')) };
+    const label = known?.label ?? (id === 'full' ? `${MODULE_LABELS[module] ?? module} whole display` : `${module} ${id}`);
+    return { module, id, label, region: regionOf(module, id.replaceAll(';', ',')) };
   });
 }
 

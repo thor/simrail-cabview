@@ -40,15 +40,15 @@ B. **Doc findability** (from a review of what agents had to search for):
    AGENTS.md's Captures and Names sections can then shrink to pointers.
 C. **Every train's screens, picked from what the game loaded: confirm in the
    game.** Built and checked offline (DLL names each instance's module and
-   environment, `/feed/live/loaded`, the picker lists the loaded modules;
-   [worklog.md](worklog.md)). Open: in the game, check the instance records
-   (module names from the `createModule` path; `instantiate`'s environment
-   equal to the channels' open-record environment; which environment `dmi`
-   and `evc` live in) and that the picker lists the Impuls's screens only;
-   then each other train: confirm or fix the `estimate: true` regions in
-   `web/screens.mjs` and its sockets (`MODULE_SOCKETS`: pyscreen with or
-   without io). The picker reads the list once at load: refresh it when the
-   cab changes if that proves annoying.
+   environment, `/feed/live/loaded`, the view opens on the current train's
+   screens and follows train changes; [worklog.md](worklog.md)). Open: in
+   the game, check the instance records (module names from the
+   `createModule` path; `instantiate`'s environment equal to the channels'
+   open-record environment; which environment `dmi` and `evc` live in), that
+   `/` shows the Impuls's `36wed:main` + DMI only, and that switching trains
+   switches the view; then each other train: confirm or fix the `estimate:
+   true` regions in `web/screens.mjs` (the view adds the whole display after
+   them) and its sockets (`MODULE_SOCKETS`: pyscreen with or without io).
 D. **Find why the 36wed (Impuls 2) display stops getting records for minutes
    while driving.** Seen live in `20261203-163055` (user driving, `mise run
    live:lan`): `ring_1f39a3ea270.bin` (36wed) did not grow from 17:30:03 to
@@ -164,7 +164,10 @@ the memtap relay (`mise run live`, `--live`).
   `pyscreenSocket()` (`src/pyscreen.mjs`) would tell the sockets apart.
 - The capture stream loops by re-sending the same records into the same guest
   instance; fine for pyscreen (full snapshots), not meaningful for ETCS.
-- The browser view's default module (no `module`/`screens` given) is the E186's.
+- `web/index.html` (the old single view) without `module` still shows the
+  E186's; `view.html` and `/` follow the loaded train (or open the picker).
+- The auto view needs instance records: with a DLL older than them it waits
+  for a cab forever (open the picker instead).
 - The start-up manifest only lists files read during `init()`; the DMI reads
   about 20 more (symbols, a font) later, which the page fetches with synchronous
   XHR (status `sync reads`). A static per-module list, or a longer dry run,

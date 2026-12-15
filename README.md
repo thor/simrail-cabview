@@ -11,7 +11,8 @@ tablet is what the cab shows.
 - **Real screens, not replicas.** The original WebAssembly modules from your
   SimRail install draw every dial, page and DMI symbol.
 - **Live mirror.** A small local server follows the running game and streams
-  the screens to any browser on your network.
+  the screens to any browser on your network. It opens on the train you're
+  driving and switches by itself when you change trains.
 - **Touch-friendly.** Pick the screens you want and swipe between them; tap the
   DMI like you would in the cab.
 - **ETCS sandbox.** Drive the real EVC and DMI with no game running, from start
