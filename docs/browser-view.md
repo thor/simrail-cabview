@@ -417,7 +417,10 @@ module, and starts it with a `ManualClock`, a private `Bus` and the
 `WebGLRenderer` as texture store and presenter. Records from the stream go
 through `Feed.push()` (queue only); each animation frame calls
 `step(clock, [screen], dt)` (dt clamped to 250 ms), which fires timers,
-delivers queued records and requests one frame. The reader waits for the next
+delivers queued records and requests one frame; between two `io` messages
+`BaseAbi.pump()` runs a guest frame of its own, as the game sends `io` once
+per frame and 36wed reads it in its frame (a one-message event is lost
+otherwise, [protocol-pyscreen.md](protocol-pyscreen.md#io-36wed)). The reader waits for the next
 frame whenever a socket queue holds half of `QUEUE_LIMIT` (4096), so the burst of
 records before `from` isn't dropped; the status line shows `dropped a/b` (queue
 overflow / records for unopened sockets) if anything is lost. The feed is an

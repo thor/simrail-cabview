@@ -77,7 +77,7 @@ module imports it (evc doesn't).
 | Path | What |
 |---|---|
 | `src/host/guest.mjs` | `Guest` (instance, memory helpers, `start()`), `Future` (one-shot guest callback) |
-| `src/host/base_abi.mjs` | `simrail_base_v1`: files, timer, `delay`, sockets, quit; `inject()` queues, `pump()` delivers |
+| `src/host/base_abi.mjs` | `simrail_base_v1`: files, timer, `delay`, sockets, quit; `inject()` queues, `pump()` delivers (a guest frame between two `io` messages) |
 | `src/host/ui_abi.mjs` | `simrail_ui_v1`: textures, frames (`frame()`), input (`input()`), sound stubs; `TextureStore`, `LastFrame` |
 | `src/host/bus.mjs` | In-process bus, `tagName`/`tagValue` |
 | `src/host/timers.mjs` | `ManualClock` |

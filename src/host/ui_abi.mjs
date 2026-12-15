@@ -11,6 +11,7 @@ export class UiAbi {
   constructor(guest, { textures = new TextureStore(), presenter = { present() {} }, log = () => {} } = {}) {
     Object.assign(this, { guest, textures, presenter, log });
     this.presentRequest = undefined;
+    this.frames = 0; // frames asked for
     this.inputFuture = undefined;
     this.volume = 1;
     this.brightness = 1;
@@ -41,6 +42,7 @@ export class UiAbi {
     const f = this.presentRequest;
     if (!f) return false;
     this.presentRequest = undefined;
+    this.frames++;
     f.resolve();
     return true;
   }
