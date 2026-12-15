@@ -38,17 +38,17 @@ B. **Doc findability** (from a review of what agents had to search for):
    6. AGENTS.md docs index: the glossary, the captures index (the README only
       links `docs/`).
    AGENTS.md's Captures and Names sections can then shrink to pointers.
-C. **Every train's screens, picked from what the game loaded.** The hook
-   needs no per-train swapping (the old "pick the locomotive for `mise run
-   live`" request is moot on that route), but the picker and relay only know
-   the Impuls 2 and E186. Needs: `web/screens.mjs` regions for `dragon2`,
-   `pendolino`, `en76_renderer` / `en96_renderer`, `cd_163`, `radio_vo67`,
-   `koliber` (estimates in [bus-hook.md](bus-hook.md#displays-all-11-modules),
-   to confirm with the live feed); the relay's channel list per module
-   (`HookTranslator`) for them; and which modules the current cab runs, so
-   the picker lists only those (the DLL logs instances but not their module:
-   hook `ExecutionEngine_createModule` or `InstanceOptions_setFilePath` and
-   tie instances to their channels).
+C. **Every train's screens, picked from what the game loaded: confirm in the
+   game.** Built and checked offline (DLL names each instance's module and
+   environment, `/feed/live/loaded`, the picker lists the loaded modules;
+   [worklog.md](worklog.md)). Open: in the game, check the instance records
+   (module names from the `createModule` path; `instantiate`'s environment
+   equal to the channels' open-record environment; which environment `dmi`
+   and `evc` live in) and that the picker lists the Impuls's screens only;
+   then each other train: confirm or fix the `estimate: true` regions in
+   `web/screens.mjs` and its sockets (`MODULE_SOCKETS`: pyscreen with or
+   without io). The picker reads the list once at load: refresh it when the
+   cab changes if that proves annoying.
 D. **Find why the 36wed (Impuls 2) display stops getting records for minutes
    while driving.** Seen live in `20261203-163055` (user driving, `mise run
    live:lan`): `ring_1f39a3ea270.bin` (36wed) did not grow from 17:30:03 to
@@ -68,9 +68,8 @@ D. **Find why the 36wed (Impuls 2) display stops getting records for minutes
    dmi gaps (3 shared, largest 91 s, `150934`) belong here too.
 E. **Input into the game through the hook** (the hook can inject; nothing
    was injected in the game yet). DMI touch: `input <instance> <type> <x>
-   <y>` (`Instance_injectInput`) on the DMI's instance, which needs the
-   instance-to-module mapping of item C (`instantiate` is hooked but was
-   never seen offline); then route the browser's taps
+   <y>` (`Instance_injectInput`) on the DMI's instance (instance records name
+   the module now, item C; `instantiate` was never seen offline); then route the browser's taps
    (`cabview.onTap`, `web/input.mjs`) to `/hook/cmd`. Bus messages:
    `join` / `send` on a channel, e.g. an `evc_dmi` command as the DMI would
    send it. Check what the game does with both before exposing them to

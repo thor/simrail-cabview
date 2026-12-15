@@ -35,8 +35,12 @@ So the URLs need no `feed` for the server's own mode; links between pages
 `web/screens.mjs` lists the screens per module: an `id`, a `label` and a
 `region` (`x, y, w, h` in the module's display units). Today: `traxx_renderer`
 (E186: `main`, `speedo`, `radio` on its 2048 sheet), `36wed` (Impuls 2:
-`main`, the whole 1024x768 display) and `dmi` (`dmi`, the 640x480 display).
-A new train adds its module's entry there.
+`main`, the whole 1024x768 display) and `dmi` (`dmi`, the 640x480 display),
+confirmed; `dragon2`, `pendolino`, `en76_renderer`, `en96_renderer`,
+`cd_163`, `radio_vo67` and `koliber` with `estimate: true` regions from
+[bus-hook.md](bus-hook.md#displays-all-11-modules), to confirm with each
+train's live feed. `DEFAULT_MODULES` (the confirmed three) is the picker's
+list when it doesn't know what the game loaded.
 
 Per train (display sizes from rendering each module with `src/probe.mjs`):
 
@@ -55,10 +59,17 @@ pick the `36wed` screens (`/?modules=36wed,dmi`), not the E186's.
 cards to select (the badge shows the order), then *Show*, or *open* for one
 screen. Previews run one guest per module, render its whole display at most
 768 px and every 300 ms into an offscreen WebGL canvas, and crop each
-thumbnail from that. Parameters: `modules=a,b` (default: all in
-`screens.mjs`), `preview=0` (no guests), `selected=module:id,...`; everything
-else (feed parameters below, `scale`, `status`) is used for the previews' feeds
-and passed on to the view.
+thumbnail from that. **Which modules:** on a live feed it asks
+`/feed/live/loaded` and lists the screens of the modules the current cab
+loaded, active ones first; with a capture feed, a server without `--hook`,
+or nothing known yet (older DLL, no cab), `DEFAULT_MODULES`. The list is
+taken once at page load (reload after changing trains). For styling,
+headings, grids and cards carry `data-module`, with a known list also
+`data-loaded="true"` and `data-active="true|false"` (`false`: idle, e.g.
+the other cab end), and cards with estimated regions `data-estimate="true"`.
+Parameters: `modules=a,b` (overrides the list), `preview=0` (no guests),
+`selected=module:id,...`; everything else (feed parameters below, `scale`,
+`status`) is used for the previews' feeds and passed on to the view.
 
 **Multi-screen view** (`web/view.html`): shows one selected screen at a time.
 
@@ -202,13 +213,23 @@ and `--hook` exclude each other. Code: `server/hook-stream.mjs`.
   the busiest in the last 5-10 s, then the one with the latest message, then
   the newest. In the game every cab end and radio has its own environment
   with its own `pyscreen` (the Impuls: four, `io` in two), and only the
-  active one has traffic. `io` is the `io` of the same environment (the
+  active one has traffic. When the DLL names instances, the candidates are
+  those in the environments of the module's instances (a radio gets its own
+  quiet `pyscreen`, not the main screen's busy one), if any is there.
+  `io` is the `io` of the same environment (the
   DLL's open record peer); with an older DLL (peer 0) the first `io` opened
   after that `pyscreen`, else the newest. `block=<channel id>` pins the channel, `block=<id>:<index>` also
   the module's index (e.g. `dmi.block=4:13` for one of two DMIs on one
   `evc_dmi`). `/feed/live/blocks` lists the channels (id, name, `unnamed`
   original name, `env`, open order, message count, `active` = messages in
   the last 5-10 s, history bytes) and the pick.
+- **Loaded modules:** `/feed/live/loaded` answers `{ connected, known,
+  modules }`, one entry per instance whose module the DLL named (instance
+  records, [bus-hook.md](bus-hook.md#stream-and-commands)): `instance`,
+  `module`, `env`, `channels` (those of its environment, else the ones the
+  channel choice above gives it; `id`, `name`, `active`) and `active` (any
+  of them had traffic in the last 5-10 s), active ones first. `known` is
+  false without `--hook`, before a cab, and with an older DLL.
 - **Unnamed channels:** a channel named before the hook attached comes as
   `?0x<core>`. The relay keeps its history like the others and names it at
   the first message whose sender tag or broadcast_tid target says what it
@@ -240,7 +261,8 @@ and `--hook` exclude each other. Code: `server/hook-stream.mjs`.
   ```
 - **Testing without the game:** `tools/fake_hook.mjs` serves capture blocks
   as hook records (`--silent <name>`: an extra channel without traffic,
-  opened last; `--unnamed <name>`: announce it as `?0x<id>`). Checked
+  opened last; `--unnamed <name>`: announce it as `?0x<id>`; `--instance
+  <module>:<env>`: an instance record). Checked
   (2026-12-15, headless Edge): the DMI and `36wed:main` render live and
   after a late join from
 
@@ -250,6 +272,10 @@ and `--hook` exclude each other. Code: `server/hook-stream.mjs`.
   # like the first live run: two silent pyscreens opened last, evc_dmi unnamed (picks 0,1 and 4, both render)
   node tools/fake_hook.mjs ...same... --silent pyscreen --silent pyscreen --unnamed evc_dmi --port 8777
   # http://127.0.0.1:8091/web/view.html?screens=36wed:main,dmi:dmi
+  # loaded modules (2026-12-15): /feed/live/loaded lists 36wed (env 1) and dmi
+  # (env 2) active, 36wed (256) and koliber (257) idle; the picker shows
+  # 36wed, dmi, then koliber (data-active="false"), no E186
+  node tools/fake_hook.mjs ...same... --silent pyscreen --silent pyscreen --instance 36wed:1 --instance dmi:2 --instance 36wed:256 --instance koliber:257 --port 8777
   ```
 
   and the relay against the real DLL in the offline harness (bus-hook.md).
@@ -257,10 +283,11 @@ and `--hook` exclude each other. Code: `server/hook-stream.mjs`.
   listener on the preferred port 18765 the DLL took 18766 and published
   it; `--hook` rejected 18765 ("no records"), found 18766, followed the
   second harness run (new pid) and deleted the dead one's file.
-- **Not solved:** several instances of one module are told apart only by
-  channel id and index (`block`), the DLL doesn't say which instance owns
-  which channel; two pyscreen screens on one `pyscreen` channel would both
-  get every send_to while their index is unknown.
+- **Not solved:** instances in different environments are told apart by
+  their environment, but several instances on one channel (two DMIs on
+  `evc_dmi`) only by index (`block`); two pyscreen screens on one
+  `pyscreen` channel would both get every send_to while their index is
+  unknown. A page shows one instance per module (the busiest).
 
 ## Network and safety
 
@@ -291,6 +318,7 @@ refuses anything outside its root; module names must match `[a-z0-9_]+`.
 | `/feed/capture?block&from&to&speed&loop` | one capture block's received records as a paced tap-record stream (`server/capture-stream.mjs`) |
 | `/feed/live?block&module` | the live block's history, then its new records as memtap writes them (`server/live-stream.mjs`); with `--hook`, the module's channels from the DLL (`server/hook-stream.mjs`) |
 | `/feed/live/blocks?block&module` | JSON: the followed session, its blocks (`tags` from open records, size, mtime) and the block `/feed/live` would pick; with `--hook`: connection, channels and the pick |
+| `/feed/live/loaded` | JSON: the modules the game loaded (with `--hook`), each with its channels and `active`, active first |
 | `POST /hook/cmd` | with `--hook --inject`: command lines for the DLL |
 | `/feed/default` | JSON `{ feed, live, capture }`: the feed of pages without `feed` (`live` unless only `--capture`), and which feeds the server has |
 | `/web/...`, `/src/...` | the pages and the shared host code |

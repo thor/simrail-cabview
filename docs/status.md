@@ -58,7 +58,7 @@ in [backlog.md](backlog.md).
 | E186, F160 (likely BR285), ED250, E6ACTad (Dragon2) | `dmi` + `evc` | as Impuls 2 (ETCS serie keys in `screens/etcs/config.json`) | no | not tested with their data | no |
 | Dragon2 (E6ACTa, E6ACTadb, ET25) | `dragon2` | 1024x2304 sheet; ~0,0,1024,768 seen, rest blank | no | `probe.mjs` with the Impuls's pyscreen data, partly | no |
 | Pendolino ED250 | `pendolino` | main ~0,0,1024,1570, radio ~1285,15,470,290 on a 2048x2048 sheet | no | `probe.mjs` with the Impuls's pyscreen data | no |
-| EN76 / EN96 (Elf) | `en76_renderer`, `en96_renderer` | status display, speedometer on a 2048x1024 sheet | no | only with the Impuls's pyscreen data; not in `web/screens.mjs` | no |
+| EN76 / EN96 (Elf) | `en76_renderer`, `en96_renderer` | status display, speedometer on a 2048x1024 sheet | no | only with the Impuls's pyscreen data; in `web/screens.mjs` as estimates | no |
 | ČD 163 | `cd_163`, `radio_vo67` (radio, mapping medium) | one LCD each, 256x256 | no | not tested | no |
 | Koliber radio (4E, Elf, likely others) | `koliber` | radio strip, 512x128 | no | not tested | no |
 

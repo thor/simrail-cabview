@@ -105,6 +105,15 @@ backlog.
 - **Starting SimRail for tests**: no launch option picks a scenario or train
   (only `-skipsplashscreen` and `-scene`); the fastest path is the
   "Vehicles tests" tutorial ([game-launch.md](game-launch.md)).
+- **Picker lists what the cab loaded** (offline; game check in backlog C):
+  `createModule(engine, path, len)` takes the wasm's path (the runtime reads
+  the file itself); the DLL hooks it and announces instances as `instance
+  <module> 0x<env>`. The relay keeps them, picks a module's channels in its
+  instances' environments, and serves `/feed/live/loaded`; the picker lists
+  those modules' screens, active first, with `data-loaded` / `data-active`.
+  `web/screens.mjs` has all screen modules, the unconfirmed ones as
+  `estimate: true` ([bus-hook.md](bus-hook.md#stream-and-commands),
+  [browser-view.md](browser-view.md)).
 
 ## Tooling
 
