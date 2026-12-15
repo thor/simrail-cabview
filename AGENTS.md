@@ -18,6 +18,7 @@ row for each new doc.
 | Browser view, server, live relay | [docs/browser-view.md](docs/browser-view.md) |
 | Input into the screens or the game | [docs/input.md](docs/input.md) |
 | Tapping all bus traffic / injecting in the game (proxy runtime DLL, display inventory of all 11 modules) | [docs/bus-hook.md](docs/bus-hook.md) |
+| Release exe and zip, release-please, CI workflows | [docs/release.md](docs/release.md) |
 | Running any CLI (arguments, env vars) | [docs/tools.md](docs/tools.md) |
 | Choosing what to do next | [docs/backlog.md](docs/backlog.md) ("Now" first; open work only: a finished item moves to docs/worklog.md) |
 | What was already done, and its key results | [docs/worklog.md](docs/worklog.md) |
@@ -37,7 +38,10 @@ row for each new doc.
   default branch `main`. Work in a worktree on a branch; when the work is done
   and `npm test` passes, rebase it onto `main`, fast-forward
   (`git merge --ff-only`) and `git push origin main`: linear history, no merge
-  commits, no force-push. Then remove the worktree and branch. Captures live
+  commits, no force-push. Then remove the worktree and branch. Commit
+  subjects are conventional commits (`feat:`, `fix:`, `docs:`, `chore:`,
+  `ci:`...): release-please builds versions and the changelog from them
+  (docs/release.md). Captures live
   only in the main checkout (see below).
 - Verify capture integrity before reasoning about record order or counts:
   captures from before the memtap fix (2026-12-03 up to `135454`) can hold torn,
@@ -89,7 +93,8 @@ row for each new doc.
 | Is a capture block trustworthy? | `tools/check_capture.mjs` |
 | Proxy runtime DLL: tap all bus traffic + inject (build `native/runtime-proxy`, offline `harness`, install `tools/swap-runtime.ps1`, client `tools/hook_client.mjs`) | [docs/bus-hook.md](docs/bus-hook.md) |
 | Same hook without replacing a game file: `simrail-hook.exe inject --wait` (built with `native/runtime-proxy`) | [docs/bus-hook.md](docs/bus-hook.md) "Injected mode" |
-| Unit tests | `npm test` (`node --test src/ web/ server/`) |
+| User release: `simrail-cabview.exe` (install/uninstall the hook, serve), build `node release/build.mjs` | `release/cli.mjs`, [docs/release.md](docs/release.md) |
+| Unit tests | `npm test` (`node --test src/ web/ server/ release/`) |
 | Short wrappers for the above (test, serve, capture:check, decode, probe, hook:*) | `mise tasks`; `mise run <task> --help` (docs/tools.md "mise tasks") |
 
 Game modules come from `SIMRAIL_SCREENS` (default

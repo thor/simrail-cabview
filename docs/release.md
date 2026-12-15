@@ -1,0 +1,82 @@
+# Release
+
+What a user downloads, how it is built, and how a version gets released.
+
+## What ships
+
+`simrail-cabview-<version>-windows-x64.zip` on GitHub Releases:
+
+- `simrail-cabview.exe`: a Node single executable application (SEA) whose
+  main is `release/cli.mjs`. `server/`, `src/`, `web/`, `package.json` and
+  `release/hook.mjs` are embedded as SEA assets with `useVfs`, so they are a
+  read-only virtual file system next to the main script. `server/main.mjs`
+  then runs unchanged: its `readFile` of `web/` and `src/` and its imports
+  resolve inside the VFS, so there is no separate asset layer and dev
+  behaviour is untouched. The game's modules are never bundled; the server
+  reads them from the detected install.
+- `libsimrailwasmruntime.dll`: the proxy runtime DLL
+  ([bus-hook.md](bus-hook.md)), which the exe installs.
+- `README.txt` (`release/README.txt`): steps for users.
+
+Node SEA won over a Rust launcher bundling node: it is one exe from the Node
+binary already used, with no bundler (the VFS keeps the ES modules as files)
+and no second toolchain for the launcher.
+
+## The exe (`release/cli.mjs`)
+
+| Command | Does |
+|---|---|
+| (double-click, no args) | find SimRail, ask and install the hook if this proxy build isn't in place, serve with `DEFAULT_SERVE_ARGS`, open `http://127.0.0.1:8080/` |
+| `install` / `uninstall` | swap the proxy in / put the original back (as `tools/swap-runtime.ps1`); refused while SimRail runs |
+| `serve [args]` | `server/main.mjs` with `--screens <install>\SimRail_Data\StreamingAssets\screens` added; every other arg passes through (`--lan`, `--port`, `--capture`, `--live`) |
+| `--version` | the package version |
+
+`--game <folder>` or `SIMRAIL_DIR` overrides the lookup (Steam's
+`SteamPath` / `InstallPath` in the registry, then every library in
+`steamapps\libraryfolders.vdf`); without either and with nothing found, it
+asks. In a checkout the same file runs as `node release/cli.mjs`, with the
+proxy from `native/runtime-proxy/target/release`.
+
+Seams for work in progress:
+
+- **Injected mode**: `release/hook.mjs` is the only code that knows how the
+  hook gets into the game (`hookInstalled`, `install`, `uninstall`), and
+  `ensureHook()` in `cli.mjs` is the double-click's hook step. An injector
+  replaces those; nothing else changes.
+- **`--hook` server mode**: set `DEFAULT_SERVE_ARGS` in `cli.mjs` to
+  `['--hook']` once `server/main.mjs` accepts it. `serve` already passes it
+  through.
+
+## Build locally
+
+```powershell
+cd native/runtime-proxy; cargo build --release; cd ../..
+node release/build.mjs     # dist/simrail-cabview.exe and dist/simrail-cabview-<version>-windows-x64.zip
+dist\simrail-cabview.exe serve --capture C:\...\captures\<session>
+dist\simrail-cabview.exe install --game <a copy or fake SimRail folder>
+```
+
+`dist/` is gitignored. Needs the Node version CI uses (26; SEA `useVfs`).
+The exe is unsigned, so SmartScreen warns on first run.
+
+## Releasing
+
+[release-please](https://github.com/googleapis/release-please-action)
+(`.github/workflows/release.yml`) runs on every push to `main`. It keeps a
+release PR open that bumps `package.json`, `package-lock.json` and
+`CHANGELOG.md` from the conventional commits since the last release; merging
+it tags `v<version>`, creates the GitHub release, and the `build` job then
+builds on `windows-latest` and uploads the zip to it.
+`.github/workflows/ci.yml` runs `npm test`, the proxy build and the release
+build on pushes and pull requests.
+
+- Commit subjects must be conventional for a release to happen: `feat: ...`
+  (minor), `fix: ...` (patch), `feat!: ...` or a `BREAKING CHANGE:` footer
+  (major); `docs:`, `chore:`, `refactor:`, `test:`, `ci:` don't release. A
+  scope is fine: `feat(server): ...`.
+- The first release is 0.1.0: the manifest (`.release-please-manifest.json`)
+  starts empty and `release-please-config.json` sets `initial-version`.
+  `bootstrap-sha` keeps the older, non-conventional history out of the
+  changelog; both are ignored after the first release.
+- The repository setting "Allow GitHub Actions to create and approve pull
+  requests" (Settings > Actions > General) must be on for the release PR.
