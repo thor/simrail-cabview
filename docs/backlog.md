@@ -144,20 +144,48 @@ E. **DMI taps into the game: check `tap` in the game.** First runs
     screens draw without a cab reload. Open: which train is loaded when the
     instance records came before the hook (channels and tags may tell; a
     stale cache from another train must not be served).
+11. **Port the release server to Rust, into the app window** (study,
+    2026-12-15). The release only uses the hook relay: ~900 lines of JS
+    (`server/main.mjs` routes, `server/hook-stream.mjs`, the parts of
+    `src/tap.mjs` and `src/node/hook_discovery.mjs` it needs,
+    `server/assets.mjs`, `release/cli.mjs` + `hook.mjs`); in Rust about
+    900-1,100 lines plus ~300 of ported tests, std only or `tiny_http`, `web/`
+    and `src/` embedded (~195 KB). Gains: one ~6 MB exe instead of 5.4 MB +
+    100 MB, zip ~2.9 MB instead of 42.7 MB, no Node SEA, CLI process, job
+    object or log scraping (the window reads status directly). Risk: two
+    relays to keep in sync while the Node server keeps `--capture`, `--live`
+    and cohost for development; the relay is the most-fixed code, so remove
+    `--hook` from Node when Rust has it, and test the browser contract
+    (`/feed/live/loaded`, the stream) end to end. Staged:
+    1. Now, useful anyway: the manifest dry run (`GameAssets.manifest`, runs
+       the module in Node) moves into the browser, which has the same
+       `src/host`; delete `/game/manifest`. Measure start-up (dragon2 reads
+       217 files) on localhost and a tablet.
+    2. Measure the whole hook stream's bandwidth in a busy cab (36wed with
+       ETCS, E186) and the history size on connect: it decides between a dumb
+       pipe (Rust forwards the DLL stream, the relay logic runs in the browser
+       in its existing JS; ~300 lines of Rust) and a full Rust relay.
+    3. Port once the relay has gone a few weeks without fixes: the server in
+       `native/cabview-app` with a headless `serve` mode, findGame and the
+       inject loop; status read directly.
+    4. Delete the Node `--hook` relay (if ported), `release/cli.mjs` and the
+       SEA build; Node stays for the developer tools.
+    Alternatives looked at: a smaller Node build, bun or deno compile (~40-100
+    MB, little gain).
 
 ### The older route: memtap
 
 The hook replaces memtap for live use; these matter only for captures and
 the memtap relay (`mise run live`, `--live`).
 
-11. **Bigger memtap ring** (optional): a bigger ring in `instrument.mjs` (e.g.
+12. **Bigger memtap ring** (optional): a bigger ring in `instrument.mjs` (e.g.
     8 MiB) for pauses such as GC. `blockRecords()` and the live relay still
     deliver memtap's ring duplicates of old captures (13 in the 36wed ring of
     `135454`).
-12. **memtap relay checks**: E186 with memtap started before and after the
+13. **memtap relay checks**: E186 with memtap started before and after the
     cab, and the ETCS DMI's block chosen by its `DMI_` tag
     ([browser-view.md](browser-view.md#live-relay)).
-13. **Long sessions**: memtap's ring files grow without bound (E186 pyscreen
+14. **Long sessions**: memtap's ring files grow without bound (E186 pyscreen
     about 160 KB/s, 36wed pyscreen + io ~780 KiB/s); the relay replays at most
     the last 32 MiB plus the prologue to a new client. A rotating or
     size-capped memtap output would bound disk use.
