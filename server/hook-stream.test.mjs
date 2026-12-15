@@ -68,6 +68,20 @@ test('translation: the DLL\'s joins and leaves (kind 10/11), own-tag peers once 
   assert.deepEqual(showAll(out), ['1 join EVC_5', '1 EVC_5: setSerie(x)', '1 join DMI_7', '1 leave EVC_5']);
 });
 
+test('translation: a new EVC (other cab end activated) replaces the last one, which leaves first', () => {
+  const t = dmi();
+  const out = [
+    send(4, 7, [EVC, 4], DMI, 'json(cab A)'),
+    send(4, 7, [EVC, 5], DMI, 'json(cab B)'),  // no leave of EVC_4 from an older DLL
+    member(4, 11, [EVC, 4]),                    // a late one changes nothing
+    member(4, 10, [EVC, 6]),                    // a DLL join replaces too
+    send(4, 7, [DMI, 3], EVC, 'ack'),           // own tag: no replacing
+    send(4, 7, [DMI, 7], EVC, 'other DMI'),
+  ].flatMap(r => t.push(r));
+  assert.deepEqual(showAll(out), ['1 join EVC_4', '1 EVC_4: json(cab A)', '1 leave EVC_4', '1 join EVC_5', '1 EVC_5: json(cab B)',
+    '1 leave EVC_5', '1 join EVC_6', '1 join DMI_7']);
+});
+
 test('hook stream: the DLL\'s history for a late relay is served, not counted as activity', async () => {
   const clock = { t: 100000 };
   const r = new HookRelay({ now: () => clock.t, log: () => {} });
