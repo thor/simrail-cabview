@@ -1,0 +1,130 @@
+// Offline check of the proxy without the game:
+//   cargo run --release --example harness -- <dir>
+// <dir> holds libsimrailwasmruntime.dll (the proxy), libsimrailwasmruntime_orig.dll
+// and wasmtime.dll. Checks that every export resolves, then drives a real bus
+// through the exports, like Unity does, and prints what a receiving socket gets.
+use std::ffi::c_void;
+
+include!(concat!(env!("OUT_DIR"), "/names.rs"));
+
+type P = *mut c_void;
+extern "system" {
+    fn LoadLibraryW(name: *const u16) -> P;
+    fn GetProcAddress(m: P, name: *const u8) -> usize;
+}
+
+fn wide(s: &str) -> Vec<u16> { s.encode_utf16().chain([0]).collect() }
+fn tag(s: &[u8; 4]) -> u32 { u32::from_be_bytes(*s) }
+
+unsafe fn proc(m: P, name: &str) -> usize {
+    let p = GetProcAddress(m, format!("{name}\0").as_ptr());
+    assert!(p != 0, "missing export {name}");
+    p
+}
+
+macro_rules! f {
+    ($m:expr, $name:literal, fn($($a:ty),*) $(-> $r:ty)?) => {
+        std::mem::transmute::<usize, unsafe extern "system" fn($($a),*) $(-> $r)?>(proc($m, concat!("SimrailWasmRuntime_", $name)))
+    };
+}
+
+extern "system" fn on_event(ctx: P, kind: u32, tag: u32, index: u32, data: *const u8, len: usize) {
+    let bytes = if data.is_null() { &[][..] } else { unsafe { std::slice::from_raw_parts(data, len) } };
+    println!("  recv[{}] kind={kind} from={}:{index} {:?}", ctx as usize, String::from_utf8_lossy(&tag.to_be_bytes()), String::from_utf8_lossy(bytes));
+}
+extern "system" fn on_other(ctx: P) { println!("  other[{}]", ctx as usize); }
+
+// Connects to the proxy's server (SIMRAIL_HOOK_PORT, default 8765) and prints
+// every record from a reader thread. None if the proxy serves nothing.
+fn connect() -> Option<std::net::TcpStream> {
+    let port: u16 = std::env::var("SIMRAIL_HOOK_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(8765);
+    for _ in 0..50 {
+        if let Ok(s) = std::net::TcpStream::connect(("127.0.0.1", port)) {
+            let mut r = s.try_clone().unwrap();
+            std::thread::spawn(move || {
+                use std::io::Read;
+                let mut h = [0u8; 28];
+                while r.read_exact(&mut h).is_ok() {
+                    let mut data = vec![0u8; u32::from_le_bytes(h[24..28].try_into().unwrap()) as usize];
+                    r.read_exact(&mut data).unwrap();
+                    let peer = u64::from_le_bytes(h[16..24].try_into().unwrap());
+                    println!("  tap sock={} kind={} t={} peer={}:{} data={:?}", h[4], h[5], i64::from_le_bytes(h[8..16].try_into().unwrap()),
+                        String::from_utf8_lossy(&(peer as u32).to_be_bytes()), peer >> 32, String::from_utf8_lossy(&data));
+                }
+            });
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            return Some(s);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    println!("no hook server");
+    None
+}
+
+fn main() {
+    let dir = std::env::args().nth(1).expect("usage: harness <dir>");
+    unsafe {
+        let proxy = LoadLibraryW(wide(&format!("{dir}\\libsimrailwasmruntime.dll")).as_ptr());
+        assert!(!proxy.is_null(), "LoadLibrary proxy failed");
+        let orig = LoadLibraryW(wide(&format!("{dir}\\libsimrailwasmruntime_orig.dll")).as_ptr());
+        let (mut thunks, mut own) = (0, 0);
+        for name in NAMES {
+            let p = proc(proxy, name);
+            let o = proc(orig, name);
+            // A thunk is `jmp [rip+disp]` landing on the original's address.
+            let b = std::slice::from_raw_parts(p as *const u8, 6);
+            if b[0] == 0xff && b[1] == 0x25 {
+                let slot = (p + 6).wrapping_add_signed(i32::from_le_bytes(b[2..6].try_into().unwrap()) as isize);
+                assert_eq!(*(slot as *const usize), o, "{name} jumps elsewhere");
+                thunks += 1;
+            } else {
+                own += 1;
+                println!("implemented: {name}");
+            }
+        }
+        println!("exports: {} ({thunks} forwarded to the original, {own} implemented)", NAMES.len());
+
+        let env = f!(proxy, "ExecutionEnvironment__new", fn() -> P)();
+        let ns = f!(proxy, "ExecutionEnvironment_createBusNamespace", fn(P) -> P)(env);
+        let router = f!(proxy, "ExecutionEnvironment_createBus", fn(P) -> P)(env);
+        let name = "test";
+        f!(proxy, "BusNamespace_add", fn(P, *const u8, usize, P))(ns, name.as_ptr(), name.len(), router);
+        let create = f!(proxy, "BusRouter_createSocket", fn(P, u32) -> P);
+        let receive = f!(proxy, "BusSocket_receive", fn(P, extern "system" fn(P, u32, u32, u32, *const u8, usize), extern "system" fn(P), P));
+        let run = f!(proxy, "ExecutionEnvironment_run", fn(P) -> usize);
+        let a = create(router, tag(b"AAAA"));
+        let b = create(router, tag(b"BBBB"));
+        receive(a, on_event, on_other, 1 as P);
+        receive(b, on_event, on_other, 2 as P);
+        let broadcast = f!(proxy, "BusSocket_broadcast", fn(P, *const u8, usize));
+        let tid = f!(proxy, "BusSocket_broadcastTid", fn(P, u32, *const u8, usize));
+        let send_to = f!(proxy, "BusSocket_sendTo", fn(P, u32, *const u8, usize));
+        println!("run -> {}", run(env));
+        let mut client = connect();
+        broadcast(a, b"hello all".as_ptr(), 9);
+        tid(a, tag(b"BBBB"), b"hello BBBB".as_ptr(), 10);
+        send_to(b, 1, b"hello #1".as_ptr(), 8);
+        println!("sent; run -> {}", run(env));
+        // receive() drains the socket's queue into the callbacks (Unity polls it).
+        receive(a, on_event, on_other, 1 as P);
+        receive(b, on_event, on_other, 2 as P);
+        if let Some(c) = client.as_mut() {
+            use std::io::Write;
+            let cmds = "join test CCCC\nsend test 1 66726f6d2043434343\nsend test all 616c6c\nsend test BBBB 746964\ninput 0 1 0.5 0.5\nbogus\nleave test\n";
+            c.write_all(cmds.as_bytes()).unwrap();
+        }
+        let wait: u64 = std::env::var("HARNESS_WAIT_MS").ok().and_then(|s| s.parse().ok()).unwrap_or(500);
+        let end = std::time::Instant::now() + std::time::Duration::from_millis(wait);
+        let mut i = 0;
+        while std::time::Instant::now() < end {
+            // A burst the proxy's own socket must drain (several per run).
+            if i == 3 { for _ in 0..10 { broadcast(a, b"burst".as_ptr(), 5); } }
+            i += 1;
+            run(env);
+            receive(a, on_event, on_other, 1 as P);
+            receive(b, on_event, on_other, 2 as P);
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        println!("done");
+    }
+}
