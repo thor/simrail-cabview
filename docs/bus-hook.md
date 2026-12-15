@@ -371,7 +371,7 @@ With the real runtime and `wasmtime.dll` copied out of the game
 
 ### Input in the game: test plan (not run yet)
 
-1. Start `simrail-cabview.exe --inject` (or from source `node server/main.mjs
+1. Start `simrail-cabview.exe` with Inject ticked (or from source `node server/main.mjs
    --hook --inject` with `simrail-hook.exe inject --wait`) before SimRail;
    load the Impuls 2 (36WEd) and activate a cab. Open `/` and swipe to the
    DMI.

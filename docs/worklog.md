@@ -102,6 +102,13 @@ backlog.
   the README is product-only, working from source moved to
   [contributing.md](contributing.md) (hook route first, memtap as the older
   one); `mise run serve --hook`.
+- **App window** (`native/cabview-app`, after 0.1.1): `simrail-cabview.exe` is
+  now a small egui window (log, start/stop, URLs with "Open in browser", LAN
+  and Inject settings in `%APPDATA%\simrail-cabview\settings.json`) that runs
+  the Node SEA, renamed `simrail-cabview-cli.exe`, as `start --no-open` in a
+  job object. egui/eframe (glow) over gpui (pre-1.0, heavy) and raw Win32
+  (manifest, DPI, font and layout code for the same window); 5.4 MB, about
+  2 min cold build ([release.md](release.md#the-app-window)).
 - **Starting SimRail for tests**: no launch option picks a scenario or train
   (only `-skipsplashscreen` and `-scene`); the fastest path is the
   "Vehicles tests" tutorial ([game-launch.md](game-launch.md)).

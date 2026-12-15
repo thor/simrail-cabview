@@ -148,7 +148,7 @@ the text only once it is flushed, at the latest when the game quits.
 
 ## Recommended test start flow (today)
 
-1. Inject on start: `simrail-cabview.exe` or `simrail-hook inject --wait`.
+1. Inject on start: `simrail-cabview.exe` (the window) or `simrail-hook inject --wait`.
 2. Run `steam.exe -applaunch 1422130 -skipsplashscreen`.
 3. In the menu, go to Scenarios, then Tutorials, then "Vehicles tests"
    (Żmigród), then start.
