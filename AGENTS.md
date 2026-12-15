@@ -1,13 +1,16 @@
 # AGENTS.md
 
 Runs SimRail's own cab-screen WebAssembly modules outside the game (Node and
-browser), fed with bus traffic captured from the running game. Start with
-[README.md](README.md) for status; the docs below are the source of truth.
+browser), fed with bus traffic captured from the running game.
+[README.md](README.md) is the user-facing overview; keep details out of it.
+The docs below are the source of truth, and this table is their index: add a
+row for each new doc.
 
 ## Read before you work
 
 | Task | Read first |
 |---|---|
+| What works today (detailed status, developer commands) | [docs/status.md](docs/status.md) |
 | Anything touching captures, memtap, instrumented builds or the game install | [docs/capture.md](docs/capture.md) (safety rules, existing captures, memtap on fast rings) |
 | ETCS: evc, dmi, RBC, balises, cohost, evc_replay, mirror | [docs/protocol-etcs.md](docs/protocol-etcs.md) |
 | Cab screens (`pyscreen`, `io`) | [docs/protocol-pyscreen.md](docs/protocol-pyscreen.md) |
@@ -16,6 +19,7 @@ browser), fed with bus traffic captured from the running game. Start with
 | Input into the screens or the game | [docs/input.md](docs/input.md) |
 | Running any CLI (arguments, env vars) | [docs/tools.md](docs/tools.md) |
 | Choosing what to do next | [docs/backlog.md](docs/backlog.md) ("Now" first) |
+| Changing what works (feature lands or breaks) | update [docs/status.md](docs/status.md), and the README's status table if a row changes |
 
 ## Hard rules
 
@@ -97,4 +101,8 @@ Game modules come from `SIMRAIL_SCREENS` (default
 ## Related
 
 Sibling repo `simrail-tscx` (controller, MQTT). Input into the running game
-goes through SimRail's MQTT external input: docs/input.md.
+goes through SimRail's MQTT external input: docs/input.md. Third-party
+projects on the same MQTT interface, linked from the README:
+[SimRail-MQTT](https://github.com/ValeriyRadchenko/SimRail-MQTT) (controllers)
+and [simrail-streamdeck](https://github.com/sohowaty/simrail-streamdeck)
+(Stream Deck plugin).

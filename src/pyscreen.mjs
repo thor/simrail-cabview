@@ -1,5 +1,5 @@
 // Decoder for the "pyscreen" bus socket, which feeds cab displays with train
-// state. Learned from captures (see README):
+// state. Learned from captures (see docs/protocol-pyscreen.md):
 //
 // Every message is a u32 type followed by a body. All offsets below are
 // relative to the body (byte 4 of the message).
