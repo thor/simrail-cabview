@@ -84,59 +84,66 @@ F. **Late joiners lose one-time messages.** The relay's history starts when
 
 ## Next steps
 
-1. **Bigger memtap ring** (optional): a bigger ring in `instrument.mjs` (e.g.
-   8 MiB) for pauses such as GC. `blockRecords()` and the live relay still
-   deliver memtap's ring duplicates of old captures (13 in the 36wed ring of
-   `135454`).
-2. **RBC decoder, field level**: decode packets 3, 44, 68, 88 and the rest of
+1. **RBC decoder, field level**: decode packets 3, 44, 68, 88 and the rest of
    72 in `tools/decode_rbc.mjs`.
-3. **Scripted RBC, beyond cohost's CLI**: the same in the browser page
+2. **Scripted RBC, beyond cohost's CLI**: the same in the browser page
    (`web/cohost.html`), a longer synthetic track (MA extension, speed
    changes), and the level acknowledgement in the script.
-4. **36wed menu pages and radio.** The menu pages (Komunikaty,
+3. **36wed menu pages and radio.** The menu pages (Komunikaty,
    Prędkościomierz, Drzwi, ...) are picked by touch on the in-game screen;
    setting `menuposition` / `menuposition1` in replayed snapshots didn't change
    the page, so the mirrored view may stay on the main page while the cab
-   shows another (needs a capture where the driver changes pages: does it show
-   in `pyscreen`, `io`, or nowhere?). Which radio module (if any) the Impuls's
-   cab runs is unknown: only `36wed`, `dmi` and `evc` are instrumented, and
-   the 36WEd prefabs live in the patched `resources/assets_0001.unity3d.rep`.
-5. **Live relay: remaining in-game checks.** `server/main.mjs --live captures`
-   follows memtap's files (see [browser-view.md](browser-view.md#live-relay)),
-   tested offline with `fake_memtap.mjs` (E186) and `ring_host.mjs` + memtap
-   (DMI), and in the game for the Impuls 2 including a cab reload (item A has
-   the rest). Still to check: E186 with memtap started before and after the
-   cab, and the ETCS DMI's block chosen by its `DMI_` tag.
-6. **Long sessions**: memtap's ring files grow without bound (E186 pyscreen
-   about 160 KB/s, 36wed pyscreen + io ~780 KiB/s); the relay replays at most
-   the last 32 MiB plus the prologue to a new client. A rotating or
-   size-capped memtap output would bound disk use.
-7. **Screen picker follow-ups**: list only the current train's modules (from
-   the live feed instead of `modules=`), tables for more trains, and more than
-   one instance of a module (the 36WEd capture has two DMIs, told apart only
-   by `block`).
-8. **Multi-screen view follow-ups**: route taps from
-   `cabview.onTap(x, y, screen)` to the module, and into the game (item E); merge `web/main.mjs` into the view (start-up is duplicated in
+   shows another (needs a session where the driver changes pages: does it
+   show in `pyscreen`, `io`, or nowhere?). The radio: the hook sees every
+   module now; in the first in-game run one of the Impuls's four cab
+   environments (a `pyscreen` without `io`) carried a little traffic, a
+   candidate. The instance records of item C name it in the next run.
+4. **More than one instance of a module**: the memtap capture `150934` had
+   two DMI instances, and the hook's first run four cab environments with a
+   `pyscreen` each; the picker lists per module and the relay picks the
+   busiest, so choosing a specific instance in the UI (today only
+   `block=<channel>` in the URL) is open. Item C's instance records show how
+   many there really are.
+5. **Multi-screen view follow-ups**: route taps from
+   `cabview.onTap(x, y, screen)` to the module, and into the game (item E);
+   merge `web/main.mjs` into the view (start-up is duplicated in
    `web/guest.mjs`), and test on Safari.
-9. **Tablet polish**: test on a real tablet (fullscreen and wake lock buttons
+6. **Tablet polish**: test on a real tablet (fullscreen and wake lock buttons
    exist, browser-view.md "UI"; wake lock needs a secure page, so it is
    hidden over `http://<pc-ip>`), regions per device.
-10. **Tablet input** ([input.md](input.md)).
-    - Cab screens: buttons are game inputs
-      (`physics_input_traxx_e186/display1_F1`, ...). Next: verify them in
-      SimRail's built-in MQTT external input (`request_topics`), then a
-      server-side MQTT client with an allow-list (design in input.md).
-    - ETCS DMI in the game: through the hook's `input` / `send` (item E).
-11. **Code signing** (no certificate yet): CA certificate, Azure Artifact
-    Signing or SignPath Foundation; see [release.md](release.md#code-signing).
-12. **Start a test session faster** ([game-launch.md](game-launch.md)): the
-    proposed `mise run game:start -- --train 36wed|e186 [--hook]`
-    (`steam.exe -applaunch 1422130 -skipsplashscreen`, the inject loop, and
-    a generated test scenario with the train fixed). Open checks, one game
-    start each: does `-skipsplashscreen` skip the intro; what `-scene`
-    does; does a scenario in `MissionData` show in the menu. Decision for the
-    user: a test scenario has to go into the game install unless
-    `MissionData` loads scenarios.
+7. **Tablet input** ([input.md](input.md)).
+   - Cab screens: buttons are game inputs
+     (`physics_input_traxx_e186/display1_F1`, ...). Next: verify them in
+     SimRail's built-in MQTT external input (`request_topics`), then a
+     server-side MQTT client with an allow-list (design in input.md).
+   - ETCS DMI in the game: through the hook's `input` / `send` (item E).
+8. **Code signing** (no certificate yet): CA certificate, Azure Artifact
+   Signing or SignPath Foundation; see [release.md](release.md#code-signing).
+9. **Start a test session faster** ([game-launch.md](game-launch.md)): the
+   proposed `mise run game:start -- --train 36wed|e186 [--hook]`
+   (`steam.exe -applaunch 1422130 -skipsplashscreen`, the inject loop, and
+   a generated test scenario with the train fixed). Open checks, one game
+   start each: does `-skipsplashscreen` skip the intro; what `-scene`
+   does; does a scenario in `MissionData` show in the menu. Decision for the
+   user: a test scenario has to go into the game install unless
+   `MissionData` loads scenarios.
+
+### The older route: memtap
+
+The hook replaces memtap for live use; these matter only for captures and
+the memtap relay (`mise run live`, `--live`).
+
+10. **Bigger memtap ring** (optional): a bigger ring in `instrument.mjs` (e.g.
+    8 MiB) for pauses such as GC. `blockRecords()` and the live relay still
+    deliver memtap's ring duplicates of old captures (13 in the 36wed ring of
+    `135454`).
+11. **memtap relay checks**: E186 with memtap started before and after the
+    cab, and the ETCS DMI's block chosen by its `DMI_` tag
+    ([browser-view.md](browser-view.md#live-relay)).
+12. **Long sessions**: memtap's ring files grow without bound (E186 pyscreen
+    about 160 KB/s, 36wed pyscreen + io ~780 KiB/s); the relay replays at most
+    the last 32 MiB plus the prologue to a new client. A rotating or
+    size-capped memtap output would bound disk use.
 
 ## Known issues
 
