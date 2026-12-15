@@ -17,7 +17,7 @@ import { WebGLRenderer } from './renderer.mjs';
 import { startGuest, guestStatus } from './guest.mjs';
 import { serverFeeds, isLiveFeed } from './feed.mjs';
 import { gameTap, sendGameTap } from './input.mjs';
-import { DEFAULT_MODULE, feedUrlFor, parseSelection, selectionText, trainScreens, fetchLoaded } from './screens.mjs';
+import { DEFAULT_MODULE, feedUrlFor, parseSelection, selectionText, followTrain, trainScreens, fetchLoaded } from './screens.mjs';
 import { hydrateIcons } from './icons.mjs';
 import { attachGestures, clientToRegion } from './swipe.mjs';
 import { fixedScale, deviceSize, frameFor } from './fit.mjs';
@@ -43,23 +43,25 @@ if (!auto && !q.get('screens') && !q.get('module')) await toPicker();
 let train = '';
 if (auto) {
   hydrateIcons();
+  // followTrain()'s state outlives this page's reloads, so shown modules stay shown.
+  let state = JSON.parse(sessionStorage.getItem('cabview.train') ?? 'null');
+  const follow = l => {
+    state = followTrain(state, l, Date.now());
+    sessionStorage.setItem('cabview.train', JSON.stringify(state));
+    return trainScreens(state.shown);
+  };
   for (;;) {
     const l = await fetchLoaded();
     if (l?.hook === false) await toPicker(); // no hook relay: nothing names the train
-    if ((train = trainScreens(l))) break;
+    if (l && (train = follow(l))) break;
     const st = feedState({ live: true, started: true, error: !l ? 'Failed to fetch' : l.late ? 'waiting for game: hook late' : l.connected ? 'waiting for game: no channel' : 'waiting for game' });
     setPill($('conn'), st);
     setNotice($('notice'), st);
     await new Promise(r => setTimeout(r, 2000));
   }
-  let next = train;
-  // Two polls in a row (2-4 s) so a cab end going briefly quiet doesn't reload.
   setInterval(async () => {
     const l = await fetchLoaded();
-    if (!l) return;
-    const now = trainScreens(l);
-    if (now !== train && now === next) { const u = new URL(location.href); u.searchParams.delete('at'); location.replace(u); }
-    next = now;
+    if (l && follow(l) !== train) { const u = new URL(location.href); u.searchParams.delete('at'); location.replace(u); }
   }, 2000);
 }
 const selection = parseSelection(train || (q.get('screens') ?? `${q.get('module') ?? DEFAULT_MODULE}:${q.get('region') ?? 'full'}`));
