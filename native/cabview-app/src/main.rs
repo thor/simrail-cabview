@@ -71,7 +71,7 @@ impl Status {
             self.lan_urls.push(u.trim().into());
         } else if line.starts_with("hook: connected to") {
             self.game = "hooked: the screens follow the game";
-        } else if line.starts_with("hook: injected") || line.starts_with("hook: already injected") {
+        } else if line.starts_with("hook: injected") || line.starts_with("hook: already loaded") {
             self.game = "SimRail found, hook attached; waiting for its stream";
         } else if line.starts_with("hook: connection closed") || line.starts_with("hook: SimRail closed") {
             self.game = WAITING;
