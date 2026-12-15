@@ -164,6 +164,74 @@ node server/main.mjs --live captures               # follows the newest session
   capture in real time (E186), and `tools/ring_host.mjs` + `memtap.ps1
   -ProcessId` run the real capture path on dmi + evc (see [capture.md](capture.md#offline-test-of-the-capture-path)).
 
+### From the proxy DLL (`--hook`)
+
+`node server/main.mjs --hook [host:port] [--inject]` (default
+`127.0.0.1:8765`) feeds `/feed/live` from the proxy runtime DLL's stream
+([bus-hook.md](bus-hook.md)) instead of memtap's files: no instrumented
+module, no memtap. Pages are unchanged (`feed=live`, the default). `--live`
+and `--hook` exclude each other. Code: `server/hook-stream.mjs`.
+
+- **Connection:** the relay connects at start and retries every 2 s while
+  the DLL isn't up (game not started) and after it goes away; until then
+  `/feed/live` answers 404 `waiting for game: ...`, which the page shows in
+  its status line while it polls `/feed/live/blocks` and reloads once a
+  channel is there. A dropped connection ends every stream the same way.
+- **Translation** (`HookTranslator`): the DLL records each message once, at
+  its send. For the page's module the relay takes its channels and own tags
+  in the order the module opens its sockets, which are the fresh guest's
+  socket handles 1, 2, ... (`MODULE_SOCKETS`): `dmi` = `evc_dmi`/`DMI_`;
+  `traxx_renderer`, `36wed`, `dragon2` = `pyscreen`/`DIS_`, `io`/`PNL_`;
+  other modules `pyscreen`/`DIS_`. A message becomes a received record
+  (kind 3) on that socket if it is a broadcast from another peer, a
+  broadcast_tid to the own tag, or a send_to the module's index. The index
+  is learned from the first message sent with the own tag on the first
+  channel; until then a send_to any index that hasn't sent with another tag
+  counts. The hook sees no joins, so a join (kind 1) is synthesized before
+  a sender's first message (the DMI only accepts an `EVC_` peer that
+  joined).
+- **Channel choice:** the newest channel with the module's first channel
+  name; `io` is the first `io` opened after that `pyscreen`, else the
+  newest. `block=<channel id>` pins the channel, `block=<id>:<index>` also
+  the module's index (e.g. `dmi.block=4:13` for one of two DMIs on one
+  `evc_dmi`). `/feed/live/blocks` lists the channels (id, name, open order,
+  message count, history bytes) and the pick.
+- **Late join:** per `pyscreen`, `io` and `evc_dmi` channel the relay keeps
+  the first 256 KiB of messages (schema, ETCS join burst, like memtap's
+  prologue) and the last 32 MiB. A client gets them translated in time
+  order with only the last pyscreen snapshot per socket, then the live edge
+  (kind 9), then live records. The history starts when the relay connects:
+  start the server before loading the cab, or the schema and the EVC's
+  on-join commands are missing.
+- **Takeover:** a stream ends when one of its channels is reopened (the DLL
+  reuses an id for a new router), or when a newer channel would be picked
+  and its own has been quiet for 3 s (cab reloaded).
+- **Commands:** `POST /hook/cmd` with `--inject`: the body is one or more
+  command lines (`join`, `send`, `leave`, `input`, bus-hook.md), forwarded
+  to the DLL as they are. Only from this computer unless `--lan`; the
+  request needs an `X-Cabview` header (a cross-site page can't send one
+  without a preflight, which the server doesn't answer). 202 queued, 400
+  not a command, 403 not allowed, 503 not connected.
+
+  ```powershell
+  curl.exe -X POST -H "X-Cabview: 1" --data-binary "send evc_dmi EVC_ 6869" http://127.0.0.1:8080/hook/cmd
+  ```
+- **Testing without the game:** `tools/fake_hook.mjs` serves capture blocks
+  as hook records. Checked (2026-12-15, headless Edge): the DMI and
+  `36wed:main` render live and after a late join from
+
+  ```powershell
+  node server/main.mjs --hook 127.0.0.1:8777 --inject --port 8091
+  node tools/fake_hook.mjs C:\Users\nitro\Repositories\simrail-cabview\captures\20261203-150934 --block 1ded8aaa270@490000 --block 1dc7d8190d0-2@5100000 --port 8777
+  # http://127.0.0.1:8091/web/view.html?screens=36wed:main,dmi:dmi
+  ```
+
+  and the relay against the real DLL in the offline harness (bus-hook.md).
+- **Not solved:** several instances of one module are told apart only by
+  channel id and index (`block`), the DLL doesn't say which instance owns
+  which channel; two pyscreen screens on one `pyscreen` channel would both
+  get every send_to while their index is unknown.
+
 ## Network and safety
 
 The server binds to **127.0.0.1**. `--lan` binds to all interfaces so a
@@ -188,8 +256,9 @@ refuses anything outside its root; module names must match `[a-z0-9_]+`.
 | `/game/manifest/<name>` | files the module reads during start-up, found by a dry run in Node (`server/assets.mjs`) |
 | `/game/file/<name>/<path>` | a module file from its roots (`res/`, or `etcs/` first for dmi/evc) |
 | `/feed/capture?block&from&to&speed&loop` | one capture block's received records as a paced tap-record stream (`server/capture-stream.mjs`) |
-| `/feed/live?block&module` | the live block's history, then its new records as memtap writes them (`server/live-stream.mjs`) |
-| `/feed/live/blocks?block&module` | JSON: the followed session, its blocks (`tags` from open records, size, mtime) and the block `/feed/live` would pick |
+| `/feed/live?block&module` | the live block's history, then its new records as memtap writes them (`server/live-stream.mjs`); with `--hook`, the module's channels from the DLL (`server/hook-stream.mjs`) |
+| `/feed/live/blocks?block&module` | JSON: the followed session, its blocks (`tags` from open records, size, mtime) and the block `/feed/live` would pick; with `--hook`: connection, channels and the pick |
+| `POST /hook/cmd` | with `--hook --inject`: command lines for the DLL |
 | `/feed/default` | JSON `{ feed, live, capture }`: the feed of pages without `feed` (`live` unless only `--capture`), and which feeds the server has |
 | `/web/...`, `/src/...` | the pages and the shared host code |
 | `/` | redirect to `/web/picker.html` (query kept: `/?feed=capture`) |

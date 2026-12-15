@@ -1,0 +1,197 @@
+// Hook relay: feeds the browser from the proxy runtime DLL's stream
+// (docs/bus-hook.md) instead of memtap's files. The DLL records every bus
+// message once, at its send (kind 5/6/7, sock = channel id, peer = sender,
+// data = u32 target + payload); a page wants one module's received events on
+// the socket handles its fresh guest will have (kind 1 join, 3 message), as
+// memtap delivered them. HookTranslator does that conversion; HookRelay keeps
+// the connection to the DLL and a bounded history per channel for late joins.
+import { connect } from 'node:net';
+import { TapStreamParser, peerParts, LIVE_EDGE } from '../src/tap.mjs';
+import { isPyscreenSnapshot } from '../src/host/feed.mjs';
+
+const tagOf = s => new DataView(new TextEncoder().encode(s).buffer).getUint32(0);
+const PY = ['pyscreen', tagOf('DIS_')], IO = ['io', tagOf('PNL_')];
+// [channel, own tag] per socket, in the order the module opens them: the
+// fresh guest's handles are 1, 2, ... in that order (BaseAbi.open), as in the
+// game (capture open records: 36wed pyscreen = 1, io = 2; dmi evc_dmi = 1).
+// Modules not listed are pyscreen-only screens (docs/architecture.md).
+export const MODULE_SOCKETS = { dmi: [['evc_dmi', tagOf('DMI_')]], traxx_renderer: [PY, IO], '36wed': [PY, IO], dragon2: [PY, IO] };
+export const socketsOf = module => MODULE_SOCKETS[module] ?? [PY];
+const HISTORY_CHANNELS = new Set(['pyscreen', 'io', 'evc_dmi']);
+const SENDS = new Set([5, 6, 7]);
+const INSTANCES = 255;
+
+// One module's view of the hook stream. socks: Map channel id -> { sock, tag }
+// (the module's own tag on it). index: the module's peer index on the first
+// socket's channel, if known; otherwise learned from the first message sent
+// with the own tag there. Per hook record, push() returns the received
+// records the module would get: a synthesized join for every sender it hasn't
+// seen yet (the hook sees no joins; the DMI only accepts an EVC_ peer that
+// joined), then the message if it reaches the module: a broadcast from
+// another peer, a broadcast_tid to its tag, a send_to its index. While the
+// index is unknown, a send_to any index that hasn't sent with another tag
+// counts as ours (with two DMIs on one channel, both get the EVC's join burst).
+export class HookTranslator {
+  constructor(socks, { index } = {}) {
+    this.socks = socks;
+    this.index = new Map([...socks.keys()].map(id => [id, undefined]));
+    if (index !== undefined) this.index.set([...socks.keys()][0], index);
+    this.joined = new Map([...socks.keys()].map(id => [id, new Set()]));
+    this.others = new Map([...socks.keys()].map(id => [id, new Set()])); // indices sending with another tag
+  }
+
+  push(r) {
+    const s = this.socks.get(r.sock);
+    if (!s || !SENDS.has(r.kind) || r.data.length < 4) return [];
+    const { tag, index } = peerParts(r.peer);
+    const target = new DataView(r.data.buffer, r.data.byteOffset, 4).getUint32(0, true);
+    let mine = this.index.get(r.sock);
+    if (tag === s.tag && mine === undefined) this.index.set(r.sock, mine = index);
+    if (tag === s.tag && index === mine) return [];
+    if (tag !== s.tag) this.others.get(r.sock).add(index);
+    const out = [];
+    const joined = this.joined.get(r.sock), key = String(r.peer);
+    if (!joined.has(key)) {
+      joined.add(key);
+      out.push({ sock: s.sock, kind: 1, timer: r.timer, peer: r.peer, data: new Uint8Array() });
+    }
+    const reaches = r.kind === 6 || (r.kind === 7 && target === s.tag) ||
+      (r.kind === 5 && (mine === undefined ? !this.others.get(r.sock).has(target) : target === mine));
+    if (reaches) out.push({ sock: s.sock, kind: 3, timer: r.timer, peer: r.peer, data: r.data.subarray(4) });
+    return out;
+  }
+}
+
+// Channels for a module: Map id -> { sock, tag }, or null if its first
+// channel isn't there. `block` (the page's parameter) pins it: `<id>` or
+// `<id>:<index>`. Otherwise the newest channel of that name (cab reloaded,
+// several instances); further channels (io) take the first of their name
+// opened after the first one, else the newest.
+export function pickChannels(channels, module, block) {
+  const [pin, index] = (block ?? '').split(':');
+  const named = name => [...channels.values()].filter(c => c.name === name).sort((a, b) => a.seq - b.seq);
+  const [[first, firstTag], ...rest] = socketsOf(module);
+  const main = pin ? channels.get(Number(pin)) : named(first).at(-1);
+  if (!main || main.name !== first) return null;
+  const socks = new Map([[main.id, { sock: 1, tag: firstTag }]]);
+  rest.forEach(([name, tag], i) => {
+    const all = named(name), c = all.find(c => c.seq > main.seq) ?? all.at(-1);
+    if (c) socks.set(c.id, { sock: i + 2, tag });
+  });
+  return { socks, index: index ? Number(index) : undefined, main };
+}
+
+// The connection to the DLL, kept up (retries every `retry` ms while the game
+// isn't running), and per channel: name, seq (open order), raw send records:
+// `head` (the first headBytes, like memtap's prologue: schema, join burst)
+// and `tail` (the last tailBytes). Channel ids belong to one connection: a
+// reconnect starts from the DLL's snapshot again.
+export class HookRelay {
+  channels = new Map();
+  connected = false;
+  #seq = 0;
+  #subs = new Set();
+  #socket;
+
+  constructor({ host = '127.0.0.1', port = 8765, retry = 2000, headBytes = 256 << 10, tailBytes = 32 << 20, log = console.log } = {}) {
+    Object.assign(this, { host, port, retry, headBytes, tailBytes, log });
+  }
+
+  start() {
+    const parser = new TapStreamParser();
+    const s = this.#socket = connect(this.port, this.host);
+    s.on('connect', () => { this.connected = true; this.log(`hook: connected to ${this.host}:${this.port}`); });
+    s.on('data', chunk => { for (const r of parser.push(chunk)) this.add(r); });
+    s.on('error', () => {});
+    s.on('close', () => {
+      if (this.connected) this.log('hook: connection closed; waiting for the game');
+      this.connected = false;
+      this.channels.clear();
+      for (const f of this.#subs) f(null);
+      if (!this.stopped) setTimeout(() => this.start(), this.retry).unref();
+    });
+    return this;
+  }
+
+  stop() { this.stopped = true; this.#socket?.destroy(); }
+
+  // One command line to the DLL (join/send/leave/input); false if not connected.
+  command(line) {
+    if (!this.connected) return false;
+    this.#socket.write(line + '\n');
+    return true;
+  }
+
+  // A record from the DLL (exported for tests and the fake).
+  add(r) {
+    if (r.sock === INSTANCES) return;
+    if (r.kind === 8) {
+      // A new channel, or a new router at a reused id: its history starts over.
+      const name = new TextDecoder().decode(r.data);
+      this.channels.set(r.sock, { id: r.sock, name, seq: ++this.#seq, head: [], headBytes: 0, tail: [], tailBytes: 0, count: 0, last: 0 });
+    } else {
+      const c = this.channels.get(r.sock);
+      if (!c) return;
+      c.count++;
+      c.last = Date.now();
+      if (HISTORY_CHANNELS.has(c.name)) {
+        if (c.headBytes + r.data.length <= this.headBytes) { c.head.push(r); c.headBytes += r.data.length; } else {
+          c.tail.push(r);
+          c.tailBytes += r.data.length;
+          let drop = 0;
+          while (c.tailBytes > this.tailBytes) c.tailBytes -= c.tail[drop++].data.length;
+          if (drop) c.tail.splice(0, drop);
+        }
+      }
+    }
+    for (const f of this.#subs) f(r);
+  }
+
+  // f(record) for every record from now on, f(null) on disconnect; returns unsubscribe.
+  subscribe(f) { this.#subs.add(f); return () => this.#subs.delete(f); }
+}
+
+// One module's received records from the relay, like liveTapStream(): the
+// translated history (head and tail of its channels in time order, only the
+// last pyscreen snapshot per socket), the live edge, then live records. Ends
+// when the connection drops, one of its channels is reopened, or a newer
+// channel would be picked and its own has been quiet for `idle` ms.
+export async function* hookTapStream(relay, pick, { module, block, signal, idle = 3000, batch = 2000 } = {}) {
+  const { socks, index, main } = pick;
+  const t = new HookTranslator(socks, { index });
+  const queue = [];
+  let wake = () => {}, ended = false;
+  const unsub = relay.subscribe(r => {
+    if (r === null || (r.kind === 8 && socks.has(r.sock))) ended = true;
+    else if (socks.has(r.sock)) queue.push(r);
+    wake();
+  });
+  const onAbort = () => { ended = true; wake(); };
+  signal?.addEventListener('abort', onAbort);
+  try {
+    const raw = [...socks.keys()].flatMap(id => { const c = relay.channels.get(id); return [...c.head, ...c.tail]; })
+      .sort((a, b) => (a.timer < b.timer ? -1 : a.timer > b.timer ? 1 : 0));
+    const past = raw.flatMap(r => t.push(r));
+    const lastSnapshot = new Map();
+    past.forEach((r, i) => isPyscreenSnapshot(r) && lastSnapshot.set(r.sock, i));
+    const keep = new Set(lastSnapshot.values());
+    const catchUp = past.filter((r, i) => !isPyscreenSnapshot(r) || keep.has(i));
+    for (let i = 0; i < catchUp.length; i += batch) yield catchUp.slice(i, i + batch);
+    yield [{ sock: 0, kind: LIVE_EDGE, timer: catchUp.at(-1)?.timer ?? 0n, peer: 0n, data: new Uint8Array() }];
+
+    let asked = 0;
+    while (!ended) {
+      const recs = queue.splice(0).flatMap(r => t.push(r));
+      if (recs.length) yield recs;
+      if (Date.now() - main.last > idle && Date.now() - asked > 1000) {
+        asked = Date.now();
+        if (pickChannels(relay.channels, module, block)?.main !== main) return;
+      }
+      // Woken by a record, or after a second to check for a newer channel.
+      if (!queue.length && !ended) await new Promise(r => { wake = r; setTimeout(r, 1000); });
+    }
+  } finally {
+    unsub();
+    signal?.removeEventListener('abort', onAbort);
+  }
+}

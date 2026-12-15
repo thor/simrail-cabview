@@ -1,0 +1,78 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { peerOf, peerParts, LIVE_EDGE } from '../src/tap.mjs';
+import { tagName } from '../src/host/bus.mjs';
+import { HookTranslator, HookRelay, pickChannels, hookTapStream } from './hook-stream.mjs';
+
+const tag = s => new DataView(new TextEncoder().encode(s).buffer).getUint32(0);
+const DMI = tag('DMI_'), EVC = tag('EVC_');
+// A hook record: kind 5 send_to / 6 broadcast / 7 broadcast_tid on channel `sock`.
+const send = (sock, kind, from, target, text, timer = 0) => {
+  const payload = new TextEncoder().encode(text), data = new Uint8Array(4 + payload.length);
+  new DataView(data.buffer).setUint32(0, target, true);
+  data.set(payload, 4);
+  return { sock, kind, timer: BigInt(timer), peer: peerOf(...from), data };
+};
+const open = (sock, name) => ({ sock, kind: 8, timer: 0n, peer: 0n, data: new TextEncoder().encode(name) });
+const show = recs => recs.map(r => {
+  const { tag, index } = peerParts(r.peer);
+  return r.kind === 1 ? `${r.sock} join ${tagName(tag)}${index}` : `${r.sock} ${tagName(tag)}${index}: ${new TextDecoder().decode(r.data)}`;
+});
+const dmi = (opts) => new HookTranslator(new Map([[4, { sock: 1, tag: DMI }]]), opts);
+
+test('translation: what a DMI receives, on its socket, after a synthesized join', () => {
+  const t = dmi();
+  const out = [
+    send(4, 7, [EVC, 5], DMI, 'json(a)'),     // broadcast_tid DMI_: ours
+    send(4, 7, [EVC, 5], EVC, 'nope'),        // to another tag
+    send(9, 7, [EVC, 5], DMI, 'other channel'),
+    send(4, 7, [DMI, 6], EVC, 'Start()'),     // our own send: learns index 6
+    send(4, 5, [EVC, 5], 6, 'setSerie(x)'),   // send_to us
+    send(4, 5, [EVC, 5], 7, 'to the other DMI'),
+    send(4, 6, [DMI, 7], 0, 'bcast'),         // another DMI's broadcast
+    send(4, 6, [DMI, 6], 0, 'own bcast'),
+  ].flatMap(r => t.push(r));
+  assert.deepEqual(show(out), ['1 join EVC_5', '1 EVC_5: json(a)', '1 EVC_5: setSerie(x)', '1 join DMI_7', '1 DMI_7: bcast']);
+});
+
+test('translation: while the own index is unknown, send_to any index that is not another tag\'s', () => {
+  const t = dmi();
+  const out = [
+    send(4, 7, [EVC, 5], DMI, 'json'),
+    send(4, 5, [EVC, 5], 12, 'to 12'),
+    send(4, 5, [DMI, 12], 5, 'to the EVC'),   // learns 12
+    send(4, 5, [EVC, 5], 13, 'to 13'),
+  ].flatMap(r => t.push(r));
+  assert.deepEqual(show(out), ['1 join EVC_5', '1 EVC_5: json', '1 EVC_5: to 12']);
+  assert.deepEqual(show(dmi({ index: 13 }).push(send(4, 5, [EVC, 5], 12, 'x'))), ['1 join EVC_5']);
+});
+
+test('pickChannels: socket order, newest channel, io after its pyscreen, block pin', () => {
+  const r = new HookRelay();
+  for (const [id, name] of [[0, 'pyscreen'], [1, 'io'], [2, 'evc_dmi'], [3, 'pyscreen'], [4, 'io'], [5, 'evc_dmi']]) r.add(open(id, name));
+  const socks = p => [...p.socks].map(([id, s]) => `${id}->${s.sock}:${tagName(s.tag)}`);
+  assert.deepEqual(socks(pickChannels(r.channels, '36wed')), ['3->1:DIS_', '4->2:PNL_']);
+  assert.deepEqual(socks(pickChannels(r.channels, 'koliber')), ['3->1:DIS_']);
+  assert.deepEqual(socks(pickChannels(r.channels, 'dmi')), ['5->1:DMI_']);
+  assert.deepEqual(socks(pickChannels(r.channels, '36wed', '0')), ['0->1:DIS_', '1->2:PNL_']);
+  assert.equal(pickChannels(r.channels, 'dmi', '2:13').index, 13);
+  assert.equal(pickChannels(r.channels, 'dmi', '0'), null);
+  assert.equal(pickChannels(new HookRelay().channels, 'dmi'), null);
+});
+
+test('hook stream: history (last snapshot only), live edge, live records, end on reopen', async () => {
+  const r = new HookRelay({ headBytes: 12 });
+  const snap = n => { const d = new Uint8Array(8); d[0] = 2; d[4] = n; return d; }; // pyscreen type 2
+  const SRC = tag('SRC_'), DIS = tag('DIS_');
+  const py = (payload, timer) => { const data = new Uint8Array(4 + payload.length); new DataView(data.buffer).setUint32(0, DIS, true); data.set(payload, 4); return { sock: 0, kind: 7, timer: BigInt(timer), peer: peerOf(SRC, 1), data }; };
+  r.add(open(0, 'pyscreen'));
+  r.add(py(new Uint8Array([1, 0, 0, 0]), 1)); // schema (head)
+  for (let i = 0; i < 3; i++) r.add(py(snap(i), 2 + i));
+  const seen = [];
+  const stream = hookTapStream(r, pickChannels(r.channels, '36wed'), { module: '36wed' });
+  for await (const batch of stream) {
+    for (const x of batch) seen.push(x.kind === LIVE_EDGE ? 'edge' : x.kind === 1 ? 'join' : `${x.data[0]}/${x.data[4] ?? '-'}`);
+    if (seen.at(-1) === 'edge') { r.add(py(snap(9), 9)); setTimeout(() => r.add(open(0, 'pyscreen')), 10); }
+  }
+  assert.deepEqual(seen, ['join', '1/-', '2/2', 'edge', '2/9']);
+});
