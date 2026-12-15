@@ -28,7 +28,7 @@ row for each new doc.
 - Commit only code and docs. Game modules, assets and capture data stay out of
   git (`captures/` and `build/` are gitignored).
 - Treat the game install as read-only. Capturing is the one exception:
-  `tools/swap-module.ps1` replaces game files, single player only, and every
+  `tools/swap-module.ps1` replaces game files, and every
   swap ends with `swap-module.ps1 -Module <m> -Restore` (`mise run live`
   restores on exit; `mise run live:restore` after a killed run). Swapping
   while the game runs is fine (a cab loads its modules when it is loaded).
