@@ -17,6 +17,7 @@ row for each new doc.
 | Host core, module layout, data flow | [docs/architecture.md](docs/architecture.md), then [docs/host-abi.md](docs/host-abi.md) |
 | Browser view, server, live relay | [docs/browser-view.md](docs/browser-view.md) |
 | Input into the screens or the game | [docs/input.md](docs/input.md) |
+| Tapping all bus traffic / injecting in the game (proxy runtime DLL, display inventory of all 11 modules) | [docs/bus-hook.md](docs/bus-hook.md) |
 | Running any CLI (arguments, env vars) | [docs/tools.md](docs/tools.md) |
 | Choosing what to do next | [docs/backlog.md](docs/backlog.md) ("Now" first; open work only: a finished item moves to docs/worklog.md) |
 | What was already done, and its key results | [docs/worklog.md](docs/worklog.md) |
