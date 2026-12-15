@@ -19,23 +19,23 @@ tablet is what the cab shows.
 - **Nothing shipped from SimRail.** Modules and assets load from your own
   install; this repo holds only the code that hosts them.
 
-> Work in progress. The live mirror runs in the game for the Impuls 2; other
-> trains work from recorded sessions or not yet, and input back into the game
-> isn't there yet. See [Status](#status).
+> Early and experimental. The live mirror works in the game for the Impuls 2
+> (main display and ETCS DMI), without changing any game files. Other trains
+> aren't set up yet, and touch doesn't reach the game yet. See
+> [Status](#status).
 
 ## How it works
 
 ```
-SimRail (cab loaded) ──▶ instrumented screen module ──▶ memtap (reads memory)
-                                                             │
-tablet browser ◀── WebGL ◀── local server ◀── recorded bus traffic
-                    (the same screen module, running in the browser)
+SimRail ──▶ simrail-cabview listens in on what the cab screens receive
+                    │
+tablet browser ◀── the same screens, redrawn by the game's own modules
 ```
 
-A cab screen in SimRail is a WebAssembly module that talks to the train over
-message buses. simrail-cabview records that traffic from the running game
-(read-only) and feeds it into a second copy of the same module, in Node or in
-your browser. Details: [docs/architecture.md](docs/architecture.md).
+Each cab screen in SimRail is a small program that the train feeds with data.
+simrail-cabview attaches to the running game, passes that same data to a second
+copy of the screen in your browser, and lets it draw. Details:
+[docs/architecture.md](docs/architecture.md).
 
 ## Install
 
@@ -81,11 +81,11 @@ Recording new sessions swaps game files for a while; follow
 
 | | |
 |---|---|
-| Live mirror | Runs in the game (Impuls 2); latency on a real tablet not measured yet |
+| Live mirror | Works in the game for the Impuls 2 (main display and DMI), no game files changed; tablet latency not measured yet |
 | ETCS DMI | Mirrors the in-game DMI, Full Supervision included |
 | ETCS sandbox | Real EVC + DMI offline, up to Level 2 / FS |
 | Touch | In the browser; not yet back into the game |
-| Every display, input back into the game | Hook attached to the running game: first in-game run works for the Impuls 2 (main display + DMI); input back into the game not yet tried ([docs/bus-hook.md](docs/bus-hook.md)) |
+| Other trains | Most of their screens draw offline; not yet set up for the live mirror |
 
 ### Tested
 
@@ -93,7 +93,7 @@ Every train in SimRail that has screen modules, and how far each one works.
 
 | Train | Screen | Recorded in game | Renders (Node, browser) | Live in game |
 |---|---|---|---|---|
-| Impuls 2 (36WEd) | Main display (`36wed`) | ✅ | ✅ main page; menu pages not followed yet | ✅ with pauses ([backlog D](docs/backlog.md)) |
+| Impuls 2 (36WEd) | Main display (`36wed`) | ✅ | ✅ main page; menu pages not followed yet | ✅ |
 | Impuls 2 (36WEd) | ETCS DMI (`dmi` + `evc`) | ✅ | ✅ up to Level 2 / FS | ✅ |
 | E186 (Traxx); also EU43, likely BR285 | Main, speedometer, radio (`traxx_renderer`) | ✅ (E186) | ✅ | not yet |
 | E186, BR285 (likely), ED250, Dragon2 | ETCS DMI (same `dmi` + `evc` as the Impuls 2) | ❌ | not tested | ❌ |
