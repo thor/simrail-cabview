@@ -1,12 +1,18 @@
-// simrail-cabview.exe: the user-facing launcher (a Node single executable,
-// built by release/build.mjs; also runs as `node release/cli.mjs` in a checkout).
+// simrail-cabview-cli.exe: the server and the hook injector behind the app
+// window (native/cabview-app), and the command line (a Node single
+// executable, built by release/build.mjs; also runs as `node release/cli.mjs`
+// in a checkout).
 //
-//   simrail-cabview                 serve, open the browser, hook into SimRail whenever it runs (no game file changes)
-//   simrail-cabview --inject        the same, and the browser's DMI taps go to the game (server --inject)
-//   simrail-cabview install         alternative: install the hook into SimRail as a file
-//   simrail-cabview uninstall       put the original file back
-//   simrail-cabview serve [args]    run the server only; args go to server/main.mjs (default feed --hook)
-//   simrail-cabview --version
+//   simrail-cabview-cli             serve, open the browser, hook into SimRail whenever it runs (no game file changes)
+//   simrail-cabview-cli start [--inject] [--lan] [--port N] [--no-open] [--no-attach] [server args]
+//                                   the same with options (the window runs `start --no-open`);
+//                                   --inject: the browser's DMI taps go to the game (server --inject);
+//                                   --no-attach: no injecting (tests, or with --capture)
+//   simrail-cabview-cli --inject    = start --inject
+//   simrail-cabview-cli install     alternative: install the hook into SimRail as a file
+//   simrail-cabview-cli uninstall   put the original file back
+//   simrail-cabview-cli serve [args] run the server only; args go to server/main.mjs (default feed --hook)
+//   simrail-cabview-cli --version
 //
 // --game <SimRail folder> (or SIMRAIL_DIR) skips the Steam lookup.
 import { isSea } from 'node:sea';
@@ -30,18 +36,21 @@ const PROXY = join(BIN, isSea() ? 'simrail_hook.dll' : 'libsimrailwasmruntime.dl
 const INJECTOR = join(BIN, 'simrail-hook.exe');
 const FEEDS = ['--hook', '--live', '--capture'];
 
-const USAGE = `simrail-cabview ${VERSION}: SimRail's cab screens in your browser.
+const USAGE = `simrail-cabview-cli ${VERSION}: SimRail's cab screens in your browser.
+(simrail-cabview.exe is the window; this is the same without it.)
 
-  simrail-cabview                 start the server, open the browser, and hook into SimRail
+  simrail-cabview-cli             start the server, open the browser, and hook into SimRail
                                   whenever it runs (no game file is changed)
-  simrail-cabview --inject        the same, and taps on the ETCS screen (DMI) in the browser
-                                  act in the game (experimental)
-  simrail-cabview install         alternative: install the hook into SimRail as a file
+  simrail-cabview-cli start [--inject] [--lan] [--port 8080] [--no-open]
+                                  the same with options: --inject: taps on the ETCS screen (DMI)
+                                  in the browser act in the game (experimental); --lan lets a
+                                  tablet on your network connect; --no-open: no browser
+  simrail-cabview-cli install     alternative: install the hook into SimRail as a file
                                   (SimRail must be closed)
-  simrail-cabview uninstall       remove that file again (puts the game's original back)
-  simrail-cabview serve [--lan] [--port 8080]
-                                  start the server only; --lan lets a tablet on your network connect
-  simrail-cabview --version
+  simrail-cabview-cli uninstall   remove that file again (puts the game's original back)
+  simrail-cabview-cli serve [--lan] [--port 8080]
+                                  start the server only (follows a hook already in the game)
+  simrail-cabview-cli --version
 
   --game <folder>                 the SimRail folder, if it isn't found in your Steam libraries`;
 
@@ -62,14 +71,14 @@ async function locateGame(given) {
 }
 
 function friendly(e) {
-  if (e.code === 'EPERM' || e.code === 'EACCES') return `${e.message}\nWindows refused the change. Run simrail-cabview as administrator (right-click > Run as administrator).`;
+  if (e.code === 'EPERM' || e.code === 'EACCES') return `${e.message}\nWindows refused the change. Run it as administrator (right-click > Run as administrator).`;
   return e.message;
 }
 
 // The hook step of a double-click: inject into SimRail whenever it runs; no
 // game file changes. Skipped when the hook is installed as a file.
 function startHook(game) {
-  if (hook.proxyInstalled(game)) return console.log('The hook is installed in SimRail as a file ("simrail-cabview uninstall" removes it).\n');
+  if (hook.proxyInstalled(game)) return console.log('The hook is installed in SimRail as a file ("simrail-cabview-cli uninstall" removes it).\n');
   console.log(hook.gameRunning()
     ? 'SimRail is already running: the hook attaches now. Load (or reload) the cab afterwards.\n'
     : 'Start SimRail now; the hook attaches when it starts.\n');
@@ -86,7 +95,7 @@ async function serve(game, args, { open = false } = {}) {
   const lan = values.lan ? Object.values(networkInterfaces()).flat().filter(a => a.family === 'IPv4' && !a.internal && !a.address.startsWith('169.254.')).map(a => a.address) : [];
   console.log(`\nOn this PC: http://127.0.0.1:${port}/`);
   for (const ip of lan) console.log(`On a tablet (same network): http://${ip}:${port}/`);
-  console.log('Close this window or press Ctrl+C to stop.');
+  if (process.stdout.isTTY) console.log('Close this window or press Ctrl+C to stop.');
   if (open) setTimeout(() => spawn('explorer.exe', [`http://127.0.0.1:${port}/`], { detached: true, stdio: 'ignore' }).on('error', () => {}).unref(), 500);
 }
 
@@ -101,12 +110,15 @@ async function main() {
     else rest.push(argv[i]);
   }
   const cmd = argv[0];
-  if (doubleClicked || cmd === '--inject') {
+  if (doubleClicked || cmd === '--inject' || cmd === 'start') {
     console.log(`simrail-cabview ${VERSION}\n`);
     const game = await locateGame(given);
-    if (cmd) console.log('--inject: taps on the ETCS screen in the browser go to the game.\n');
-    await serve(game, cmd ? ['--inject'] : [], { open: true });
-    return startHook(game);
+    const flags = ['--no-open', '--no-attach'];
+    const args = [...(cmd === '--inject' ? ['--inject'] : []), ...rest.filter(a => !flags.includes(a))];
+    if (args.includes('--inject')) console.log('--inject: taps on the ETCS screen in the browser go to the game.\n');
+    await serve(game, args, { open: !rest.includes('--no-open') });
+    if (!rest.includes('--no-attach')) startHook(game);
+    return;
   }
   if (cmd === 'install') {
     const game = await locateGame(given);
