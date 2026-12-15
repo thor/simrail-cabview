@@ -279,13 +279,30 @@ With the real runtime and `wasmtime.dll` copied out of the game
   as Unity does): `early` is named, with its environment in the open record.
   The old 20 ms poll gave `?0x...` there (rerun 2026-12-15).
 
-Not verified, needs the game: injecting into `SimRail.exe` (the injector
-was never run against it), when the game loads the runtime, module traffic through the hooks (modules call
-the same wrappers, RE), `instantiate` and `input` (instantiating a module
-offline failed at `ExecutionEngine_createModule`, which returned null for the
-raw `dmi.wasm`: the format or engine setup Unity uses is not known), that
-Unity finds the proxy and its `_orig` under its plugin search rules, and the
-detour under the game's threads.
+## In the game
+
+Injected mode, Impuls 2 (36WEd), 2026-12-15, `simrail-cabview.exe` from
+`2924247` started before SimRail (`%TEMP%\simrail-hook.log`):
+
+- The runtime loads about 50 s after SimRail starts, before any cab: the hook
+  attached at load (all 7 exports and the 3 cores at the same RVAs as
+  offline) and listened on 8765.
+- `evc_dmi`, `evc_sim` and `rbc_<phone>` are created at runtime load, in the
+  same millisecond (the old 20 ms poll left them `?0x...` in the run before;
+  the load notification names them).
+- Loading the cab creates four environments, each with a `pyscreen` (two also
+  with `io`); only one carries traffic (about 40k messages / 34 MB each on
+  `pyscreen` and `io` within minutes), one a little (228), the rest none.
+- The relay picked that live `pyscreen` + `io` for `36wed` and `evc_dmi`
+  (7.6k messages, both modules' traffic) for `dmi`, with no `block=`.
+- The first run failed only because a stray test process held 8765: the hook
+  gave up its port and dropped everything, and the relay connected to the
+  stray. Fixed by dynamic ports and the hello record.
+
+Not verified yet: proxy (file) mode in the game, `instantiate` and `input`
+(instantiating a module offline failed at `ExecutionEngine_createModule`,
+which returned null for the raw `dmi.wasm`), injection commands in the game,
+other trains, and long sessions under the game's threads.
 
 ## Fallback if the router hooks prove brittle
 
