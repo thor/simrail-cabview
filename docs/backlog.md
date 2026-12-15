@@ -89,7 +89,11 @@ E. **DMI taps into the game: check `tap` in the game.** First runs
    tap also when tapping fast, browser and game DMI show the same entry, the
    pick follows a cab change. `tap` in the game (second run): DMI taps work;
    once a tap moved the game's DMI and not the browser's (the page released
-   one frame after its press; now held 6 frames like the DLL). Impuls 2 cab
+   one frame after its press; not reproduced). Holding the page's tap 6
+   frames like the DLL broke Train data field taps (the relayed EVC answer
+   came before the page's release, which reselected the field); back to a
+   1-frame hold ([input.md](input.md#into-the-game)): check in the game that
+   Length, Brake percentage, Max speed move on in both DMIs. Impuls 2 cab
    screen taps (`tap 36wed`, its menu pages, item 3) are wired the same way
    since then: check them in the game. Open: why the first run's releases were held
    back (all came in one `run()` when the old train was unloaded; not
