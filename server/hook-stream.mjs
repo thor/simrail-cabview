@@ -28,6 +28,21 @@ const INSTANCES = 255;
 const GUESS = [['evc_dmi', ['DMI_']], ['evc_sim', ['SRV_']], ['pyscreen', ['DIS_', 'SRC_']], ['io', ['PNL_']]]
   .map(([name, tags]) => [name, tags.map(tagOf)]);
 const WINDOW = 5000;
+// 36wed's cab messages: Unity raises an id (negative: removed) in this io field
+// for a few messages only (docs/protocol-pyscreen.md, io), so the relay keeps
+// the io messages that carry one apart from the tail, for late pages.
+const ERROR_CODE = 'Physics_Output_General@error_code';
+const MAX_CODES = 256;
+// The float index of `name` in an io schema body (after the type: u32 16, 0, 0, 0,
+// then name offsets from the body, ended by 0), or undefined.
+export function ioIndex(body, name) {
+  const dv = new DataView(body.buffer, body.byteOffset, body.length), want = new TextEncoder().encode(name + '\0');
+  for (let i = 0, at = 16; at + 4 <= body.length; i++, at += 4) {
+    const o = dv.getUint32(at, true);
+    if (!o) return undefined;
+    if (o + want.length <= body.length && want.every((b, k) => body[o + k] === b)) return i;
+  }
+}
 // Messages on a channel in the current and previous WINDOW ms.
 export const activity = (c, now = Date.now()) => now - c.t0 >= 2 * WINDOW ? 0 : now - c.t0 >= WINDOW ? c.n : c.n + c.prev;
 
@@ -142,7 +157,8 @@ export function loadedModules(relay, now = relay.now()) {
 // its sends: schema, start-up commands; dropped at its leave, or, from a DLL
 // without join/leave records, when a new socket with the same tag shows up:
 // the EVC's new socket per cab activation) and `tail` (the rest, the last
-// tailBytes); kept for unnamed channels too until their traffic names them.
+// tailBytes), and on io `codes` (the last message per cab message id: see
+// ERROR_CODE); kept for unnamed channels too until their traffic names them.
 // The DLL's history for a new client (the same per socket, see
 // docs/bus-hook.md) lands in these too, without counting as activity.
 // Channel ids belong to one connection: a
@@ -232,7 +248,7 @@ export class HookRelay {
     if (r.kind === 8) {
       // A new channel, or a new router at a reused id: its history starts over.
       const name = new TextDecoder().decode(r.data);
-      this.channels.set(r.sock, { id: r.sock, name, env: r.peer, seq: ++this.#seq, heads: new Map(), tail: [], tailBytes: 0, count: 0, last: 0, t0: 0, n: 0, prev: 0 });
+      this.channels.set(r.sock, { id: r.sock, name, env: r.peer, seq: ++this.#seq, heads: new Map(), tail: [], tailBytes: 0, codes: [], count: 0, last: 0, t0: 0, n: 0, prev: 0 });
     } else {
       const c = this.channels.get(r.sock);
       if (!c) return;
@@ -250,7 +266,7 @@ export class HookRelay {
         if (guess) {
           this.log(`hook: channel ${c.id} ${c.name} is ${guess[0]} (by its tags)`);
           [c.unnamed, c.name] = [c.name, guess[0]];
-          if (!HISTORY_CHANNELS.has(c.name)) Object.assign(c, { heads: new Map(), tail: [], tailBytes: 0 });
+          if (!HISTORY_CHANNELS.has(c.name)) Object.assign(c, { heads: new Map(), tail: [], tailBytes: 0, codes: [] });
         }
       }
       if (HISTORY_CHANNELS.has(c.name) || c.name.startsWith('?')) this.#keep(c, r);
@@ -264,9 +280,19 @@ export class HookRelay {
       c.heads.delete(p);
       c.tail = c.tail.filter(x => x.peer !== p);
       c.tailBytes = c.tail.reduce((n, x) => n + x.data.length, 0);
+      c.codes = c.codes.filter(x => x.r.peer !== p);
     };
     if (r.kind === JOINED || r.kind === LEFT) this.members = true;
     if (r.kind === LEFT) return gone(r.peer);
+    if ((c.name === 'io' || c.name.startsWith('?')) && SENDS.has(r.kind) && r.data.length >= 8) {
+      const dv = new DataView(r.data.buffer, r.data.byteOffset, r.data.length), type = dv.getUint32(4, true);
+      if (type === 1) c.codeAt = ioIndex(r.data.subarray(8), ERROR_CODE);
+      else if (type === 2 && c.codeAt !== undefined && r.data.length >= 12 + 4 * c.codeAt) {
+        const code = dv.getFloat32(8 + 4 * c.codeAt, true);
+        // Only the latest event per message id matters (raise, then maybe remove); the cap guards against junk ids.
+        if (code) c.codes = [...c.codes.filter(x => Math.abs(x.code) !== Math.abs(code)), { code, r }].slice(-MAX_CODES);
+      }
+    }
     let h = c.heads.get(r.peer);
     if (!h && (r.kind === JOINED || SENDS.has(r.kind))) {
       if (!this.members) {
@@ -289,6 +315,9 @@ export class HookRelay {
     return [...[...c.heads.values()].flatMap(h => h.recs), ...c.tail];
   }
 
+  // A channel's kept io messages that raised or removed a cab message, in time order.
+  codes(id) { return this.channels.get(id).codes.map(x => x.r); }
+
   // Bytes kept for a channel.
   kept(c) { return [...c.heads.values()].reduce((n, h) => n + h.bytes, c.tailBytes); }
 
@@ -301,7 +330,7 @@ export class HookRelay {
 
 // One module's received records from the relay, like liveTapStream(): the
 // translated history (head and tail of its channels in time order, only the
-// last pyscreen snapshot per socket), the live edge, then live records. Ends
+// last pyscreen snapshot per socket, plus io's cab message events), the live edge, then live records. Ends
 // when the connection drops, one of its channels is reopened, or its own has
 // been quiet for `idle` ms and another would be picked (cab reloaded, cab end
 // changed; a channel with traffic is never left, so two busy ones don't flap).
@@ -318,13 +347,24 @@ export async function* hookTapStream(relay, pick, { module, block, signal, idle 
   const onAbort = () => { ended = true; wake(); };
   signal?.addEventListener('abort', onAbort);
   try {
-    const raw = [...socks.keys()].flatMap(id => relay.history(id))
+    // io messages with a cab message code are kept besides the last state, so the
+    // page's module builds the same message list (one guest frame each).
+    const codes = new Set([...socks.keys()].flatMap(id => relay.codes(id)));
+    const raw = [...new Set([...socks.keys()].flatMap(id => relay.history(id)).concat([...codes]))]
       .sort((a, b) => (a.timer < b.timer ? -1 : a.timer > b.timer ? 1 : 0));
-    const past = raw.flatMap(r => t.push(r));
+    const raised = new Set();
+    const past = raw.flatMap(r => {
+      const out = t.push(r);
+      if (codes.has(r)) out.forEach(x => raised.add(x));
+      return out;
+    });
     const lastSnapshot = new Map();
     past.forEach((r, i) => isPyscreenSnapshot(r) && lastSnapshot.set(r.sock, i));
-    const keep = new Set(lastSnapshot.values());
-    const catchUp = past.filter((r, i) => !isPyscreenSnapshot(r) || keep.has(i));
+    // The last snapshots come last, by socket (pyscreen first: 36wed ignores io
+    // codes until it has a pyscreen state), each after its socket's io events.
+    const last = [...lastSnapshot.values()].map(i => past[i]).sort((a, b) => a.sock - b.sock);
+    const events = past.filter(r => raised.has(r) && isPyscreenSnapshot(r) && !last.includes(r));
+    const catchUp = [...past.filter(r => !isPyscreenSnapshot(r)), ...last.flatMap(s => [...events.filter(e => e.sock === s.sock), s])];
     for (let i = 0; i < catchUp.length; i += batch) yield catchUp.slice(i, i + batch);
     yield [{ sock: 0, kind: LIVE_EDGE, timer: catchUp.at(-1)?.timer ?? 0n, peer: 0n, data: new Uint8Array() }];
 

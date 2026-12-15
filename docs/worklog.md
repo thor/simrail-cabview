@@ -72,6 +72,20 @@ backlog.
   seen. `BaseAbi.pump()` now runs a guest frame between two `io` messages:
   at 30 and 20 fps the module acks every code, as in the game (its `PNL_`
   writes match the recording's). Test: `src/host/base_abi.test.mjs`.
+- **36wed messages missing on a late page** (2026-12-16): the game listed
+  "EZT1: Jazda ze stopniem aktywna" (code 107, raised at cab load) and the
+  browser didn't: a page that opens or reloads after a code got only the
+  last `io` state. The hook relay now keeps, per `io` channel, the last
+  message per message id (index of `Physics_Output_General@error_code` from
+  the io schema, at most 256) and serves them before the last `io` state,
+  after the `pyscreen` state: the module ignored the codes until it had a
+  `pyscreen` state (offline: no acks without it, every ack with it). The
+  same 656 s recording rendered offline: a page joining at the end (82 s
+  after the last code, past the ~40 s `io` tail) got codes 107, -65, -67,
+  -105 and lists "Jazda ze stopniem aktywna" like a page that watched
+  live (before: an empty list); one joining at 1366000 (65, 67, 105
+  active) lists the same three as the live one. Test:
+  `server/hook-stream.test.mjs`.
 - **No game wasm in the server** (2026-12-16, backlog item 11 step 1):
   `/game/manifest` and `GameAssets.manifest` (a dry run of the module in Node)
   are gone. `web/files.mjs` fetches each file on first `read_file` with a

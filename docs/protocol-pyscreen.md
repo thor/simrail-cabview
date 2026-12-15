@@ -61,7 +61,10 @@ and outputs, all `broadcast_tid` to the other's tag (hook recording of
   cleared one for good. `BaseAbi.pump()` therefore runs a frame between two
   `io` messages (`ONE_PER_FRAME` in `src/host/base_abi.mjs`). `pyscreen`
   (full snapshots, no short pulses in the same recording) needs no such
-  step.
+  step. The module also ignores codes until it has had a `pyscreen` state.
+  A page that joins late gets, from the hook relay, the last `io` message
+  per message id before the last `io` state, after the `pyscreen` state
+  (browser-view.md, hook relay "Late join").
 - Cruise control: `speed_ctrl_status` (index 120) and `speed_ctrl_value`
   (121) are outputs; touches on the in-game screen (TEMPOMAT page, menu
   pages) reach only the game's module, so the browser's copy stays on its
