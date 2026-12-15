@@ -112,10 +112,16 @@ E. **DMI taps into the game: check `tap` in the game.** First runs
    setting `menuposition` / `menuposition1` in replayed snapshots didn't change
    the page, so the mirrored view may stay on the main page while the cab
    shows another (needs a session where the driver changes pages: does it
-   show in `pyscreen`, `io`, or nowhere?). The radio: the hook sees every
-   module now; in the first in-game run one of the Impuls's four cab
-   environments (a `pyscreen` without `io`) carried a little traffic, a
-   candidate. The instance records of item C name it in the next run.
+   show in `pyscreen`, `io`, or nowhere?). Since the 36wed taps (item E) the
+   browser's page follows when the pages are tapped in the browser; touches
+   in the game still don't reach it. The radio is `koliber`, one per cab end
+   (instance records, second run). In the automatic view it comes and goes
+   (in the game, 2026-12-16): it is added only once its channel has traffic
+   (`followTrain()`: activity adds), and its traffic depends on something
+   else activating it, so whether it shows varies from cab load to cab load.
+   Pin down what makes the radio's `pyscreen` talk (cab activation, the radio
+   switched on, a call) and whether the view should show the active cab's
+   radio from the start (it pairs with the cab end, not by activity).
 4. **More than one instance of a module**: the memtap capture `150934` had
    two DMI instances, and the hook's first run four cab environments with a
    `pyscreen` each; the picker lists per module and the relay picks the
@@ -125,7 +131,11 @@ E. **DMI taps into the game: check `tap` in the game.** First runs
 5. **Multi-screen view follow-ups**: route taps from
    `cabview.onTap(x, y, screen)` to the page's own module without `--inject`
    (with it, DMI taps go to both, item E); merge `web/main.mjs` into the view (start-up is duplicated in
-   `web/guest.mjs`), and test on Safari.
+   `web/guest.mjs`), and test on Safari. **Grid layouts** (user, 2026-12-16):
+   show several screens at once instead of one at a time, e.g. two side by
+   side, or two side by side plus one below; chosen in the view (or the
+   URL), kept per device, fitted to the window or tablet, taps still routed
+   to the screen under the finger.
 6. **Tablet polish**: test on a real tablet (fullscreen and wake lock buttons
    exist, browser-view.md "UI"; wake lock needs a secure page, so it is
    hidden over `http://<pc-ip>`), regions per device.
