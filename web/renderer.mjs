@@ -60,7 +60,8 @@ void main() {
 
 // Per-vertex UV rect of bitmap quads (vertices with a negative UV, emitted as
 // ImGui PrimRectUV quads: 6 indices over 4 vertices): [minU, minV, maxU, maxV]
-// in |uv|; zero for everything else.
+// in |uv|; zero for everything else. Walked by triangle: a command also holds
+// lone triangles (needles, arrows), so quads don't start at multiples of 6.
 export function bitmapRects(list) {
   const f = new Float32Array(list.vtx, 0, list.vtx.byteLength >> 2), stride = VERT_SIZE >> 2;
   const out = new Float32Array((list.vtx.byteLength / VERT_SIZE) * 4);
@@ -68,7 +69,7 @@ export function bitmapRects(list) {
     if (cmd.callback) continue;
     for (let e = 0; e + 6 <= cmd.elemCount; e += 6) {
       const at = cmd.idxOffset + e, first = (list.idx[at] + cmd.vtxOffset) * stride;
-      if (!(f[first + 2] < 0 || f[first + 3] < 0)) continue;
+      if (!(f[first + 2] < 0 || f[first + 3] < 0)) { e -= 3; continue; }
       let u0 = Infinity, v0 = Infinity, u1 = -Infinity, v1 = -Infinity;
       for (let k = 0; k < 6; k++) {
         const o = (list.idx[at + k] + cmd.vtxOffset) * stride, u = Math.abs(f[o + 2]), v = Math.abs(f[o + 3]);
