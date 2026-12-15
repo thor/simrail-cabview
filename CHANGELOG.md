@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.1.1](https://github.com/thor/simrail-cabview/compare/v0.1.0...v0.1.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* dynamic ports for the hook and the server, hook discovery ([a981a6c](https://github.com/thor/simrail-cabview/commit/a981a6c7f8b053ca82a053684d51d42f941c0e75))
+* **hook:** hook the runtime at load in injected mode, environment per channel ([f815fdd](https://github.com/thor/simrail-cabview/commit/f815fddfa3cc67a2fbc77412ac2534c9d3970460))
+* **hook:** name each instance's module and environment ([e0bd782](https://github.com/thor/simrail-cabview/commit/e0bd7825913ed4c8f042d7b89f9ae6509347a3ca))
+* **server:** pick the busiest hook channel, pair io by environment, name unnamed channels by traffic ([5e1b528](https://github.com/thor/simrail-cabview/commit/5e1b528fa86c71ce62903c621e48046f92530ccc))
+* **web:** picker headings name the train, not the module; one active mark ([3452327](https://github.com/thor/simrail-cabview/commit/3452327ef155fd16f98db9b1a0368509e80bf47a))
+* **web:** picker lists the screens the current cab loaded ([a5733db](https://github.com/thor/simrail-cabview/commit/a5733db95285e1e796ddfc5ce41784d65a40499e))
+
 ## 0.1.0 (2026-12-15)
 
 First release: an **experimental preview** of simrail-cabview.
