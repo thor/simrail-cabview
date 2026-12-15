@@ -61,6 +61,15 @@ D. **Find why the 36wed (Impuls 2) display stops getting records for minutes
    (`tools/read_tap.mjs --block`, `decode_pyscreen.mjs --block` for which
    fields changed), and what the cab was doing then. The live view freezes
    during these gaps.
+E. **One tap for every display, with injection: proxy
+   `libsimrailwasmruntime.dll`** ([bus-hook.md](bus-hook.md)). Researched,
+   not built. A proxy with forwarded exports plus hooks on the router's three
+   send functions would see all traffic of all modules (no per-module
+   instrumentation, no memtap) and inject through the bus exports and
+   `Instance_injectInput`. First step: a forward-only proxy that loads in
+   single player and logs `BusNamespace_add` channel names; then the router
+   hooks; then the relay reading its stream. Would replace items C, D's
+   memtap side, 6 and 10's DMI part.
 
 ## Next steps
 
