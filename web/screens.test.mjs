@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SCREENS, DEFAULT_MODULES, feedUrlFor, parseSelection, regionOf } from './screens.mjs';
+import { SCREENS, MODULE_LABELS, DEFAULT_MODULES, feedUrlFor, parseSelection, regionOf } from './screens.mjs';
 
 const BASE = 'http://pc:8080/web/view.html';
 const url = (search, fallback) => {
@@ -39,4 +39,8 @@ test('screens: ids unique per module, regions are x, y, w, h', () => {
     assert.equal(new Set(list.map(s => s.id)).size, list.length, module);
     for (const s of list) assert.ok(s.region.length === 4 && s.region[2] > 0 && s.region[3] > 0, `${module}:${s.id}`);
   }
+});
+
+test('screens: every module has a heading label', () => {
+  for (const m of Object.keys(SCREENS)) assert.ok(MODULE_LABELS[m], m);
 });
