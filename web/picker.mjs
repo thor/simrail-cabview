@@ -19,8 +19,10 @@ import { ManualClock } from '../src/host/timers.mjs';
 import { step } from '../src/host/loop.mjs';
 import { WebGLRenderer } from './renderer.mjs';
 import { startGuest } from './guest.mjs';
-import { defaultFeed } from './feed.mjs';
+import { defaultFeed, isLiveFeed } from './feed.mjs';
 import { SCREENS, DEFAULT_MODULES, feedUrlFor, parseSelection } from './screens.mjs';
+import { svg } from './icons.mjs';
+import { feedState, combineStates, plainError, setPill, setNotice } from './chrome.mjs';
 
 const PREVIEW_PX = 768;   // longest side of a module's preview render
 const PREVIEW_MS = 300;   // preview redraw interval
@@ -60,10 +62,13 @@ function refresh() {
   for (const [key, card] of cards) {
     const i = selected.indexOf(key);
     card.el.classList.toggle('on', i >= 0);
+    card.el.setAttribute('aria-pressed', String(i >= 0));
     card.el.querySelector('.order').textContent = i >= 0 ? i + 1 : '';
   }
   $('go').disabled = !selected.length;
   $('go').textContent = selected.length > 1 ? `Show ${selected.length} screens` : 'Show';
+  $('clear').hidden = !selected.length;
+  $('hint').textContent = selected.length > 1 ? 'Swipe between them in this order.' : 'Tap screens to choose them.';
 }
 
 for (const name of names) {
@@ -80,18 +85,21 @@ for (const name of names) {
     const el = document.createElement('div');
     el.className = 'card';
     Object.assign(el.dataset, state, s.estimate ? { estimate: 'true' } : {});
+    el.tabIndex = 0;
+    el.setAttribute('role', 'button');
     const thumb = document.createElement('canvas');
     thumb.width = THUMB_W;
     thumb.height = Math.round(THUMB_W * s.region[3] / s.region[2]);
-    el.innerHTML = `<div class="state">${live ? 'waiting for frames' : ''}</div>` +
-      `<div class="info"><span class="order"></span><span class="name"></span><a class="only" href="${viewUrl([key])}">open</a></div>`;
-    el.prepend(thumb);
+    el.innerHTML = `<div class="thumb"><span class="order"></span><span class="mark">active</span><div class="state">${live ? 'No picture yet' : ''}</div></div>` +
+      `<div class="info"><span class="name"></span><a class="only btn icon-only quiet" href="${viewUrl([key])}" aria-label="Open this screen alone" title="Open alone">${svg('open')}</a></div>`;
+    el.querySelector('.thumb').prepend(thumb);
     el.querySelector('.name').textContent = s.label;
     el.addEventListener('click', e => {
       if (e.target.closest('a')) return;
       selected = selected.includes(key) ? selected.filter(k => k !== key) : [...selected, key];
       refresh();
     });
+    el.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target === el) { e.preventDefault(); el.click(); } });
     grid.append(el);
     cards.set(key, { el, thumb, screen: s, module: name });
   }
@@ -103,7 +111,7 @@ refresh();
 // Live previews.
 if (live) {
   const clock = new ManualClock();
-  const guests = [];
+  const guests = [], failed = [];
   for (const name of names) {
     const canvas = document.createElement('canvas');
     let renderer;
@@ -127,7 +135,8 @@ if (live) {
       },
     }).then(g => guests.push(g), e => {
       console.error(e);
-      for (const c of thumbs) c.el.querySelector('.state').textContent = `error: ${e.message}`;
+      failed.push(e);
+      for (const c of thumbs) c.el.querySelector('.state').textContent = plainError(e);
     });
   }
   let last = performance.now();
@@ -135,7 +144,13 @@ if (live) {
     step(clock, guests.map(g => g.screen), Math.min(Math.max(0, now - last), 250));
     for (const g of guests) g.stepped();
     last = now;
-    $('status').textContent = guests.map(g => `${g.name} ${g.gate.shown ? '' : 'catching up '}${g.stats.frames}f` + (g.stats.error ? ` (feed: ${g.stats.error.message})` : '')).join(' | ');
+    const st = combineStates([...guests.map(g => feedState({ live: isLiveFeed(feedUrlFor(g.name, q, fallbackFeed)), started: true,
+      error: g.stats.error, ended: g.stats.ended, shown: g.gate.shown })), ...failed.map(e => feedState({ loadError: e }))]);
+    $('conn').hidden = false;
+    setPill($('conn'), st);
+    // Only the states that need the driver: the cards show the rest.
+    setNotice($('notice'), ['waiting', 'reconnecting', 'error'].includes(st.state) ? st : { state: 'live' });
+    $('status').textContent = guests.map(g => `${g.name} ${g.gate.shown ? '' : 'catching up '}${g.stats.frames}f` + (g.stats.error ? ` (${plainError(g.stats.error)})` : '')).join(' | ');
     requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);

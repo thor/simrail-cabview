@@ -14,10 +14,11 @@ import { ManualClock } from '../src/host/timers.mjs';
 import { step } from '../src/host/loop.mjs';
 import { WebGLRenderer } from './renderer.mjs';
 import { startGuest, guestStatus } from './guest.mjs';
-import { defaultFeed } from './feed.mjs';
+import { defaultFeed, isLiveFeed } from './feed.mjs';
 import { DEFAULT_MODULE, feedUrlFor, parseSelection, selectionText } from './screens.mjs';
 import { attachGestures, clientToRegion } from './swipe.mjs';
 import { fixedScale, deviceSize, frameFor } from './fit.mjs';
+import { attachChrome, attachFullscreen, attachWakeLock, feedState, isOk, setPill, setNotice } from './chrome.mjs';
 
 const q = new URLSearchParams(location.search);
 const scale = fixedScale(q);
@@ -64,17 +65,20 @@ function render(m) {
 }
 
 let labelTimer;
+document.body.classList.toggle('single', selection.length < 2);
 function select(i) {
   at = (i + selection.length) % selection.length;
   const s = current();
   for (const [name, m] of modules) m.canvas.classList.toggle('on', name === s.module);
   render(modules.get(s.module));
   $('dots').innerHTML = selection.length > 1 ? selection.map((_, k) => `<span${k === at ? ' class="on"' : ''}></span>`).join('') : '';
+  $('title').textContent = selection.length > 1 ? `${s.label}  ${at + 1}/${selection.length}` : s.label;
   const label = $('label');
   label.textContent = s.label;
   label.classList.add('show');
+  document.body.classList.add('peek');
   clearTimeout(labelTimer);
-  labelTimer = setTimeout(() => label.classList.remove('show'), 900);
+  labelTimer = setTimeout(() => { label.classList.remove('show'); document.body.classList.remove('peek'); }, 900);
   const u = new URL(location.href);
   u.searchParams.set('at', at);
   history.replaceState(null, '', u);
@@ -84,6 +88,12 @@ function select(i) {
 // is reported to cabview.onTap(x, y, screen) in display coordinates of the
 // screen's module (y down); module input (ui.input) is not wired up yet.
 const shown = () => modules.get(current().module).canvas;
+// Display coordinates of a client point on the shown screen, null outside it.
+const regionPoint = (cx, cy) => {
+  const s = current(), m = modules.get(s.module);
+  const region = s.region ?? (m.lastDraw && Object.values(viewOf(s, m.lastDraw)));
+  return region ? clientToRegion(m.canvas, region, cx, cy) : null;
+};
 const translate = dx => { shown().style.transform = dx ? `translateX(${dx}px)` : ''; };
 const snap = () => { stage.classList.add('snap'); translate(0); setTimeout(() => stage.classList.remove('snap'), 160); };
 attachGestures(stage, {
@@ -91,10 +101,8 @@ attachGestures(stage, {
   onCancel: snap,
   onSwipe: dir => { translate(0); if (selection.length > 1) select(at + dir); },
   onTap: (cx, cy) => {
-    const s = current(), m = modules.get(s.module);
-    const region = s.region ?? (m.lastDraw && Object.values(viewOf(s, m.lastDraw)));
-    const p = region && clientToRegion(m.canvas, region, cx, cy);
-    if (p) window.cabview.onTap(p.x, p.y, s);
+    const p = regionPoint(cx, cy);
+    if (p) window.cabview.onTap(p.x, p.y, current());
   },
 });
 addEventListener('keydown', e => {
@@ -104,10 +112,16 @@ addEventListener('keydown', e => {
   e.preventDefault();
 });
 
+// Controls hide while the screen is shown; a tap outside the picture or a
+// vertical swipe brings them back (web/chrome.mjs).
+const chrome = attachChrome({ inside: (cx, cy) => !!regionPoint(cx, cy) });
+attachFullscreen($('fs'));
+attachWakeLock($('wake'));
+
 const clock = new ManualClock();
 const taps = [];
 window.cabview = {
-  selection, modules, clock, taps,
+  selection, modules, clock, taps, chrome,
   get at() { return at; }, select,
   // Hook for tablet input: replace to route taps to the module.
   onTap: (x, y, s) => { taps.push({ x, y, screen: `${s.module}:${s.id}` }); console.debug(`tap ${s.module}:${s.id} ${x.toFixed(0)},${y.toFixed(0)}`); },
@@ -117,8 +131,10 @@ select(at);
 show(`loading ${[...modules.keys()].join(', ')}...`);
 const fallbackFeed = await defaultFeed();
 for (const [name, m] of modules) {
+  const feedUrl = feedUrlFor(name, q, fallbackFeed);
+  m.live = isLiveFeed(feedUrl);
   startGuest(name, {
-    clock, textures: m.renderer, feedUrl: feedUrlFor(name, q, fallbackFeed),
+    clock, textures: m.renderer, feedUrl,
     present: draw => { m.lastDraw = draw; render(m); },
   }).then(g => { m.guest = g; }, e => { m.error = e; console.error(e); });
 }
@@ -130,7 +146,11 @@ const tick = now => {
   step(clock, guests.map(g => g.screen), Math.min(Math.max(0, now - last), 250));
   for (const g of guests) g.stepped();
   last = now;
-  const m = modules.get(current().module);
+  const m = modules.get(current().module), g = m.guest;
+  const st = feedState({ live: m.live, loadError: m.error, started: !!g, error: g?.stats.error, ended: g?.stats.ended, shown: g?.gate.shown, name: current().label });
+  setPill($('conn'), st);
+  setNotice($('notice'), st);
+  chrome.pin(!isOk(st));
   show(`${at + 1}/${selection.length} ${current().id} | ` + (m.guest ? guestStatus(m.guest, m.renderer)
     : m.error ? `${current().module}: error: ${m.error.message}` : `loading ${current().module}...`) +
     (m.renderer.downsampled ? ' | atlas downsampled' : ''));

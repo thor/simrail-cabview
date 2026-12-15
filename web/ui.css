@@ -1,0 +1,100 @@
+/* Shared UI for the cab view pages: dark, quiet chrome around the screens.
+   Icons: web/icons.mjs. Behaviour (auto-hide, states): web/chrome.mjs. */
+:root {
+  color-scheme: dark;
+  --bg: #000;
+  --page: #0c0e0f;
+  --surface: #16191b;
+  --surface-2: #1f2427;
+  --line: #2c3236;
+  --text: #e8eaec;
+  --muted: #8d969d;
+  --accent: #5b9cff;      /* selection, primary action */
+  --ok: #3fcf75;          /* live */
+  --warn: #e8a33d;        /* catching up, reconnecting */
+  --bad: #f06060;         /* errors */
+  --idle: #8d969d;        /* waiting, loading */
+  --tap: 48px;            /* smallest touch target */
+  --radius: 10px;
+  --fade: 0.2s;
+  font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+@media (prefers-reduced-motion: reduce) { :root { --fade: 0s; } }
+
+[hidden] { display: none !important; }
+.icon { display: block; flex: none; }
+
+/* Buttons: icon buttons are square touch targets; .btn-text has a label. */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-width: var(--tap); height: var(--tap); padding: 0 12px; box-sizing: border-box;
+  border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--surface); color: var(--text); font: inherit; font-weight: 600;
+  text-decoration: none; cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.btn.icon-only { width: var(--tap); padding: 0; }
+.btn:hover { background: var(--surface-2); }
+.btn:active { background: var(--line); }
+.btn:focus-visible, .card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.btn:disabled { opacity: 0.35; cursor: default; background: var(--surface); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #04101f; }
+.btn.primary:disabled { background: var(--surface-2); border-color: var(--line); color: var(--muted); opacity: 1; }
+.btn.quiet { background: transparent; border-color: transparent; }
+.btn[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
+
+/* Connection pill: a dot and one word. */
+.pill {
+  display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px;
+  border-radius: 16px; background: rgba(22, 25, 27, 0.85); border: 1px solid var(--line);
+  color: var(--text); font-size: 14px; font-weight: 600; white-space: nowrap;
+}
+.pill .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--idle); flex: none; }
+.pill[data-state="live"] .dot { background: var(--ok); box-shadow: 0 0 0 3px rgba(63, 207, 117, 0.2); }
+.pill[data-state="replay"] .dot { background: var(--accent); }
+.pill[data-state="catching"] .dot, .pill[data-state="reconnecting"] .dot { background: var(--warn); }
+.pill[data-state="error"] .dot { background: var(--bad); }
+.pill[data-state="error"] { border-color: rgba(240, 96, 96, 0.5); }
+
+/* State notice: centred over the (black or idle) screen. */
+.notice {
+  position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 3;
+  display: flex; gap: 16px; align-items: flex-start; box-sizing: border-box;
+  width: min(460px, calc(100vw - 32px)); padding: 20px 22px;
+  background: rgba(12, 14, 15, 0.92); border: 1px solid var(--line); border-radius: 14px;
+  color: var(--text); pointer-events: none;
+}
+.notice h2 { margin: 2px 0 4px; font-size: 20px; font-weight: 650; color: var(--text); text-transform: none; letter-spacing: normal; }
+.notice p { margin: 0; color: var(--muted); font-size: 16px; }
+.notice-icon { color: var(--idle); margin-top: 2px; }
+.notice[data-state="catching"] .notice-icon, .notice[data-state="reconnecting"] .notice-icon { color: var(--warn); }
+.notice[data-state="error"] .notice-icon { color: var(--bad); }
+.notice[data-state="waiting"] .notice-icon { color: var(--text); }
+
+/* Screen pages (view, index, cohost): the canvas fills the window (sized by
+   web/fit.mjs, never scaled here); the chrome floats over it. */
+body.screen-page {
+  margin: 0; height: 100%; background: var(--bg); color: var(--muted); overflow: hidden;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; overscroll-behavior: none;
+}
+html:has(body.screen-page) { height: 100%; background: var(--bg); }
+.chrome { position: fixed; inset: 0; z-index: 2; pointer-events: none; transition: opacity var(--fade); }
+.chrome .bar {
+  position: absolute; left: 0; right: 0; display: flex; align-items: center; gap: 8px;
+  padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) 8px max(8px, env(safe-area-inset-left));
+}
+.chrome .top { top: 0; }
+.chrome .bottom { bottom: 0; padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+.chrome .spacer { flex: 1; }
+/* Every piece is its own dark chip: legible over light and dark screens. */
+.chrome .btn, .chrome .pill, .chrome .title, .chrome .status { background: rgba(12, 14, 15, 0.88); border: 1px solid var(--line); }
+/* Only buttons take taps; the pill and labels let them through to the screen. */
+.chrome .btn { pointer-events: auto; }
+.chrome .title { min-width: 0; height: 32px; line-height: 30px; padding: 0 12px; box-sizing: border-box; border-radius: 16px;
+  color: var(--text); font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chrome .title:empty { display: none; }
+.chrome .status { max-width: 100%; padding: 3px 10px; border-radius: 8px; color: var(--muted); font-size: 12px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 560px) { .chrome .title { display: none; } }
+body[data-chrome="hidden"] .chrome { opacity: 0; }
+body[data-chrome="hidden"] .chrome * { pointer-events: none !important; }
+body.clean .chrome, body.clean .notice { display: none; }
