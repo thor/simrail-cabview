@@ -71,19 +71,49 @@ unsafe fn resolve(m: P) -> bool {
 }
 
 // Injected mode's entry, run by simrail-hook.exe in a thread of its own after
-// LoadLibrary returned (so not under the loader lock). Waits for the game to
-// load the runtime (it may not have yet), then hooks it.
+// LoadLibrary returned (so not under the loader lock). Hooks the runtime now
+// if it is loaded, else from a loader notification when the game loads it:
+// that runs inside the game's LoadLibrary, so before its first export call
+// (Mono binds a DllImport on first use and calls it at once, faster than any
+// polling).
 #[no_mangle]
 extern "system" fn simrail_hook_start(_: P) -> u32 {
     if unsafe { !INJECTED || ORIG_MODULE != 0 } { return 1; }
     open_log();
+    let reg = unsafe { GetProcAddress(GetModuleHandleW(wide("ntdll.dll").as_ptr()), c"LdrRegisterDllNotification".as_ptr().cast()) };
+    let mut cookie = std::ptr::null_mut();
+    // Registered first, then checked: a load in between is seen by one or both (HOOKED).
+    let registered = reg != 0 && unsafe {
+        std::mem::transmute::<usize, extern "system" fn(u32, unsafe extern "system" fn(u32, *const DllNotification, P), P, *mut P) -> i32>(reg)(0, on_dll_load, std::ptr::null_mut(), &mut cookie)
+    } == 0;
+    let m = unsafe { GetModuleHandleW(wide(RUNTIME).as_ptr()) };
+    if !m.is_null() { return hook_runtime(m); }
+    if !registered { log("injected: LdrRegisterDllNotification failed, not hooking"); return 3; }
     log("injected: waiting for libsimrailwasmruntime.dll");
-    let name = wide("libsimrailwasmruntime.dll");
-    let m = loop {
-        let m = unsafe { GetModuleHandleW(name.as_ptr()) };
-        if !m.is_null() { break m; }
-        std::thread::sleep(Duration::from_millis(20));
-    };
+    0
+}
+
+const RUNTIME: &str = "libsimrailwasmruntime.dll";
+static HOOKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[repr(C)]
+struct UnicodeString { len: u16, max: u16, buf: *const u16 }
+#[repr(C)]
+struct DllNotification { flags: u32, full_name: *const UnicodeString, base_name: *const UnicodeString, base: P, size: u32 }
+
+// Under the loader lock, on the game thread loading the DLL, after it is mapped.
+unsafe extern "system" fn on_dll_load(reason: u32, data: *const DllNotification, _: P) {
+    if reason != 1 || data.is_null() { return; } // 1 = loaded
+    let _ = catch_unwind(|| {
+        let s = &*(*data).base_name;
+        if String::from_utf16_lossy(std::slice::from_raw_parts(s.buf, s.len as usize / 2)).eq_ignore_ascii_case(RUNTIME) {
+            hook_runtime((*data).base);
+        }
+    });
+}
+
+fn hook_runtime(m: P) -> u32 {
+    if HOOKED.swap(true, std::sync::atomic::Ordering::SeqCst) { return 0; }
     if !unsafe { resolve(m) } { log("injected: runtime lacks an export, not hooking"); return 2; }
     log(&format!("injected: runtime at {m:?}"));
     init();
@@ -102,9 +132,11 @@ macro_rules! call {
 
 // ---- state, log, records ----
 
-struct Channel { name: String, core: usize, handle: usize, ours: usize }
-struct State { channels: Vec<Channel>, instances: Vec<usize> }
-static STATE: Mutex<State> = Mutex::new(State { channels: Vec::new(), instances: Vec::new() });
+// env: the ExecutionEnvironment that created the router (0 if unknown), the
+// open record's peer. buses: router handle -> env, from createBus.
+struct Channel { name: String, core: usize, handle: usize, ours: usize, env: usize }
+struct State { channels: Vec<Channel>, instances: Vec<usize>, buses: Vec<(usize, usize)> }
+static STATE: Mutex<State> = Mutex::new(State { channels: Vec::new(), instances: Vec::new(), buses: Vec::new() });
 static CMDS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static CLIENTS: Mutex<Vec<TcpStream>> = Mutex::new(Vec::new());
 static TX: OnceLock<SyncSender<Vec<u8>>> = OnceLock::new();
@@ -143,7 +175,7 @@ fn channel_id(core: usize) -> u8 {
     // Named before we attached (injected late): called by its router core
     // until a BusNamespace_add names it; no handle, so no `join`.
     let name = format!("?{core:#x}");
-    st.channels.push(Channel { name: name.clone(), core, handle: 0, ours: 0 });
+    st.channels.push(Channel { name: name.clone(), core, handle: 0, ours: 0, env: 0 });
     let i = (st.channels.len() - 1).min(254) as u8;
     drop(st);
     emit(record(i, 8, 0, name.as_bytes()));
@@ -156,7 +188,7 @@ fn channel_id(core: usize) -> u8 {
 fn snapshot() -> Vec<u8> {
     let st = STATE.lock().unwrap_or_else(|e| e.into_inner());
     let mut out = record(INSTANCES, 8, std::process::id() as u64, b"hook");
-    for (i, c) in st.channels.iter().enumerate() { out.extend(record(i.min(254) as u8, 8, 0, c.name.as_bytes())); }
+    for (i, c) in st.channels.iter().enumerate() { out.extend(record(i.min(254) as u8, 8, c.env as u64, c.name.as_bytes())); }
     for (i, &h) in st.instances.iter().enumerate() { if h != 0 { out.extend(record(INSTANCES, 8, i as u64, b"instance")); } }
     out
 }
@@ -411,7 +443,10 @@ fn tag_name(t: u32) -> String { String::from_utf8_lossy(&t.to_be_bytes()).into_o
 extern "system" fn SimrailWasmRuntime_ExecutionEnvironment_createBus(env: P) -> P {
     init();
     let r = call!("ExecutionEnvironment_createBus", fn(P) -> P)(env);
-    observe(|| log(&format!("createBus env={env:?} -> router {r:?}")));
+    observe(|| {
+        log(&format!("createBus env={env:?} -> router {r:?}"));
+        STATE.lock().unwrap().buses.push((r as usize, env as usize));
+    });
     r
 }
 
@@ -426,12 +461,14 @@ extern "system" fn SimrailWasmRuntime_BusNamespace_add(ns: P, name: *const u8, l
         let core = *((router as usize + 0x10) as *const usize); // router handle: {ctx, refcount, core}
         log(&format!("channel {name:?} router={router:?} core={core:#x}"));
         let mut st = STATE.lock().unwrap();
+        let env = st.buses.iter().find(|b| b.0 == router as usize).map_or(0, |b| b.1);
+        let ch = Channel { name: name.clone(), core, handle: router as usize, ours: 0, env };
         let i = match st.channels.iter().position(|c| c.core == core) {
-            Some(i) => { st.channels[i] = Channel { name: name.clone(), core, handle: router as usize, ours: 0 }; i }
-            None => { st.channels.push(Channel { name: name.clone(), core, handle: router as usize, ours: 0 }); st.channels.len() - 1 }
+            Some(i) => { st.channels[i] = ch; i }
+            None => { st.channels.push(ch); st.channels.len() - 1 }
         };
         drop(st);
-        emit(record(i.min(254) as u8, 8, 0, name.as_bytes()));
+        emit(record(i.min(254) as u8, 8, env as u64, name.as_bytes()));
     });
 }
 
@@ -439,6 +476,7 @@ extern "system" fn SimrailWasmRuntime_BusNamespace_add(ns: P, name: *const u8, l
 extern "system" fn SimrailWasmRuntime_BusRouter__destroy(router: P) {
     observe(|| {
         let mut st = STATE.lock().unwrap();
+        st.buses.retain(|b| b.0 != router as usize);
         for c in st.channels.iter_mut().filter(|c| c.handle == router as usize) {
             c.handle = 0;
             log(&format!("channel {:?}: router handle destroyed", c.name));

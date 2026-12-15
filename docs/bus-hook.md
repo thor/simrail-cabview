@@ -139,7 +139,12 @@ waits for `libsimrailwasmruntime.dll` to appear, then hooks.
 The same DLL, loaded under any name but `libsimrailwasmruntime.dll`, runs
 injected. `DllMain` only notes that. The injector then starts
 `simrail_hook_start` (an extra export) in a thread of its own, outside the
-loader lock; it waits for the runtime module, takes its exports with
+loader lock. If the runtime is loaded, it hooks it at once; otherwise it
+registers a loader notification (`LdrRegisterDllNotification`) and hooks
+the runtime from it, on the game thread inside the `LoadLibrary` that loads
+it, so before the game's first export call (Mono calls a DllImport right
+after binding it; the earlier 20 ms poll lost that race and the first
+channels came out as `?0x...`). Hooking takes its exports with
 `GetProcAddress`, installs the three router hooks as above and detours the 7
 implemented exports the same way (their trampolines replace the slots our
 bodies call, so the bodies are unchanged; `ExecutionEnvironment_run` starts
@@ -153,9 +158,12 @@ proxy mode.
   injected. No admin needed.
 - **Inject early** (`--wait` before starting the game, or any time before
   the first cab loads): every channel name, Unity socket and instance is seen.
-- **Late** (a cab already loaded): traffic is still tapped; a channel named
-  before is announced as `?0x<router core>` (renamed if a later
-  `BusNamespace_add` names that router); `join` on it fails (no router
+- **Late** (the runtime already loaded, e.g. a cab is or was loaded):
+  traffic is still tapped; a channel named before is announced as
+  `?0x<router core>` (renamed if a later `BusNamespace_add` names that
+  router; the relay names it from its traffic); the EVC's one-time start-up
+  messages were sent before, so a DMI may stay blank until the cab is
+  reloaded; `join` on it fails (no router
   handle), and instances made before are unknown to `input`. The 5-byte
   patch is also not atomic against a thread running those bytes; early
   injection rules that out.
@@ -177,7 +185,7 @@ reads them unchanged), timer = ms since the proxy started:
 
 | kind | sock | peer | data |
 |---|---|---|---|
-| 8 open | channel id | 0 | channel name |
+| 8 open | channel id | the router's `ExecutionEnvironment` (from `createBus`; 0 if unknown: older DLL, or named before the hook attached) | channel name |
 | 5 send_to, 6 broadcast, 7 broadcast_tid | channel id | sender `{tag, index}` | u32 target (index for 5, tag for 7, 0 for 6), then the payload |
 | 8 / 2 on sock 255 | 255 | instance id | `instance` / empty: instance created / destroyed |
 | 8 on sock 255 | 255 | the process id | `hook`: hello, the first record of every connection |
@@ -206,8 +214,11 @@ on a channel that broadcasts faster than that, `leave` when done.
 
 `node server/main.mjs --hook [host:port] [--inject]` feeds the browser view
 from this stream (details: [browser-view.md](browser-view.md#from-the-proxy-dll---hook)).
-Per page it picks the module's channels by name (newest first, `block=<id>`
-pins one), turns each send the module would receive into a received record
+Per page it picks the module's channels by name: the busiest of that name
+(every cab end and radio has its own `pyscreen`, only the active one has
+traffic), `io` from the same environment (open record peer), `block=<id>`
+pins one; it names a `?0x...` channel from its traffic (`DMI_` = `evc_dmi`,
+`SRV_` = `evc_sim`, `DIS_`/`SRC_` = `pyscreen`, `PNL_` = `io`). It turns each send the module would receive into a received record
 on the socket handle the fresh guest has, synthesizes a join per new
 sender, and keeps the first 256 KiB and last 32 MiB per `pyscreen` / `io` /
 `evc_dmi` channel for late joins. `--inject` forwards `POST /hook/cmd` lines
@@ -264,7 +275,9 @@ With the real runtime and `wasmtime.dll` copied out of the game
   `BusNamespace_add` relocated, `run`'s `jmp` followed); the same stream and
   commands as proxy mode. Late (a bus named `early` made before injecting):
   its traffic arrives as channel `?0x...`. `--early` (injected before the
-  runtime loads): the hook waits ~20 ms for it, and `early` is named.
+  runtime loads, which the harness then loads and makes `early` on at once,
+  as Unity does): `early` is named, with its environment in the open record.
+  The old 20 ms poll gave `?0x...` there (rerun 2026-12-15).
 
 Not verified, needs the game: injecting into `SimRail.exe` (the injector
 was never run against it), when the game loads the runtime, module traffic through the hooks (modules call
