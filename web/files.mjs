@@ -1,17 +1,23 @@
 // Browser FileSource (see src/host/screen.mjs). read_file is synchronous, so
-// files are fetched before the module starts; anything not preloaded falls
-// back to a synchronous XHR.
+// a file not yet cached is fetched with a synchronous XHR, then cached
+// (missing files as null). The paths a module read are kept in localStorage,
+// and preload() fetches them in parallel on the next load.
 export class HttpFileSource {
   #cache = new Map();
-  misses = [];
 
   // Files of one module (server/assets.mjs resolves its roots).
-  constructor(module, base = '/game/file/') { this.base = `${base}${encodeURIComponent(module)}/`; }
+  constructor(module, base = '/game/file/') {
+    this.base = `${base}${encodeURIComponent(module)}/`;
+    this.key = `cabview.files:${this.base}`;
+  }
 
   url(path) { return this.base + path.split('/').map(encodeURIComponent).join('/'); }
 
-  // Fetch the listed paths into the cache (missing files are cached as null).
-  async preload(paths) {
+  // shortcut: the first load of a module in a browser fetches its files one by
+  // one (dragon2: 217, ~3.8 s at 10 ms latency); ship a list if that matters.
+  async preload() {
+    let paths = [];
+    try { paths = JSON.parse(localStorage.getItem(this.key)) ?? []; } catch {}
     await Promise.all(paths.map(async p => {
       const r = await fetch(this.url(p));
       this.#cache.set(p, r.ok ? new Uint8Array(await r.arrayBuffer()) : null);
@@ -20,9 +26,8 @@ export class HttpFileSource {
 
   read(path) {
     if (!this.#cache.has(path)) {
-      this.misses.push(path);
-      console.warn(`read_file not preloaded, fetching synchronously: ${path}`);
       this.#cache.set(path, this.#fetchSync(path));
+      try { localStorage.setItem(this.key, JSON.stringify([...this.#cache.keys()])); } catch {}
     }
     return this.#cache.get(path);
   }

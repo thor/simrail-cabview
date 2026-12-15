@@ -16,11 +16,7 @@ export async function startGuest(name, { clock, textures, present, feedUrl, sign
   const stats = { frames: 0, records: 0, error: null, ended: false };
   const gate = new JoinGate(feedUrl && isLiveFeed(feedUrl));
   const files = new HttpFileSource(name);
-  const [wasm, manifest] = await Promise.all([
-    WebAssembly.compileStreaming(fetch(`/game/module/${name}.wasm`)),
-    fetch(`/game/manifest/${name}`).then(r => r.json()),
-  ]);
-  await files.preload(manifest);
+  const [wasm] = await Promise.all([WebAssembly.compileStreaming(fetch(`/game/module/${name}.wasm`)), files.preload()]);
 
   let last = null;
   const screen = await loadScreen(wasm, {
@@ -45,8 +41,6 @@ export async function startGuest(name, { clock, textures, present, feedUrl, sign
 
 // Short status of a guest, as in web/main.mjs's status line.
 export const guestStatus = (g, renderer) =>
-  `${g.name} | ` + (g.gate.shown ? '' : 'catching up | ') + `frames ${g.stats.frames} | records ${g.stats.records}` +
-  (g.files.misses.length ? ` | sync reads ${g.files.misses.length}` : '') +
-  (g.stats.error ? ` | feed: ${g.stats.error.message}` : '') +
+  `${g.name} | ` + (g.gate.shown ? '' : 'catching up | ') + `frames ${g.stats.frames} | records ${g.stats.records}` +  (g.stats.error ? ` | feed: ${g.stats.error.message}` : '') +
   (g.screen.base.dropped || g.feed.dropped ? ` | dropped ${g.screen.base.dropped}/${g.feed.dropped}` : '') +
   (renderer?.error ? ` | ${renderer.error}` : '');

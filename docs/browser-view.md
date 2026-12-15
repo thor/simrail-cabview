@@ -400,7 +400,6 @@ refuses anything outside its root; module names must match `[a-z0-9_]+`.
 | Route | Serves |
 |---|---|
 | `/game/module/<name>.wasm` | the module from `screens/` |
-| `/game/manifest/<name>` | files the module reads during start-up, found by a dry run in Node (`server/assets.mjs`) |
 | `/game/file/<name>/<path>` | a module file from its roots (`res/`, or `etcs/` first for dmi/evc) |
 | `/feed/capture?block&from&to&speed&loop` | one capture block's received records as a paced tap-record stream (`server/capture-stream.mjs`) |
 | `/feed/live?block&module` | the live block's history, then its new records as memtap writes them (`server/live-stream.mjs`); with `--hook`, the module's channels from the DLL (`server/hook-stream.mjs`) |
@@ -411,9 +410,13 @@ refuses anything outside its root; module names must match `[a-z0-9_]+`.
 | `/web/...`, `/src/...` | the pages and the shared host code |
 | `/` | redirect to `/web/view.html` (query kept): the current train, else the picker |
 
-The page (`web/main.mjs`) preloads the manifest because `read_file` is
-synchronous (anything else falls back to a synchronous XHR), compiles the
-module, and starts it with a `ManualClock`, a private `Bus` and the
+`read_file` is synchronous, so the page (`web/files.mjs`) fetches a file the
+module asks for with a synchronous XHR and caches it. It keeps the paths each
+module read in `localStorage` and, on the next load, fetches them in parallel
+while the module compiles, so only a module's first load in a browser waits
+on one request per file (dragon2 reads 217 at start-up: 0.5 s on localhost,
+3.8 s at 10 ms latency, then 0.33 s / 0.87 s). The page (`web/main.mjs`)
+compiles the module and starts it with a `ManualClock`, a private `Bus` and the
 `WebGLRenderer` as texture store and presenter. Records from the stream go
 through `Feed.push()` (queue only); each animation frame calls
 `step(clock, [screen], dt)` (dt clamped to 250 ms), which fires timers,

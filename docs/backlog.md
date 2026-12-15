@@ -157,10 +157,9 @@ E. **DMI taps into the game: check `tap` in the game.** First runs
     and cohost for development; the relay is the most-fixed code, so remove
     `--hook` from Node when Rust has it, and test the browser contract
     (`/feed/live/loaded`, the stream) end to end. Staged:
-    1. Now, useful anyway: the manifest dry run (`GameAssets.manifest`, runs
-       the module in Node) moves into the browser, which has the same
-       `src/host`; delete `/game/manifest`. Measure start-up (dragon2 reads
-       217 files) on localhost and a tablet.
+    1. Done 2026-12-16: the server no longer runs game wasm; `/game/manifest`
+       is gone ([worklog.md](worklog.md)). Open: measure start-up on a real
+       tablet (only emulated latency so far).
     2. Measure the whole hook stream's bandwidth in a busy cab (36wed with
        ETCS, E186) and the history size on connect: it decides between a dumb
        pipe (Rust forwards the DLL stream, the relay logic runs in the browser
@@ -216,10 +215,10 @@ the memtap relay (`mise run live`, `--live`).
   E186's; `view.html` and `/` follow the loaded train (or open the picker).
 - The auto view needs instance records: with a DLL older than them it waits
   for a cab forever (open the picker instead).
-- The start-up manifest only lists files read during `init()`; the DMI reads
-  about 20 more (symbols, a font) later, which the page fetches with synchronous
-  XHR (status `sync reads`). A static per-module list, or a longer dry run,
-  would avoid the stalls.
+- A module's first load in a browser fetches each file with a synchronous XHR
+  (dragon2: 217 files, 3.8 s at 10 ms latency); later loads preload the paths
+  it read before (`web/files.mjs`). A list shipped per module would fix the
+  first load if it matters.
 - What the game does on shutdown (`on_quit_request`, `on_quit`) is unverified;
   `screen.shutdown()` resolves `on_quit` and cancels pending receives.
 - **Hook DLL**:

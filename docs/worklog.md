@@ -72,6 +72,25 @@ backlog.
   seen. `BaseAbi.pump()` now runs a guest frame between two `io` messages:
   at 30 and 20 fps the module acks every code, as in the game (its `PNL_`
   writes match the recording's). Test: `src/host/base_abi.test.mjs`.
+- **No game wasm in the server** (2026-12-16, backlog item 11 step 1):
+  `/game/manifest` and `GameAssets.manifest` (a dry run of the module in Node)
+  are gone. `web/files.mjs` fetches each file on first `read_file` with a
+  synchronous XHR and keeps the paths per module in `localStorage`; the next
+  load fetches them in parallel while the module compiles. A browser dry run
+  doesn't work: it would need the files synchronously too. Start-up (navigation
+  to `screen.start()` returned, headless Edge, median of runs 2-6; 10 ms =
+  `Network.emulateNetworkConditions` latency):
+
+  | Module (files) | manifest, 0 / 10 ms | first load, 0 / 10 ms | later loads, 0 / 10 ms |
+  |---|---|---|---|
+  | 36wed (18) | 118 / 267 | 154 / 536 | 180 / 279 |
+  | dmi (2) | 94 / 216 | 78 / 234 | 107 / 206 |
+  | traxx_renderer (17) | 124 / 301 | 163 / 581 | 171 / 272 |
+  | dragon2 (217) | 242 / 787 | 490 / 3,758 | 333 / 865 |
+  | pendolino (14) | 93 / 238 | 128 / 435 | 128 / 263 |
+
+  The old server also ran each module's dry run once per process before the
+  first page could start.
 
 ## Hook, relay and release (2026-12-15)
 
