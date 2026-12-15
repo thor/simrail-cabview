@@ -78,10 +78,6 @@ async function handle(req, res) {
     const bytes = await assets.module(m[1]);
     return bytes ? send(res, 200, bytes, 'application/wasm') : send(res, 404, 'no such module');
   }
-  if ((m = path.match(/^\/game\/manifest\/([^/]+)$/))) {
-    const list = await assets.manifest(m[1]);
-    return list ? send(res, 200, JSON.stringify(list), 'application/json') : send(res, 404, 'no such module');
-  }
   if ((m = path.match(/^\/game\/file\/([^/]+)\/(.+)$/))) {
     const bytes = await assets.file(m[1], m[2]);
     return bytes ? send(res, 200, bytes, typeOf(m[2])) : send(res, 404, 'no such file');

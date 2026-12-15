@@ -81,11 +81,7 @@ async function main() {
   show(`loading ${moduleName}...`);
   showState(feedState({ name: moduleName }));
   const files = new HttpFileSource(moduleName);
-  const [wasm, manifest] = await Promise.all([
-    WebAssembly.compileStreaming(fetch(`/game/module/${moduleName}.wasm`)),
-    fetch(`/game/manifest/${moduleName}`).then(r => r.json()),
-  ]);
-  await files.preload(manifest);
+  const [wasm] = await Promise.all([WebAssembly.compileStreaming(fetch(`/game/module/${moduleName}.wasm`)), files.preload()]);
 
   // The guest's clock follows animation-frame time; delay() timers fire and
   // bus traffic is delivered only inside step(), like in the Node hosts.
@@ -130,7 +126,7 @@ async function main() {
     last = now;
     showState(feedState({ live: isLiveFeed(feedUrl), started: true, error: stats.error, ended: stats.ended, shown: gate.shown, name: moduleName }));
     show(`${moduleName} ${regionArg} | ${gate.shown ? '' : 'catching up | '}frames ${stats.frames} | records ${stats.records}` +
-      (files.misses.length ? ` | sync reads ${files.misses.length}` : '') + (stats.error ? ` | feed: ${stats.error.message}` : '') +
+      (stats.error ? ` | feed: ${stats.error.message}` : '') +
       (screen.base.dropped || feed.dropped ? ` | dropped ${screen.base.dropped}/${feed.dropped}` : '') +
       (renderer.error ? ` | ${renderer.error}` : '') + (renderer.downsampled ? ' | atlas downsampled' : ''));
     document.title = `cab view (${stats.frames} frames)`;
