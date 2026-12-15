@@ -8,10 +8,6 @@ Status of each claim: **verified** = rerun by us (offline harness against the
 real runtime); **RE** = read from the disassembly (capstone), not yet tried in
 the game.
 
-Tap and inject work in any session, multiplayer included: they only mirror
-and drive the cab's own displays, the same inputs the driver could make in
-the cab.
-
 ## Options compared
 
 | | Instrumented modules + inbox | Proxy `libsimrailwasmruntime.dll` + router hooks |
@@ -88,7 +84,9 @@ read-only route that needs no game file swapped.
 
 Rust, no crates. Build: `cargo build --release` in `native/runtime-proxy`
 (MSVC toolchain; `link.exe` must be reachable, e.g. from the VS Build Tools
-dev shell). Output `target/release/libsimrailwasmruntime.dll`.
+dev shell). Output `target/release/libsimrailwasmruntime.dll`. The offline
+harness is a separate target: `cargo build --release --examples` (that alone
+does not build the DLL).
 
 - **Pass-through.** The original is renamed `libsimrailwasmruntime_orig.dll`
   (an underscore: `link.exe` 14.4x rejects `name=dll.name` forwarders, and a
