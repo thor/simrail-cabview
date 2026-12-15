@@ -184,6 +184,27 @@ backlog.
   estimated modules show only their whole display. Tested with the log's
   sequence: one change at the first cab, one when the radio got busy, none
   at the destroy ([browser-view.md](browser-view.md)).
+- **DMI taps: the DLL times the release** (in the game, 2026-12-15, Impuls
+  2, two-request taps): the pick was right (instance 13, the drawn DMI, the
+  other never drawn), but in the first run the hook log had only presses
+  from 807 s to 933 s, then all 40-odd releases in one `run()` at 938.2 s,
+  0.35 s after the game destroyed the old train's instances 6-10 and their
+  routers; a held press made the keypad auto-repeat. Presses reached the
+  DLL as they were tapped, so the releases were held in the page (each
+  waits for the press's POST response, then a 150 ms timer), not in the
+  server, relay socket or DLL. Offline (headless Edge + `fake_hook.mjs`)
+  not reproduced: releases arrived with 0, 4 extra streams and a page busy
+  40 ms per frame; with the browser's 6 connections per host all held by
+  feed streams, presses stalled too. The second run delivered releases but
+  interleaved (press, press, release at taps 118 ms apart) and late (+308,
+  +406 ms). Now one `tap <instance|module> x y` per tap: the DLL injects
+  the press, the release 6 `run()`s of the instance's environment later,
+  the next tap 3 runs after that (`tap_step`, `cargo test`); the server
+  logs each POST (`hook cmd: ...`); the page's DMI gets the same tap
+  (`ui.input`), so its keypad and menus follow. Headless Edge: one `tap`
+  line at the hook, the page's planning scale zoomed 4000 to 8000; harness:
+  `tap` errors logged ([bus-hook.md](bus-hook.md#stream-and-commands),
+  [input.md](input.md#into-the-game)).
 
 ## Tooling
 

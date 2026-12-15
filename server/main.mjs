@@ -146,10 +146,10 @@ async function handle(req, res) {
   send(res, 404, 'not found');
 }
 
-// POST /hook/cmd: command lines (join/send/leave/input, docs/bus-hook.md) for
-// the DLL. Needs --inject; from other hosts only with --lan. The custom
-// header makes a cross-site page's request need a preflight, which fails.
-const COMMAND = /^(join|send|leave|input) [\x21-\x7e ]+$/;
+// POST /hook/cmd: command lines (join/send/leave/input/tap, docs/bus-hook.md)
+// for the DLL, logged. Needs --inject; from other hosts only with --lan. The
+// custom header makes a cross-site page's request need a preflight, which fails.
+const COMMAND = /^(join|send|leave|input|tap) [\x21-\x7e ]+$/;
 async function hookCommand(req, res) {
   if (!relay || !args.inject) return send(res, 403, 'server started without --hook --inject');
   const local = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
@@ -161,6 +161,7 @@ async function hookCommand(req, res) {
   const bad = lines.find(l => !COMMAND.test(l));
   if (bad !== undefined || !lines.length) return send(res, 400, `not a command: ${bad ?? '(empty)'}`);
   if (!lines.every(l => relay.command(l))) return send(res, 503, 'waiting for game: hook not connected');
+  console.log(`hook cmd: ${lines.join(' | ')}`);
   send(res, 202, `queued ${lines.length}`);
 }
 

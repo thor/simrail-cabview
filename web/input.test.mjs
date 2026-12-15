@@ -1,7 +1,7 @@
 // Coordinate mapping of web/input.mjs. Run: node --test web/
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { toModule, gameTap, sendGameTap } from './input.mjs';
+import { toModule, gameTap, tapPoint, flushInput, PRESS, RELEASE, MOVE } from './input.mjs';
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
 
@@ -38,16 +38,25 @@ test('object-fit: fill stretches each axis on its own', () => {
   near(p.x, 0.5); near(p.y, 0.5);
 });
 
-test('a tap on the game DMI: press then release in module coordinates, release sent later', async () => {
+test('a tap on the game DMI: one tap command in module coordinates', () => {
   const draw = { displayPos: [0, 0], displaySize: [640, 480] };
   // DMI pixel (194, 325), area C1 (as above).
-  const lines = gameTap('dmi', 194, 325, draw);
-  assert.deepEqual(lines, ['input dmi 0 0.3031 0.3229', 'input dmi 1 0.3031 0.3229']);
-  const sent = [];
-  const t0 = Date.now();
-  await sendGameTap(lines, { holdMs: 30, post: async l => sent.push([l, Date.now() - t0]) });
-  assert.deepEqual(sent.map(s => s[0]), lines);
-  assert.ok(sent[1][1] >= 25, `release after ${sent[1][1]} ms`);
+  assert.equal(gameTap('dmi', 194, 325, draw), 'tap dmi 0.3031 0.3229');
+  const [x, y] = tapPoint(194, 325, draw);
+  near(x, 194 / 640); near(y, 1 - 325 / 480);
+});
+
+test('flushInput: one press or release per call, waits for a listener, moves coalesce into the next', () => {
+  const got = [];
+  let listening = false;
+  const screen = { ui: { input: (...e) => listening && got.push(e) } };
+  const q = [[PRESS, 0.5, 0.5], [MOVE, 0.6, 0.5], [RELEASE, 0.6, 0.5]];
+  assert.equal(flushInput(q, screen), 0); // no listener: kept
+  listening = true;
+  assert.equal(flushInput(q, screen), 1);
+  assert.equal(flushInput(q, screen), 2); // the move and the release
+  assert.equal(flushInput(q, screen), 0);
+  assert.deepEqual(got, [[PRESS, 0.5, 0.5], [MOVE, 0.6, 0.5], [RELEASE, 0.6, 0.5]]);
 });
 
 test('canvas sized for devicePixelRatio 2 (scale 2) maps the same display point', () => {

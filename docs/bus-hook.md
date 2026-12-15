@@ -247,6 +247,7 @@ Commands: one per line, queued, run on the game thread in the next `run()`:
 | `send <channel> <index\|tag\|all> <hex>` | `sendTo` / `broadcastTid` / `broadcast` from our socket |
 | `leave <channel>` | drop our socket (others see a leave) |
 | `input <instance\|module> <type> <x> <y>` | `Instance_injectInput`: type 0 press, 2 move, 1 release; x, y normalized over the module's display, y up (the DMI: `x = px / 640`, `y = 1 - py / 480`). A module name (`dmi`) picks its instance with the latest `requestFrame` (below) and logs the pick |
+| `tap <instance\|module> <x> <y>` | a tap: picks the instance like `input` (logs `tap dmi x y -> instance N ...`), queues it; in `run()`s of that instance's environment the press goes in at once, the release 6 runs later (~100 ms at 60 fps), the next queued tap 3 runs after that. One tap at a time, at most 32 queued; dropped if its instance is destroyed (logged) |
 
 Errors go to the log.
 
@@ -272,7 +273,11 @@ DLL); creation order (both DMIs are made at cab load).
 Every `input` is one event, and an event with no listener pending is
 dropped; the module registers its next listener only when it runs again,
 so a press and a release in the same `run()` can lose the release (RE, not
-seen). Send the release in a later command (the browser waits 150 ms). Our sockets' queues are emptied one event per `run()`;
+seen). `tap` puts them runs apart. It exists because the page's own timing
+failed in the game: a press and a release as two POSTs 150 ms apart arrived
+interleaved when tapping fast, with 300 to 400 ms holds that made the DMI
+keypad auto-repeat, or (first run) not until much later (input.md "Into the
+game"). Our sockets' queues are emptied one event per `run()`;
 on a channel that broadcasts faster than that, `leave` when done.
 `tools/hook_client.mjs` prints the stream and sends commands
 ([tools.md](tools.md)).
@@ -296,8 +301,8 @@ without leaves: a new one with the same tag shows up) takes its records
 with it. `/feed/live/loaded` lists the named
 instances with their environment's channels, active ones first (the
 picker shows only those). `--inject` forwards `POST /hook/cmd` lines
-as commands, and the view then sends its DMI taps there as `input dmi`
-press and release ([browser-view.md](browser-view.md#from-the-proxy-dll---hook)). Checked offline: against `tools/fake_hook.mjs` (capture
+as commands (one `hook cmd: ...` log line per POST), and the view then
+sends its DMI taps there as `tap dmi x y` ([browser-view.md](browser-view.md#from-the-proxy-dll---hook)). Checked offline: against `tools/fake_hook.mjs` (capture
 replayed as hook records; DMI and `36wed:main` render), and against this
 DLL in the harness (relay connects, lists channel `test`, counts a message
 sent through `/hook/cmd` `join`/`send`, sees the disconnect at exit).
@@ -370,9 +375,21 @@ With the real runtime and `wasmtime.dll` copied out of the game
 - Browser to DLL: `tools/fake_hook.mjs` (`150934` DMI block, `--instance
   dmi:2`) and `server/main.mjs --hook --inject`; a headless-Edge tap at DMI
   pixel (194, 325) on `view.html?screens=dmi:dmi` reached the hook as
-  `input dmi 0 0.3031 0.3229`, then `input dmi 1 0.3031 0.3229`.
+  `input dmi 0 0.3031 0.3229`, then `input dmi 1 0.3031 0.3229`; since
+  `tap` (2026-12-15, same setup): a tap on the planning area's `-` reached
+  the hook as the one line `tap dmi 0.5516 0.9437`, the server logged `hook
+  cmd: tap dmi 0.5516 0.9437`, and the page's own DMI zoomed its planning
+  scale from 4000 to 8000 (the mirrored tap). Harness (proxy mode): `tap 0
+  ...` "no such instance", `tap dmi 0.5 0.5` "no instance of that module got
+  a frame", `tap dmi x 0.5` "x", `tap dmi 0.5` "unknown command". The
+  deferred release and the one-at-a-time order are covered by `cargo test`
+  (`tap_step`); the injection itself needs a live instance: game only.
 
-### Input in the game: test plan (not run yet)
+### Input in the game: test plan
+
+Runs so far: 2026-12-15 with the two-request `input` tap (input.md "Into the
+game"): the pick worked (`instance 13`, the drawn DMI), releases were late
+or interleaved. `tap` not yet run in the game.
 
 1. Start `simrail-cabview.exe` with Inject ticked (or from source `node server/main.mjs
    --hook --inject` with `simrail-hook.exe inject --wait`) before SimRail;
@@ -381,10 +398,12 @@ With the real runtime and `wasmtime.dll` copied out of the game
 2. Tap a DMI button that the EVC answers, e.g. *Settings* (F-area) or, in
    the Driver ID window, a key then *Yes*.
 3. Success: the in-game DMI reacts like a finger tap; `%TEMP%\simrail-hook.log`
-   has `input dmi 0 ... -> instance N (frames ago: N: 0, M: none)` and the
-   same for `1`; on the stream (`node tools/hook_client.mjs`) a `DMI_:<i>`
+   has `tap dmi ... -> instance N (frames ago: N: 0, M: none)` once per tap
+   (the server window `hook cmd: tap dmi ...`); one digit per tap on the
+   keypad, also when tapping fast; on the stream (`node tools/hook_client.mjs`) a `DMI_:<i>`
    send on `evc_dmi` follows (e.g. `navButton(settings)`), and the browser's
-   DMI changes too, since it mirrors the EVC.
+   DMI changes too (the same tap, and the EVC's answer). Digits typed in
+   the game and in the browser should match.
 4. Switch cab ends and tap again: the log should name the other `dmi`
    instance with age 0, and the first with a growing age.
 5. Failure modes and what they mean: "no instance of that module got a

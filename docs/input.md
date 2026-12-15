@@ -61,19 +61,37 @@ Level window ("Driver ID entered"); with `input=tap`, a drag across the keypad
 entered nothing while a tap and a long press did; in the 36WEd mirror two taps
 on `+` changed the Brightness field from 50 to 70.
 
-### Into the game (built, not yet tried in the game)
+### Into the game
 
 With the hook and `server/main.mjs --hook --inject` (the exe:
 the app window's Inject setting, `simrail-cabview-cli start --inject`; off by default), a tap on the live DMI in the
 view (`web/view.mjs`, `cabview.onTap`) also goes to the game: `gameTap()`
 (`web/input.mjs`) turns the display point into module coordinates and
-`sendGameTap()` posts `input dmi 0 x y`, then 150 ms later `input dmi 1 x y`,
-to `/hook/cmd` (header `X-Cabview`). The DLL calls `Instance_injectInput` on
-the `dmi` instance the game draws, the active cab's
+`sendGameTap()` posts one `tap dmi x y` to `/hook/cmd` (header `X-Cabview`;
+the server logs each POST as `hook cmd: ...`). The DLL picks the `dmi`
+instance the game draws, the active cab's, and injects the press and, 6
+`run()`s later, the release, one tap at a time
 ([bus-hook.md](bus-hook.md#stream-and-commands)). Taps only: no long press
-(the 2 s SR acknowledgement) and no moves; the page's own DMI gets no input
-(it mirrors the EVC, so the game's reaction shows up there). Test plan:
-[bus-hook.md](bus-hook.md#input-in-the-game-test-plan-not-run-yet).
+(the 2 s SR acknowledgement) and no moves.
+
+The same tap goes to the page's own DMI (`ui.input`, press then release one
+frame apart, `flushInput()`), so state the DMI keeps itself (keypad digits
+being entered, menu navigation, the planning scale) shows in the browser
+too; what the EVC answers arrives through the relay as before. Its own bus
+sends stay on the page (its `Bus` is local; the relay only reads). Risk:
+the two DMIs can drift apart, since nothing syncs their local state: a tap
+that one of them misses (the page's DMI was still catching up, the game
+dropped it, a tap went to the other cab end's DMI) leaves them different
+until the EVC redraws the window. Reload the page to start over from the
+game's traffic.
+
+First in-game runs (2026-12-15, Impuls 2) with the older two-request tap
+(`input dmi 0`, then `input dmi 1` 150 ms later from the page): taps
+reached the drawn DMI, but releases came late or interleaved
+(press, press, release when tapping fast; holds of 300 to 400 ms) and the
+keypad auto-repeated; in the first run all releases were held back for
+minutes ([worklog](worklog.md)). Hence `tap`: the DLL times the release.
+Test plan: [bus-hook.md](bus-hook.md#input-in-the-game-test-plan).
 
 ## E186 cab-screen buttons
 
