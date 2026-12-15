@@ -11,6 +11,7 @@ const IMPLEMENTED: &[&str] = &[
     "SimrailWasmRuntime_BusRouter_createSocket",
     "SimrailWasmRuntime_ExecutionEnvironment_instantiate",
     "SimrailWasmRuntime_Instance__destroy",
+    "SimrailWasmRuntime_Instance_requestFrame",
     "SimrailWasmRuntime_ExecutionEnvironment_run",
 ];
 

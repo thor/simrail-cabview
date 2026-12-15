@@ -9,7 +9,11 @@ export const isLiveFeed = url => url.pathname === '/feed/live';
 // runs with --capture only (GET /feed/default). If the server can't be asked,
 // `live`, whose page waits for the relay and reloads.
 export async function defaultFeed() {
-  try { return (await (await fetch('/feed/default', { cache: 'no-store' })).json()).feed; } catch { return 'live'; }
+  return (await serverFeeds()).feed;
+}
+// GET /feed/default: { feed, live, capture, inject }.
+export async function serverFeeds() {
+  try { return await (await fetch('/feed/default', { cache: 'no-store' })).json(); } catch { return { feed: 'live' }; }
 }
 
 // A live feed ends when another ring block takes over (cab reloaded, new

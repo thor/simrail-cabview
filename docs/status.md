@@ -22,8 +22,9 @@ in [backlog.md](backlog.md).
   including a cab reload; E186 live and latency on a real tablet are not
   checked yet.
 - **Touch works in the browser** (`input=1`), and `web/cohost.html` runs an
-  interactive ETCS DMI with no capture. Input into the running game doesn't
-  exist yet ([input.md](input.md)).
+  interactive ETCS DMI with no capture. Taps on the live DMI into the
+  running game: built behind `--inject`, checked offline only
+  ([input.md](input.md), backlog E).
 - **ETCS Level 2 / FS offline**: `src/evc_replay.mjs` replays the Impuls 2
   capture into a fresh evc up to Level 2 / FS, and cohost reaches it with no
   capture, using a scripted RBC and balise group (`RBC`, `BALISE`, `DRIVE`).
@@ -48,7 +49,7 @@ in [backlog.md](backlog.md).
   `simrail-cabview.exe` that installs/uninstalls the proxy DLL and serves the
   browser view from the detected install ([release.md](release.md)). Checked
   locally against a capture and a fake install; no GitHub release yet.
-- **Not yet:** input into the game (cab buttons, DMI touch). See
+- **Not yet:** input into the game (cab buttons; DMI touch untried there). See
   [backlog.md](backlog.md).
 
 ## Tested trains and screens

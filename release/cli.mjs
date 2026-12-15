@@ -2,6 +2,7 @@
 // built by release/build.mjs; also runs as `node release/cli.mjs` in a checkout).
 //
 //   simrail-cabview                 serve, open the browser, hook into SimRail whenever it runs (no game file changes)
+//   simrail-cabview --inject        the same, and the browser's DMI taps go to the game (server --inject)
 //   simrail-cabview install         alternative: install the hook into SimRail as a file
 //   simrail-cabview uninstall       put the original file back
 //   simrail-cabview serve [args]    run the server only; args go to server/main.mjs (default feed --hook)
@@ -33,6 +34,8 @@ const USAGE = `simrail-cabview ${VERSION}: SimRail's cab screens in your browser
 
   simrail-cabview                 start the server, open the browser, and hook into SimRail
                                   whenever it runs (no game file is changed)
+  simrail-cabview --inject        the same, and taps on the ETCS screen (DMI) in the browser
+                                  act in the game (experimental)
   simrail-cabview install         alternative: install the hook into SimRail as a file
                                   (SimRail must be closed)
   simrail-cabview uninstall       remove that file again (puts the game's original back)
@@ -98,10 +101,11 @@ async function main() {
     else rest.push(argv[i]);
   }
   const cmd = argv[0];
-  if (doubleClicked) {
+  if (doubleClicked || cmd === '--inject') {
     console.log(`simrail-cabview ${VERSION}\n`);
     const game = await locateGame(given);
-    await serve(game, [], { open: true });
+    if (cmd) console.log('--inject: taps on the ETCS screen in the browser go to the game.\n');
+    await serve(game, cmd ? ['--inject'] : [], { open: true });
     return startHook(game);
   }
   if (cmd === 'install') {

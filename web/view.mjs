@@ -15,7 +15,8 @@ import { ManualClock } from '../src/host/timers.mjs';
 import { step } from '../src/host/loop.mjs';
 import { WebGLRenderer } from './renderer.mjs';
 import { startGuest, guestStatus } from './guest.mjs';
-import { defaultFeed, isLiveFeed } from './feed.mjs';
+import { serverFeeds, isLiveFeed } from './feed.mjs';
+import { gameTap, sendGameTap } from './input.mjs';
 import { DEFAULT_MODULE, feedUrlFor, parseSelection, selectionText, trainScreens, fetchLoaded } from './screens.mjs';
 import { hydrateIcons } from './icons.mjs';
 import { attachGestures, clientToRegion } from './swipe.mjs';
@@ -25,7 +26,11 @@ import { attachChrome, attachFullscreen, attachWakeLock, feedState, isOk, setPil
 const q = new URLSearchParams(location.search);
 const scale = fixedScale(q);
 const $ = id => document.getElementById(id);
-const fallbackFeed = await defaultFeed();
+const server = await serverFeeds();
+const fallbackFeed = server.feed;
+// Modules whose taps go into the game when the server has --inject (the
+// game's own screen of that module, docs/bus-hook.md); only the DMI so far.
+const GAME_INPUT = new Set(['dmi']);
 attachFullscreen($('fs'));
 attachWakeLock($('wake'));
 
@@ -120,7 +125,8 @@ function select(i) {
 
 // Swipes and arrow keys navigate locally and never reach the module. A tap
 // is reported to cabview.onTap(x, y, screen) in display coordinates of the
-// screen's module (y down); module input (ui.input) is not wired up yet.
+// screen's module (y down); with --inject, a live DMI's taps also go to the
+// game's DMI. The page's own module gets no input (ui.input).
 const shown = () => modules.get(current().module).canvas;
 // Display coordinates of a client point on the shown screen, null outside it.
 const regionPoint = (cx, cy) => {
@@ -156,7 +162,14 @@ window.cabview = {
   selection, modules, clock, taps, chrome,
   get at() { return at; }, select,
   // Hook for tablet input: replace to route taps to the module.
-  onTap: (x, y, s) => { taps.push({ x, y, screen: `${s.module}:${s.id}` }); console.debug(`tap ${s.module}:${s.id} ${x.toFixed(0)},${y.toFixed(0)}`); },
+  onTap: (x, y, s) => {
+    taps.push({ x, y, screen: `${s.module}:${s.id}` });
+    console.debug(`tap ${s.module}:${s.id} ${x.toFixed(0)},${y.toFixed(0)}`);
+    const m = modules.get(s.module);
+    if (server.inject && GAME_INPUT.has(s.module) && m.live && m.lastDraw) {
+      sendGameTap(gameTap(s.module, x, y, m.lastDraw)).catch(e => console.warn(`tap into the game: ${e.message}`));
+    }
+  },
 };
 
 select(at);
