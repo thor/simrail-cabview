@@ -43,7 +43,6 @@ The merged records come in time order.
 
 ## Safety rules
 
-- **Single player only** while game files are modified.
 - Instrument from the **original** (`<module>.wasm`, or `<module>.wasm.orig`
   while a build is swapped in), never from an instrumented build.
 - **Always restore** after capturing (`swap-module.ps1 -Module <m> -Restore`);
@@ -81,7 +80,7 @@ npm install
 $screens = "E:\SteamLibrary\steamapps\common\SimRail\SimRail_Data\StreamingAssets\screens"
 node tools/instrument.mjs "$screens\traxx_renderer.wasm" build\traxx_renderer.instrumented.wasm
 .\tools\swap-module.ps1 -Module traxx_renderer -Tap build\traxx_renderer.instrumented.wasm
-# load the cab in single player, then:
+# load the cab, then:
 .\tools\memtap.ps1 -Seconds 90
 .\tools\swap-module.ps1 -Module traxx_renderer -Restore
 node tools/decode_pyscreen.mjs captures\<session> --changes
@@ -156,7 +155,7 @@ node tools/instrument.mjs "$screens\dmi.wasm" build\dmi.instrumented.wasm
 node tools/instrument.mjs "$screens\evc.wasm" build\evc.instrumented.wasm
 .\tools\swap-module.ps1 -Module dmi -Tap build\dmi.instrumented.wasm
 .\tools\swap-module.ps1 -Module evc -Tap build\evc.instrumented.wasm
-# single player, 36WEd (or another ETCS cab). Start memtap BEFORE switching ETCS on,
+# 36WEd (or another ETCS cab). Start memtap BEFORE switching ETCS on,
 # and keep it running the whole time (it picks up the evc block when it appears):
 .\tools\memtap.ps1 -Seconds 600 -RescanSeconds 5
 # in the cab: Driver ID, Level 1 (or SHP), Train data, TRN, Start, acknowledge

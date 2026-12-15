@@ -6,7 +6,7 @@
 #   .\tools\live.ps1 -Lan             # also on the LAN (trusted network only: no auth)
 #   .\tools\live.ps1 -Restore         # only put the original modules back (after a crash)
 #
-# Single player only while the modules are swapped (docs/capture.md, "Safety rules").
+# Safety rules: docs/capture.md.
 # Captures go to captures\<session> (about 2.8 GB/h with 36wed's pyscreen + io).
 param(
     [string[]] $Modules = @('36wed', 'dmi', 'evc'),
@@ -54,7 +54,7 @@ try {
     $nodeExe = node -p 'process.execPath'
     $relay = Start-Process $nodeExe -ArgumentList ($relayArgs | ForEach-Object { "`"$_`"" }) -NoNewWindow -PassThru
     Write-Host "Viewer: http://127.0.0.1:$Port/web/picker.html?feed=live"
-    Write-Host 'Single player only. Load the cab after this point so it uses the instrumented modules. Ctrl+C stops and restores.'
+    Write-Host 'Load the cab after this point so it uses the instrumented modules. Ctrl+C stops and restores.'
 
     while (-not (Get-Process SimRail -ErrorAction SilentlyContinue)) {
         Write-Host 'Waiting for SimRail...'
