@@ -74,7 +74,7 @@ Recording new sessions swaps game files for a while; follow
 
 | Train | Screen | Recorded in game | Renders (Node, browser) | Live in game |
 |---|---|---|---|---|
-| Impuls 2 (36WEd) | Main display (`36wed`) | ✅ | ✅ main page; menu pages not followed yet | ✅ with pauses ([backlog E](docs/backlog.md)) |
+| Impuls 2 (36WEd) | Main display (`36wed`) | ✅ | ✅ main page; menu pages not followed yet | ✅ with pauses ([backlog D](docs/backlog.md)) |
 | Impuls 2 (36WEd) | ETCS DMI (`dmi` + `evc`) | ✅ | ✅ up to Level 2 / FS | ✅ |
 | E186 (Traxx) | Main, speedometer, radio (`traxx_renderer`) | ✅ | ✅ | not yet |
 | EN76 / EN96 (Elf) | Status display, speedometer | ❌ | ⚠️ draws, but only with the Impuls's data | ❌ |
