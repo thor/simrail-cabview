@@ -108,6 +108,10 @@ Game modules come from `SIMRAIL_SCREENS` (default
 - Capture a node tool's full output to a file and read that; piping into
   `Select-Object -First N` stops the process early, so tools that write at
   exit (cohost's `traffic.tsv`) write nothing.
+- `node` here runs through a mise wrapper: `Start-Process node` returns the
+  wrapper's pid, and `Stop-Process` on it leaves node.exe running, holding
+  its ports. Stop test processes by tree (`taskkill /T /F /PID <pid>`) or
+  find them by command line (`Get-CimInstance Win32_Process`).
 
 ## Related
 

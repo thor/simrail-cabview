@@ -15,7 +15,6 @@ import { pathToFileURL } from 'node:url';
 import { networkInterfaces } from 'node:os';
 import { parseArgs } from 'node:util';
 import { spawn } from 'node:child_process';
-import { createServer } from 'node:net';
 import { createInterface } from 'node:readline/promises';
 import * as hook from './hook.mjs';
 
@@ -61,7 +60,6 @@ async function locateGame(given) {
 
 function friendly(e) {
   if (e.code === 'EPERM' || e.code === 'EACCES') return `${e.message}\nWindows refused the change. Run simrail-cabview as administrator (right-click > Run as administrator).`;
-  if (e.code === 'EADDRINUSE') return `Port ${e.port} is already in use. Is simrail-cabview already running? Otherwise pick another port with --port.`;
   return e.message;
 }
 
@@ -78,12 +76,10 @@ function startHook(game) {
 async function serve(game, args, { open = false } = {}) {
   if (!args.some(a => FEEDS.some(f => a === f || a.startsWith(`${f}=`)))) args = ['--hook', ...args];
   if (!args.some(a => a === '--screens' || a.startsWith('--screens='))) args = ['--screens', hook.screensDir(game), ...args];
-  const { values } = parseArgs({ args, strict: false, options: { port: { type: 'string' }, lan: { type: 'boolean' } } });
-  const port = values.port ?? '8080';
-  // Fail on a busy port before printing an address that isn't ours.
-  await new Promise((ok, no) => { const s = createServer().once('error', no).listen(Number(port), values.lan ? '0.0.0.0' : '127.0.0.1', () => s.close(ok)); });
+  const { values } = parseArgs({ args, strict: false, options: { lan: { type: 'boolean' } } });
   process.argv = [process.argv[0], process.argv[1], ...args]; // server/main.mjs parses these
-  await import(pathToFileURL(join(ROOT, 'server', 'main.mjs')));
+  // The port it got: --port (8080) or, if that is busy, another one.
+  const port = await (await import(pathToFileURL(join(ROOT, 'server', 'main.mjs')))).listening;
   const lan = values.lan ? Object.values(networkInterfaces()).flat().filter(a => a.family === 'IPv4' && !a.internal && !a.address.startsWith('169.254.')).map(a => a.address) : [];
   console.log(`\nOn this PC: http://127.0.0.1:${port}/`);
   for (const ip of lan) console.log(`On a tablet (same network): http://${ip}:${port}/`);
