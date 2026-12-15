@@ -36,11 +36,7 @@ attachWakeLock(document.getElementById('wake'));
 
 async function load(name, opts) {
   const files = new HttpFileSource(name);
-  const [wasm, manifest] = await Promise.all([
-    WebAssembly.compileStreaming(fetch(`/game/module/${name}.wasm`)),
-    fetch(`/game/manifest/${name}`).then(r => r.json()),
-  ]);
-  await files.preload(manifest);
+  const [wasm] = await Promise.all([WebAssembly.compileStreaming(fetch(`/game/module/${name}.wasm`)), files.preload()]);
   return loadScreen(wasm, { name, files, ...opts, log: text => console.debug(`[${name}] ${text}`) });
 }
 

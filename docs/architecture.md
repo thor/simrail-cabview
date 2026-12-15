@@ -48,7 +48,7 @@ One environment-neutral core (`src/host/`, `src/tap.mjs`, `src/imgui_draw.mjs`,
 
 | Dependency | Interface | Node | Browser |
 |---|---|---|---|
-| FileSource | `read(path) -> Uint8Array \| undefined` (synchronous), `write?(path, bytes)` | `DirFiles` (`src/node/files.mjs`) | `HttpFileSource` (`web/files.mjs`): preloads the module's start-up manifest, sync XHR fallback |
+| FileSource | `read(path) -> Uint8Array \| undefined` (synchronous), `write?(path, bytes)` | `DirFiles` (`src/node/files.mjs`) | `HttpFileSource` (`web/files.mjs`): sync XHR per file, cached; preloads the paths the module read on earlier loads (`localStorage`) |
 | Clock | `ManualClock` (`src/host/timers.mjs`): `now()` ms (number), `schedule`, `advance`, `set` | simulated or `Date.now()` deltas | `requestAnimationFrame` deltas |
 | Bus | `Bus` (`src/host/bus.mjs`): channels, peers `{tag, index}`, `send_to`, `broadcast_tid`, `broadcast`, observers | shared by evc + dmi in cohost | private per screen |
 | TextureStore | `create(w, h, rgba) -> id`, `destroy(id)`; `rgba` is a view into guest memory, copy or upload it during the call | `TextureStore` (`src/host/ui_abi.mjs`) | `WebGLRenderer` (`web/renderer.mjs`) |
