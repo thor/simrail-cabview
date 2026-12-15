@@ -262,10 +262,13 @@ and `--hook` exclude each other. Code: `server/hook-stream.mjs`.
   (kind 3) on that socket if it is a broadcast from another peer, a
   broadcast_tid to the own tag, or a send_to the module's index. The index
   is learned from the first message sent with the own tag on the first
-  channel; until then a send_to any index that hasn't sent with another tag
-  counts. The hook sees no joins, so a join (kind 1) is synthesized before
-  a sender's first message (the DMI only accepts an `EVC_` peer that
-  joined).
+  channel; until then a send_to any index that hasn't sent or joined with
+  another tag counts. The DLL's joins and leaves (kinds 10/11) become joins
+  and leaves (kind 1/2) of the other peers (one with the own tag only once
+  the index is known: it may be the module itself, and Unity's `DMI_` on
+  `evc_dmi` never sends). A sender not seen joining (older DLL) gets a
+  synthesized join before its first message (the DMI only accepts an
+  `EVC_` peer that joined).
 - **Channel choice:** of the channels with the module's first channel name,
   the busiest in the last 5-10 s, then the one with the latest message, then
   the newest. In the game every cab end and radio has its own environment
@@ -298,9 +301,12 @@ and `--hook` exclude each other. Code: `server/hook-stream.mjs`.
   the first 256 KiB of messages (schema, ETCS join burst, like memtap's
   prologue) and the last 32 MiB. A client gets them translated in time
   order with only the last pyscreen snapshot per socket, then the live edge
-  (kind 9), then live records. The history starts when the relay connects:
-  start the server before loading the cab, or the schema and the EVC's
-  on-join commands are missing.
+  (kind 9), then live records. The DLL gives a connecting relay each
+  channel's first 64 KiB of sends and its current joins (between `history`
+  and `live` records, original timers; not counted as activity), so the
+  schema and the EVC's on-join commands are there when the server starts
+  after the cab. With an older DLL the history starts when the relay
+  connects.
 - **Takeover:** a stream ends when one of its channels is reopened (the DLL
   reuses an id for a new router), or when its own has been quiet for 3 s and
   another would be picked (cab reloaded, driver changed cab end); the page
