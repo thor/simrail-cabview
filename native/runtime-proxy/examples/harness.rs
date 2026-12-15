@@ -141,6 +141,20 @@ unsafe fn drive(proxy: P, mut client: Option<std::net::TcpStream>) {
         let send_to = f!(proxy, "BusSocket_sendTo", fn(P, u32, *const u8, usize));
         println!("run -> {}", run(env));
         if client.is_none() { client = connect(); }
+        // HARNESS_MODULE=<path of a .wasm>: load it as the game does (by path;
+        // the hook logs its name). Instantiating it fails offline: null with
+        // createExports(engine, 0), an access violation with 2 or 4 (no renderer).
+        if let Ok(path) = std::env::var("HARNESS_MODULE") {
+            let engine = f!(proxy, "ExecutionEngine__new", fn() -> P)();
+            let m = f!(proxy, "ExecutionEngine_createModule", fn(P, *const u8, usize) -> P)(engine, path.as_ptr(), path.len());
+            println!("createModule({path}) -> {m:?}");
+            if !m.is_null() {
+                let exports = f!(proxy, "ExecutionEngine_createExports", fn(P, u32) -> P)(engine, 0);
+                let options = f!(proxy, "ExecutionEnvironment_createInstanceOptions", fn(P) -> P)(env);
+                let inst = f!(proxy, "ExecutionEnvironment_instantiate", fn(P, P, P, P, P) -> P)(env, m, exports, options, ns);
+                println!("instantiate -> {inst:?}");
+            }
+        }
         broadcast(a, b"hello all".as_ptr(), 9);
         tid(a, tag(b"BBBB"), b"hello BBBB".as_ptr(), 10);
         send_to(b, 1, b"hello #1".as_ptr(), 8);

@@ -4,6 +4,7 @@
 // src/lib.rs implements. ORIG is filled in DllMain with GetProcAddress.
 // (link.exe 14.4x rejects `name=dll.name` forwarders in .def and /EXPORT.)
 const IMPLEMENTED: &[&str] = &[
+    "SimrailWasmRuntime_ExecutionEngine_createModule",
     "SimrailWasmRuntime_ExecutionEnvironment_createBus",
     "SimrailWasmRuntime_BusNamespace_add",
     "SimrailWasmRuntime_BusRouter__destroy",
