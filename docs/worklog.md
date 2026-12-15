@@ -97,7 +97,11 @@ backlog.
 - **Release 0.1.0** (first, experimental): `simrail-cabview.exe` (Node SEA:
   serve, inject into every SimRail run, open the browser; `install` /
   `uninstall` as the file alternative), the Windows zip on GitHub Releases,
-  release-please and CI ([release.md](release.md)).
+  release-please and CI ([release.md](release.md)). Follow-ups: actions on
+  Node 24 runtimes (release-please-action v5, checkout and setup-node v7);
+  the README is product-only, working from source moved to
+  [contributing.md](contributing.md) (hook route first, memtap as the older
+  one); `mise run serve --hook`.
 - **Starting SimRail for tests**: no launch option picks a scenario or train
   (only `-skipsplashscreen` and `-scene`); the fastest path is the
   "Vehicles tests" tutorial ([game-launch.md](game-launch.md)).
