@@ -13,7 +13,7 @@
 //   gapMs (loss, or the bus simply being quiet: judge against its cadence)
 // - blockRecordsMissing: merged records that blockRecords() doesn't deliver.
 //   Both now use mergeBlock() (src/tap.mjs), so this is 0 unless they drift
-//   apart again (it was the sparse prologue tail; docs/backlog.md item B)
+//   apart again (it was the sparse prologue tail; docs/worklog.md)
 import { records, blockRecords, mergeBlock } from './tap.mjs';
 
 export { mergeBlock };

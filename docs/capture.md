@@ -148,7 +148,7 @@ Done: `20261203-135454` (above). The steps stay as the recipe for another ETCS
 cab.
 
 Goal: learn what the game's sim peer sends on `evc_sim` and how the RBC is
-connected, to reach Level 2 / FS offline (see [backlog.md](backlog.md)).
+connected, to reach Level 2 / FS offline (done: see [worklog.md](worklog.md#etcs)).
 
 ```powershell
 # rebuild both from the originals (.wasm, or .wasm.orig while a build is swapped in)
