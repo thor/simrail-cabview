@@ -1,0 +1,11 @@
+[package]
+name = "runtime-proxy"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "libsimrailwasmruntime"
+crate-type = ["cdylib"]
+
+[profile.release]
+debug = 1
