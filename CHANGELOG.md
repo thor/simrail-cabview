@@ -2,6 +2,42 @@
 
 ## 0.1.0 (2026-12-15)
 
+First release: an **experimental preview** of simrail-cabview.
+
+> [!WARNING]
+> **Experimental.** This release hooks into the running SimRail to read what
+> the cab screens receive. That part is tested only offline, against the
+> game's own runtime outside the game, and has **not yet been run in
+> SimRail itself**. Expect it not to work in the game yet, and report what you
+> see. It changes no game files, and quitting the game removes it: if
+> anything looks wrong, close simrail-cabview and restart SimRail.
+
+### What you get
+
+* **SimRail's cab screens in your browser**, on the same PC or a tablet on
+  your network. They are drawn by the game's own screen modules, read from
+  your SimRail install; nothing from the game is shipped.
+* **One download, no setup**: unzip `simrail-cabview-0.1.0-windows-x64.zip`
+  and double-click `simrail-cabview.exe`. It finds SimRail in your Steam
+  libraries, starts a small local server, opens the cab view, and attaches to
+  SimRail whenever the game runs. Start it before loading a cab.
+* **Pick your screens**: a picker with live thumbnails; show one screen or
+  several and swipe between them. Screens so far: the Impuls 2 (36WEd) main
+  display and ETCS DMI, and the E186 main display, speedometer and radio.
+* **Tablet**: `simrail-cabview serve --lan` prints the address to open on a
+  tablet. No password: use it only on a network you trust.
+* **Uninstall**: delete the folder.
+
+### Known limits
+
+* Not yet tried in the game (see the warning above).
+* Only the Impuls 2 and E186 screens are mapped in the picker; other trains'
+  screens exist but aren't set up yet.
+* Touching the DMI in the browser does not yet act in the game.
+* The 36WEd main display shows its main page only (menu pages aren't
+  followed).
+* The exe is not signed: Windows SmartScreen asks first ("More info" > "Run
+  anyway").
 
 ### Features
 
