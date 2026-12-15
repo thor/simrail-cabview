@@ -20,7 +20,7 @@ import { step } from '../src/host/loop.mjs';
 import { WebGLRenderer } from './renderer.mjs';
 import { startGuest } from './guest.mjs';
 import { defaultFeed, isLiveFeed } from './feed.mjs';
-import { SCREENS, DEFAULT_MODULES, feedUrlFor, parseSelection } from './screens.mjs';
+import { SCREENS, MODULE_LABELS, DEFAULT_MODULES, feedUrlFor, parseSelection } from './screens.mjs';
 import { svg } from './icons.mjs';
 import { feedState, combineStates, plainError, setPill, setNotice } from './chrome.mjs';
 
@@ -73,7 +73,7 @@ function refresh() {
 
 for (const name of names) {
   const h = document.createElement('h2');
-  h.textContent = name;
+  h.textContent = MODULE_LABELS[name] ?? name;
   const grid = document.createElement('div');
   grid.className = 'grid';
   const state = loaded.size ? { module: name, loaded: 'true', active: String(!!loaded.get(name)) } : { module: name };

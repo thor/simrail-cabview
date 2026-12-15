@@ -47,6 +47,13 @@ export const SCREENS = {
   ],
 };
 
+// What the picker calls each module (its train or device), for headings.
+export const MODULE_LABELS = {
+  traxx_renderer: 'E186', '36wed': 'Impuls 2', dmi: 'ETCS', dragon2: 'Dragon2',
+  pendolino: 'Pendolino ED250', en76_renderer: 'Elf EN76', en96_renderer: 'Elf EN96',
+  cd_163: 'ČD 163', radio_vo67: 'ČD 163 radio', koliber: 'Koliber radio',
+};
+
 // The picker's list when it doesn't know what the game loaded (captures, older
 // DLL): the modules with confirmed regions.
 export const DEFAULT_MODULES = Object.keys(SCREENS).filter(m => !SCREENS[m].some(s => s.estimate));

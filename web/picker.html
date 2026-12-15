@@ -46,7 +46,6 @@
   .card:is([data-active="false"], [data-active="0"], [data-loaded="false"], [data-loaded="0"], .inactive) canvas { opacity: 0.35; filter: grayscale(1); }
   .card:is([data-active="false"], [data-active="0"], [data-loaded="false"], [data-loaded="0"], .inactive) .name { color: var(--muted); }
   #list h2[data-active="false"] { opacity: 0.6; }
-  #list h2[data-active="true"]::after { content: "  active"; color: var(--ok); }
   /* Regions not yet checked against the game: a quiet note under the name. */
   .card[data-estimate="true"] .name::after { content: "estimated area"; display: block; margin-top: 2px; color: var(--muted); font-size: 12px; font-weight: 400; }
 
