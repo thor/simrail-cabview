@@ -249,6 +249,17 @@ backlog.
   line at the hook, the page's planning scale zoomed 4000 to 8000; harness:
   `tap` errors logged ([bus-hook.md](bus-hook.md#stream-and-commands),
   [input.md](input.md#into-the-game)).
+- **Page tap held 1 frame again (2026-12-16)**: with the page's copy of a
+  tap held 6 frames like the DLL's, a tap on the Train data Length field
+  moved the game's DMI to Brake percentage while the browser's stayed or
+  went there and back. Offline (`tools/dmi_mirror_tap.mjs`, cohost with
+  holds of 1/2/3/6 frames): the DMI accepts a data field on release
+  (`ValidateEntryField`), moves on only with the EVC's answer, and a
+  release on an unselected field selects it; so the game DMI's relayed
+  answer, arriving mid-hold, moved the page on and its late release took
+  it back (6 frames: Brake at frame 4, Length at frame 6; 1-3 frames:
+  Brake). `localTap()` releases in the next frame; the DLL's hold is
+  unchanged.
 
 ## Tooling
 
