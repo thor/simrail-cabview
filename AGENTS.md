@@ -89,6 +89,7 @@ row for each new doc.
 | Is a capture block trustworthy? | `tools/check_capture.mjs` |
 | Proxy runtime DLL: tap all bus traffic + inject (build `native/runtime-proxy`, offline `harness`, install `tools/swap-runtime.ps1`, client `tools/hook_client.mjs`) | [docs/bus-hook.md](docs/bus-hook.md) |
 | Unit tests | `npm test` (`node --test src/ web/ server/`) |
+| Short wrappers for the above (test, serve, capture:check, decode, probe, hook:*) | `mise tasks`; `mise run <task> --help` (docs/tools.md "mise tasks") |
 
 Game modules come from `SIMRAIL_SCREENS` (default
 `E:\SteamLibrary\steamapps\common\SimRail\SimRail_Data\StreamingAssets\screens`).
