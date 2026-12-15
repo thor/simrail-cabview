@@ -15,6 +15,7 @@ export function feedState({ live = false, loadError = null, started = false, err
   if (!started) return { state: 'loading', title: 'Loading', hint: name ? `Starting ${name}` : '', icon: 'sync' };
   if (error) {
     const text = plainError(error);
+    if (/^waiting for game: hook late/.test(text)) return { state: 'waiting', title: 'Reload the cab', hint: 'SimRail had a cab loaded before the hook got in. Reload the cab (leave the train and get back in), or start this app before SimRail next time.', icon: 'plug' };
     if (/^waiting for game: no channel/.test(text)) return { state: 'waiting', title: 'Waiting for a cab', hint: 'SimRail is running. Load a cab (take a train) and its screens appear here.', icon: 'plug' };
     if (/^waiting for game|^no live block yet|started without --live/.test(text)) return { state: 'waiting', title: 'Waiting for the game', hint: 'Start SimRail and load a cab. This page connects by itself.', icon: 'plug' };
     if (live) return { state: 'reconnecting', title: 'Connection lost', hint: 'Reconnecting by itself...', icon: 'sync' };

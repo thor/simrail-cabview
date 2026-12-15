@@ -191,7 +191,10 @@ proxy mode.
   router; the relay names it from its traffic); the EVC's one-time start-up
   messages were sent before, so a DMI may stay blank until the cab is
   reloaded; `join` on it fails (no router
-  handle), and instances made before are unknown to `input`. The 5-byte
+  handle), and instances made before are unknown to `input`. The hello says
+  `hook late`; the relay's `/feed/live/loaded` then reports `late: true`
+  until the hook sees a named instance (a cab reload), and the browser
+  asks the driver to reload the cab. The 5-byte
   patch is also not atomic against a thread running those bytes; early
   injection rules that out.
 - No eject: the hooks point into the DLL, so it stays until the game quits.
@@ -215,7 +218,7 @@ reads them unchanged), timer = ms since the proxy started:
 | 8 open | channel id | the router's `ExecutionEnvironment` (from `createBus`; 0 if unknown: older DLL, or named before the hook attached) | channel name |
 | 5 send_to, 6 broadcast, 7 broadcast_tid | channel id | sender `{tag, index}` | u32 target (index for 5, tag for 7, 0 for 6), then the payload |
 | 8 / 2 on sock 255 | 255 | instance id | `instance <module> 0x<env>` / empty: instance created / destroyed. `<module>` is the wasm file name without `.wasm` (`36wed`, `dmi`), `?` if its module was made before the hook attached; `<env>` the `instantiate` environment, the same value as the open records' peer. Older DLLs send just `instance` (the relay accepts both) |
-| 8 on sock 255 | 255 | the process id | `hook`: hello, the first record of every connection |
+| 8 on sock 255 | 255 | the process id | `hook`: hello, the first record of every connection; `hook late` if injected after the game had loaded the runtime (see "Late" above; older DLLs: always `hook`) |
 | 10 joined, 11 left | channel id | the socket's `{tag, index}` | empty: a socket (Unity's or a module's) joined / left the channel |
 | 8 on sock 255 | 255 | 0 | `history` / `live`: the history for a new client starts / ends (older DLLs send neither) |
 

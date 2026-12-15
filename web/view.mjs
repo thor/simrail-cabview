@@ -47,7 +47,7 @@ if (auto) {
     const l = await fetchLoaded();
     if (l?.hook === false) await toPicker(); // no hook relay: nothing names the train
     if ((train = trainScreens(l))) break;
-    const st = feedState({ live: true, started: true, error: !l ? 'Failed to fetch' : l.connected ? 'waiting for game: no channel' : 'waiting for game' });
+    const st = feedState({ live: true, started: true, error: !l ? 'Failed to fetch' : l.late ? 'waiting for game: hook late' : l.connected ? 'waiting for game: no channel' : 'waiting for game' });
     setPill($('conn'), st);
     setNotice($('notice'), st);
     await new Promise(r => setTimeout(r, 2000));

@@ -13,6 +13,10 @@ test('feedState: the relay waiting for the game, in plain words', () => {
   assert.equal(noCab.state, 'waiting');
   assert.match(noCab.hint, /Load a cab/);
   assert.equal(feedState({ live: true, started: true, error: http('server started without --live') }).state, 'waiting');
+  // The hook attached after the cab loaded (/feed/live/loaded late): the driver must reload the cab.
+  const late = feedState({ live: true, started: true, error: 'waiting for game: hook late' });
+  assert.equal(late.title, 'Reload the cab');
+  assert.match(late.hint, /leave the train and get back in/);
 });
 
 test('feedState: loading, catching up, live, replay, ended, lost', () => {

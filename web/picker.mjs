@@ -112,6 +112,9 @@ if (follow && first?.hook !== false) {
 }
 $('clear').addEventListener('click', () => { selected = []; refresh(); });
 refresh();
+// Hook attached after the cab loaded: say so (the poll above reloads once a cab is named).
+const late = first?.late ? feedState({ live: true, started: true, error: 'waiting for game: hook late' }) : null;
+if (late) setNotice($('notice'), late);
 
 // Live previews.
 if (live) {
@@ -154,7 +157,7 @@ if (live) {
     $('conn').hidden = false;
     setPill($('conn'), st);
     // Only the states that need the driver: the cards show the rest.
-    setNotice($('notice'), ['waiting', 'reconnecting', 'error'].includes(st.state) ? st : { state: 'live' });
+    setNotice($('notice'), late ?? (['waiting', 'reconnecting', 'error'].includes(st.state) ? st : { state: 'live' }));
     $('status').textContent = guests.map(g => `${g.name} ${g.gate.shown ? '' : 'catching up '}${g.stats.frames}f` + (g.stats.error ? ` (${plainError(g.stats.error)})` : '')).join(' | ');
     requestAnimationFrame(tick);
   };
