@@ -1,10 +1,12 @@
-// The hook plugin and where SimRail lives. Today the hook is the proxy runtime
-// DLL (native/runtime-proxy, docs/bus-hook.md) swapped into Plugins/, the same
-// steps as tools/swap-runtime.ps1: the original is kept as
-// libsimrailwasmruntime_orig.dll and put back on uninstall.
-// This module is the seam: an injector that loads the DLL into the running
-// game can replace hookInstalled/install/uninstall without touching cli.mjs.
-import { execFileSync } from 'node:child_process';
+// The hook plugin and where SimRail lives (native/runtime-proxy, docs/bus-hook.md).
+// Two ways in, the same DLL:
+// - injected (default): simrail-hook.exe loads simrail_hook.dll into the
+//   running SimRail.exe; no game file changes (injectLoop);
+// - installed: the DLL swapped into Plugins/ as libsimrailwasmruntime.dll, the
+//   same steps as tools/swap-runtime.ps1: the original is kept as
+//   libsimrailwasmruntime_orig.dll and put back on uninstall.
+import { execFileSync, spawn } from 'node:child_process';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { existsSync, readFileSync, copyFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -45,6 +47,27 @@ export function gameRunning() {
 
 // Only the proxy contains the name of the file it forwards to.
 const isProxy = file => readFileSync(file).includes('_orig.dll');
+
+// Any build of the hook is installed as a file (then injecting would hook twice).
+export const proxyInstalled = game => isProxy(join(pluginsDir(game), DLL));
+
+// Inject into every SimRail.exe run: wait for the game, inject (as early as
+// possible, before a cab loads), wait until it exits, repeat. Never returns;
+// an injector error is logged and retried after a pause.
+export async function injectLoop(injector, log, { running = gameRunning } = {}) {
+  if (!existsSync(injector)) throw new Error(`${injector} is missing. Keep it next to simrail-cabview.exe (it is in the release zip).`);
+  for (;;) {
+    const code = await new Promise(ok => {
+      const p = spawn(injector, ['inject', '--wait'], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+      const out = d => String(d).trim().split(/\r?\n/).filter(Boolean).forEach(l => log(l.replace(/^simrail-hook: /, '')));
+      p.stdout.on('data', out); p.stderr.on('data', out);
+      p.on('error', e => { log(e.message); ok(1); }).on('exit', ok);
+    });
+    if (code !== 0) { await sleep(10000); continue; }
+    while (running()) await sleep(5000);
+    log('SimRail closed; waiting for it to start again.');
+  }
+}
 
 // The game loads this exact proxy build.
 export const hookInstalled = (game, proxy) =>

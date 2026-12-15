@@ -43,14 +43,15 @@ Windows with SimRail from Steam; nothing else to install.
 
 1. Download `simrail-cabview-<version>-windows-x64.zip` from
    [Releases](https://github.com/thor/simrail-cabview/releases) and unzip it.
-2. Close SimRail and double-click `simrail-cabview.exe`. It finds SimRail,
-   asks before installing its hook plugin, starts the server and opens the
-   cab view in your browser.
-3. For a tablet: `simrail-cabview serve --lan` prints the address to open
+2. Double-click `simrail-cabview.exe`. It finds SimRail, starts the server
+   and opens the cab view in your browser.
+3. Start SimRail and load a cab. The hook attaches to the game while it runs;
+   no game file is changed.
+4. For a tablet: `simrail-cabview serve --lan` prints the address to open
    there (trusted network only: no password).
 
-Uninstall: close SimRail, run `simrail-cabview uninstall` (puts the game's
-original file back), delete the folder. More in the zip's `README.txt`.
+Uninstall: delete the folder. More in the zip's `README.txt`, including the
+alternative of installing the hook as a game file.
 
 ## Quick start (from source)
 
