@@ -87,7 +87,11 @@ E. **DMI taps into the game: check `tap` in the game.** First runs
    gets the same tap ([worklog.md](worklog.md)). Run the test plan
    ([bus-hook.md](bus-hook.md#input-in-the-game-test-plan)): one digit per
    tap also when tapping fast, browser and game DMI show the same entry, the
-   pick follows a cab change. Open: why the first run's releases were held
+   pick follows a cab change. `tap` in the game (second run): DMI taps work;
+   once a tap moved the game's DMI and not the browser's (the page released
+   one frame after its press; now held 6 frames like the DLL). Impuls 2 cab
+   screen taps (`tap 36wed`, its menu pages, item 3) are wired the same way
+   since then: check them in the game. Open: why the first run's releases were held
    back (all came in one `run()` when the old train was unloaded; not
    reproduced offline), long press (SR ack) and moves, bus messages (`join`
    / `send` on `evc_dmi`).

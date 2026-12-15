@@ -1,7 +1,7 @@
 // Coordinate mapping of web/input.mjs. Run: node --test web/
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { toModule, gameTap, tapPoint, flushInput, PRESS, RELEASE, MOVE } from './input.mjs';
+import { toModule, gameTap, tapPoint, flushInput, localTap, TAP_HOLD, PRESS, RELEASE, MOVE } from './input.mjs';
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
 
@@ -57,6 +57,16 @@ test('flushInput: one press or release per call, waits for a listener, moves coa
   assert.equal(flushInput(q, screen), 2); // the move and the release
   assert.equal(flushInput(q, screen), 0);
   assert.deepEqual(got, [[PRESS, 0.5, 0.5], [MOVE, 0.6, 0.5], [RELEASE, 0.6, 0.5]]);
+});
+
+test('localTap: press, held TAP_HOLD frames like the DLL, then release', () => {
+  const got = [];
+  const screen = { ui: { input: (...e) => got.push(e) } };
+  const q = localTap(0.25, 0.75);
+  const frames = [];
+  for (let f = 0; q.length; f++) if (flushInput(q, screen)) frames.push(f);
+  assert.deepEqual(got, [[PRESS, 0.25, 0.75], [RELEASE, 0.25, 0.75]]);
+  assert.deepEqual(frames, [0, TAP_HOLD]);
 });
 
 test('canvas sized for devicePixelRatio 2 (scale 2) maps the same display point', () => {

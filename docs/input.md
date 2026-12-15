@@ -64,20 +64,24 @@ on `+` changed the Brightness field from 50 to 70.
 ### Into the game
 
 With the hook and `server/main.mjs --hook --inject` (the exe:
-the app window's Inject setting, `simrail-cabview-cli start --inject`; off by default), a tap on the live DMI in the
-view (`web/view.mjs`, `cabview.onTap`) also goes to the game: `gameTap()`
+the app window's Inject setting, `simrail-cabview-cli start --inject`; off by default), a tap on a live DMI or Impuls 2
+cab screen (`dmi`, `36wed`: `GAME_INPUT` in `web/view.mjs`, `cabview.onTap`)
+also goes to the game: `gameTap()`
 (`web/input.mjs`) turns the display point into module coordinates and
-`sendGameTap()` posts one `tap dmi x y` to `/hook/cmd` (header `X-Cabview`;
-the server logs each POST as `hook cmd: ...`). The DLL picks the `dmi`
+`sendGameTap()` posts one `tap <module> x y` to `/hook/cmd` (header `X-Cabview`;
+the server logs each POST as `hook cmd: ...`). The DLL picks that module's
 instance the game draws, the active cab's, and injects the press and, 6
 `run()`s later, the release, one tap at a time
 ([bus-hook.md](bus-hook.md#stream-and-commands)). Taps only: no long press
 (the 2 s SR acknowledgement) and no moves.
 
-The same tap goes to the page's own DMI (`ui.input`, press then release one
-frame apart, `flushInput()`), so state the DMI keeps itself (keypad digits
-being entered, menu navigation, the planning scale) shows in the browser
-too; what the EVC answers arrives through the relay as before. Its own bus
+The same tap goes to the page's own module (`ui.input`, `localTap()`: press,
+held `TAP_HOLD` = 6 frames like the DLL's, then release, `flushInput()`), so
+state the module keeps itself (DMI keypad digits being entered, menu
+navigation, the planning scale; the 36wed's menu pages such as TEMPOMAT)
+shows in the browser too (in the first `tap` runs the page released one
+frame after the press, and once the browser's DMI missed a tap the game's
+took); what the EVC answers arrives through the relay as before. Its own bus
 sends stay on the page (its `Bus` is local; the relay only reads). Risk:
 the two DMIs can drift apart, since nothing syncs their local state: a tap
 that one of them misses (the page's DMI was still catching up, the game
