@@ -51,6 +51,7 @@ export class HookTranslator {
     if (index !== undefined) this.index.set([...socks.keys()][0], index);
     this.joined = new Map([...socks.keys()].map(id => [id, new Set()]));
     this.others = new Map([...socks.keys()].map(id => [id, new Set()])); // indices with another tag
+    this.byTag = new Map([...socks.keys()].map(id => [id, new Map()])); // foreign tag -> its current peer
   }
 
   push(r) {
@@ -59,11 +60,24 @@ export class HookTranslator {
     const { tag, index } = peerParts(r.peer);
     let mine = this.index.get(r.sock);
     const joined = this.joined.get(r.sock), key = String(r.peer);
-    const event = kind => [{ sock: s.sock, kind, timer: r.timer, peer: r.peer, data: new Uint8Array() }];
+    const event = (kind, peer = r.peer) => [{ sock: s.sock, kind, timer: r.timer, peer, data: new Uint8Array() }];
+    // One peer per foreign tag: a new one (the EVC opens a new socket when the
+    // other cab end is activated) replaces the last, which leaves first, as in
+    // the game. Covers DLLs without leave records and history that lost them.
+    const join = () => {
+      joined.add(key);
+      const out = [];
+      if (tag !== s.tag) {
+        const last = this.byTag.get(r.sock), prev = last.get(tag);
+        if (prev !== undefined && prev !== key && joined.delete(prev)) out.push(...event(2, BigInt(prev)));
+        last.set(tag, key);
+      }
+      return [...out, ...event(1)];
+    };
     if (r.kind === JOINED || r.kind === LEFT) {
       if (tag === s.tag && (mine === undefined || index === mine)) return [];
       if (tag !== s.tag) this.others.get(r.sock).add(index);
-      if (r.kind === JOINED) return joined.has(key) ? [] : (joined.add(key), event(1));
+      if (r.kind === JOINED) return joined.has(key) ? [] : join();
       return joined.delete(key) ? event(2) : [];
     }
     if (!SENDS.has(r.kind) || r.data.length < 4) return [];
@@ -71,11 +85,7 @@ export class HookTranslator {
     if (tag === s.tag && mine === undefined) this.index.set(r.sock, mine = index);
     if (tag === s.tag && index === mine) return [];
     if (tag !== s.tag) this.others.get(r.sock).add(index);
-    const out = [];
-    if (!joined.has(key)) {
-      joined.add(key);
-      out.push(...event(1));
-    }
+    const out = joined.has(key) ? [] : join();
     const reaches = r.kind === 6 || (r.kind === 7 && target === s.tag) ||
       (r.kind === 5 && (mine === undefined ? !this.others.get(r.sock).has(target) : target === mine));
     if (reaches) out.push({ sock: s.sock, kind: 3, timer: r.timer, peer: r.peer, data: r.data.subarray(4) });
