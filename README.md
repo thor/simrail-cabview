@@ -85,7 +85,7 @@ Recording new sessions swaps game files for a while; follow
 | ETCS DMI | Mirrors the in-game DMI, Full Supervision included |
 | ETCS sandbox | Real EVC + DMI offline, up to Level 2 / FS |
 | Touch | In the browser; not yet back into the game |
-| Every display, input back into the game | Researched, in progress: one tap for all screens via a proxy runtime DLL ([docs/bus-hook.md](docs/bus-hook.md)) |
+| Every display, input back into the game | Hook attached to the running game: first in-game run works for the Impuls 2 (main display + DMI); input back into the game not yet tried ([docs/bus-hook.md](docs/bus-hook.md)) |
 
 ### Tested
 

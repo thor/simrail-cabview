@@ -31,14 +31,14 @@ in [backlog.md](backlog.md).
   first capture with the fixed memtap (`20261203-150934`): no torn or
   reordered records. Open: the menu pages aren't followed, and the display's
   feed pauses for minutes while driving (backlog item D).
-- **Proxy runtime DLL built, offline only**: `native/runtime-proxy` taps
-  every bus message and injects through the bus exports; its harness drives
-  the real runtime's bus without the game. Also runs injected by
-  `simrail-hook.exe` (no game file replaced), verified offline the same way.
-  Not yet run in the game ([bus-hook.md](bus-hook.md)). `server/main.mjs --hook`
-  feeds the browser from its stream (DMI and `36wed:main` render from a capture
-  replayed by `tools/fake_hook.mjs`; relay and `/hook/cmd` checked against
-  the harness).
+- **Hook DLL runs in the game (injected)**: `native/runtime-proxy` taps every
+  bus message; `simrail-hook.exe` injects it into the running SimRail (no
+  game file replaced). First working in-game run 2026-12-15 (Impuls 2, release
+  build from `2924247`): hooked at runtime load, every channel named, and
+  `server/main.mjs --hook` picked the live `pyscreen` + `io` for `36wed` and
+  `evc_dmi` for `dmi` with no pinning ([bus-hook.md](bus-hook.md#in-the-game)).
+  Not yet checked in the game: proxy (file) mode, injection commands
+  (`/hook/cmd`, `input`), other trains.
 - **User release builds** (`node release/build.mjs`): one
   `simrail-cabview.exe` that installs/uninstalls the proxy DLL and serves the
   browser view from the detected install ([release.md](release.md)). Checked
