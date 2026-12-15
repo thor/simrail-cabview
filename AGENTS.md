@@ -17,6 +17,7 @@ row for each new doc.
 | Host core, module layout, data flow | [docs/architecture.md](docs/architecture.md), then [docs/host-abi.md](docs/host-abi.md) |
 | Browser view, server, live relay | [docs/browser-view.md](docs/browser-view.md) |
 | Input into the screens or the game | [docs/input.md](docs/input.md) |
+| Starting SimRail for a test (launch options, test-track scenario, picking a train) | [docs/game-launch.md](docs/game-launch.md) |
 | Tapping all bus traffic / injecting in the game (proxy runtime DLL, display inventory of all 11 modules) | [docs/bus-hook.md](docs/bus-hook.md) |
 | Release exe and zip, release-please, CI workflows | [docs/release.md](docs/release.md) |
 | Running any CLI (arguments, env vars) | [docs/tools.md](docs/tools.md) |
