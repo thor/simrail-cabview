@@ -164,18 +164,27 @@ proxy mode.
 
 ## Stream and commands
 
-TCP on `127.0.0.1` only, port `SIMRAIL_HOOK_PORT` (default 8765), any number
-of clients. Records are SRTP records (`src/tap.mjs`, `TapStreamParser` reads
-them unchanged), timer = ms since the proxy started:
+TCP on `127.0.0.1` only, any number of clients. Port: `SIMRAIL_HOOK_PORT`
+(default 8765) or, if that is taken, the next free of the 9 after it, else
+any free port. The DLL logs the one it got and publishes it in
+`%TEMP%\simrail-hook-<pid>.json` (`{"pid":..,"port":..}`; left behind when
+the process ends). Clients (`src/node/hook_discovery.mjs` `findHook()`: the
+server's `--hook` without an address, `hook_client.mjs` without `--port`,
+the harness) take the file of a running `SimRail.exe` (else `harness.exe`),
+newest first, delete files of pids that are gone, and fall back to the
+preferred port. Records are SRTP records (`src/tap.mjs`, `TapStreamParser`
+reads them unchanged), timer = ms since the proxy started:
 
 | kind | sock | peer | data |
 |---|---|---|---|
 | 8 open | channel id | 0 | channel name |
 | 5 send_to, 6 broadcast, 7 broadcast_tid | channel id | sender `{tag, index}` | u32 target (index for 5, tag for 7, 0 for 6), then the payload |
 | 8 / 2 on sock 255 | 255 | instance id | `instance` / empty: instance created / destroyed |
+| 8 on sock 255 | 255 | the process id | `hook`: hello, the first record of every connection |
 
-A new client first gets the open records of all channels and the live
-instances. Every message is recorded once, at its send; who receives it
+A new client first gets the hello, the open records of all channels and the
+live instances (the relay drops a listener whose first bytes aren't SRTP,
+or that sends nothing for 5 s). Every message is recorded once, at its send; who receives it
 follows from the target. The game thread never waits for a client: records
 go through a 64k-record queue and are dropped while it is full.
 

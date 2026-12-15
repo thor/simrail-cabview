@@ -35,12 +35,17 @@ extern "system" fn on_event(ctx: P, kind: u32, tag: u32, index: u32, data: *cons
 }
 extern "system" fn on_other(ctx: P) { println!("  other[{}]", ctx as usize); }
 
-// Connects to the proxy's server (SIMRAIL_HOOK_PORT, default 8765) and prints
-// every record from a reader thread. None if the proxy serves nothing.
+// The port the hook in this process published (%TEMP%\simrail-hook-<pid>.json).
+fn hook_port() -> Option<u16> {
+    let f = std::fs::read_to_string(format!("{}\\simrail-hook-{}.json", std::env::var("TEMP").ok()?, std::process::id())).ok()?;
+    f.split("\"port\":").nth(1)?.trim_matches(|c: char| !c.is_ascii_digit()).parse().ok()
+}
+
+// Connects to the proxy's server (the port it published) and prints every
+// record from a reader thread. None if the proxy serves nothing.
 fn connect() -> Option<std::net::TcpStream> {
-    let port: u16 = std::env::var("SIMRAIL_HOOK_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(8765);
     for _ in 0..50 {
-        if let Ok(s) = std::net::TcpStream::connect(("127.0.0.1", port)) {
+        if let Some(Ok(s)) = hook_port().map(|port| std::net::TcpStream::connect(("127.0.0.1", port))) {
             let mut r = s.try_clone().unwrap();
             std::thread::spawn(move || {
                 use std::io::Read;

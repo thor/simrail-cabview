@@ -76,3 +76,25 @@ test('hook stream: history (last snapshot only), live edge, live records, end on
   }
   assert.deepEqual(seen, ['join', '1/-', '2/2', 'edge', '2/9']);
 });
+
+test('HookRelay: drops a listener that is not the hook, follows resolve() to the one that is', async () => {
+  const { createServer } = await import('node:net');
+  const { encodeRecord } = await import('../src/tap.mjs');
+  const listen = s => new Promise(ok => s.listen(0, '127.0.0.1', () => ok(s.address().port)));
+  const http = createServer(c => c.end('HTTP/1.1 400 Bad Request\r\n\r\n'));
+  const silent = createServer(() => {});
+  const hook = createServer(c => c.write(encodeRecord({ sock: 255, kind: 8, timer: 0n, peer: 1n, data: new TextEncoder().encode('hook') })));
+  const ports = [await listen(http), await listen(silent), await listen(hook)];
+  const logs = [];
+  let attempt = 0;
+  const r = new HookRelay({ resolve: () => ({ host: '127.0.0.1', port: ports[Math.min(attempt++, 2)] }), retry: 20, verify: 200, log: l => logs.push(l) }).start();
+  try {
+    for (let i = 0; i < 100 && !r.connected; i++) await new Promise(ok => setTimeout(ok, 20));
+    assert.ok(r.connected);
+    assert.equal(r.port, ports[2]);
+    assert.equal(logs.filter(l => l.includes('is not the hook')).length, 2);
+  } finally {
+    r.stop();
+    for (const s of [http, silent, hook]) s.close();
+  }
+});

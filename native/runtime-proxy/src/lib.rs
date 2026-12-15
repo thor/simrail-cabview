@@ -150,10 +150,12 @@ fn channel_id(core: usize) -> u8 {
     i
 }
 
-// What a newly connected client needs first: channel names and live instances.
+// What a newly connected client needs first: a hello (instance socket, data
+// "hook", peer = our pid: clients check they reached a hook), channel names
+// and live instances.
 fn snapshot() -> Vec<u8> {
     let st = STATE.lock().unwrap_or_else(|e| e.into_inner());
-    let mut out = Vec::new();
+    let mut out = record(INSTANCES, 8, std::process::id() as u64, b"hook");
     for (i, c) in st.channels.iter().enumerate() { out.extend(record(i.min(254) as u8, 8, 0, c.name.as_bytes())); }
     for (i, &h) in st.instances.iter().enumerate() { if h != 0 { out.extend(record(INSTANCES, 8, i as u64, b"instance")); } }
     out
@@ -161,13 +163,19 @@ fn snapshot() -> Vec<u8> {
 
 // ---- server ----
 
+// The preferred port (SIMRAIL_HOOK_PORT, 8765), the next 9, then any free one;
+// the chosen port is published in %TEMP%\simrail-hook-<pid>.json for clients
+// (src/node/hook_discovery.mjs).
 fn serve() {
-    let port = std::env::var("SIMRAIL_HOOK_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(8765u16);
-    let listener = match TcpListener::bind(("127.0.0.1", port)) {
-        Ok(l) => l,
-        Err(e) => return log(&format!("server: bind 127.0.0.1:{port} failed: {e}")),
-    };
-    log(&format!("server: listening on 127.0.0.1:{port}"));
+    let pref = std::env::var("SIMRAIL_HOOK_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(8765u16);
+    let Some(listener) = (0..10).map(|i| pref.saturating_add(i)).chain([0]).find_map(|p| {
+        TcpListener::bind(("127.0.0.1", p)).map_err(|e| log(&format!("server: bind 127.0.0.1:{p} failed: {e}"))).ok()
+    }) else { return log("server: no port to listen on, not serving") };
+    let port = listener.local_addr().map_or(0, |a| a.port());
+    let pid = std::process::id();
+    let file = format!("{}\\simrail-hook-{pid}.json", std::env::var("TEMP").unwrap_or(".".into()));
+    let published = std::fs::write(&file, format!("{{\"pid\":{pid},\"port\":{port}}}"));
+    log(&format!("server: listening on 127.0.0.1:{port}, {}", published.map_or_else(|e| format!("not published: {file}: {e}"), |_| format!("published in {file}"))));
     let (tx, rx) = sync_channel::<Vec<u8>>(65536);
     let _ = TX.set(tx);
     std::thread::spawn(move || {

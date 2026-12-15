@@ -1,7 +1,8 @@
 // Client for the proxy runtime DLL's stream (docs/bus-hook.md): prints every
 // bus message of the running game, and can send commands.
 //
-// usage: node tools/hook_client.mjs [regex] [--port 8765] [--raw out.bin] [--cmd "<command>"]... [--once]
+// usage: node tools/hook_client.mjs [regex] [--port <port>] [--raw out.bin] [--cmd "<command>"]... [--once]
+//   --port  default: the port the live hook published, else SIMRAIL_HOOK_PORT (8765)
 //   regex   only lines matching it (channel, kind, peers, payload)
 //   --raw   also append the raw record stream to a file (tap.mjs format)
 //   --cmd   send a command after connecting (repeatable); `text:` payloads
@@ -13,12 +14,13 @@ import { connect } from 'node:net';
 import { appendFileSync } from 'node:fs';
 import { TapStreamParser, peerParts } from '../src/tap.mjs';
 import { tagName } from '../src/host/bus.mjs';
+import { findHook } from '../src/node/hook_discovery.mjs';
 
 const argv = process.argv.slice(2);
 const option = f => { const i = argv.indexOf(f); return i < 0 ? undefined : argv.splice(i, 2)[1]; };
 const cmds = [];
 for (let c; (c = option('--cmd')) !== undefined;) cmds.push(c);
-const port = Number(option('--port') ?? process.env.SIMRAIL_HOOK_PORT ?? 8765);
+const port = Number(option('--port') ?? findHook().port); // no --port: the live hook it published
 const raw = option('--raw');
 const once = argv.includes('--once') && argv.splice(argv.indexOf('--once'), 1);
 const re = argv[0] ? new RegExp(argv[0]) : undefined;
@@ -32,6 +34,7 @@ const KINDS = { 1: 'join', 2: 'leave', 5: 'send_to', 6: 'broadcast', 7: 'broadca
 const printable = b => b.every(c => c === 9 || c === 10 || c === 13 || (c >= 32 && c < 127));
 
 function describe(r) {
+  if (r.sock === INSTANCES && r.kind === 8 && Buffer.from(r.data).toString() === 'hook') return `${r.timer} hook in pid ${r.peer}`;
   if (r.sock === INSTANCES) return `${r.timer} instance ${r.peer} ${r.kind === 8 ? 'created' : 'destroyed'}`;
   if (r.kind === 8) {
     channels.set(r.sock, Buffer.from(r.data).toString());
