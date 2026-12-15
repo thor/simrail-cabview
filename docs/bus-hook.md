@@ -193,6 +193,35 @@ on a channel that broadcasts faster than that, `leave` when done.
 `tools/hook_client.mjs` prints the stream and sends commands
 ([tools.md](tools.md)).
 
+## Relay to the browser
+
+`node server/main.mjs --hook [host:port] [--inject]` feeds the browser view
+from this stream (details: [browser-view.md](browser-view.md#from-the-proxy-dll---hook)).
+Per page it picks the module's channels by name (newest first, `block=<id>`
+pins one), turns each send the module would receive into a received record
+on the socket handle the fresh guest has, synthesizes a join per new
+sender, and keeps the first 256 KiB and last 32 MiB per `pyscreen` / `io` /
+`evc_dmi` channel for late joins. `--inject` forwards `POST /hook/cmd` lines
+as commands. Checked offline: against `tools/fake_hook.mjs` (capture
+replayed as hook records; DMI and `36wed:main` render), and against this
+DLL in the harness (relay connects, lists channel `test`, counts a message
+sent through `/hook/cmd` `join`/`send`, sees the disconnect at exit).
+
+What the relay would need from the DLL (not built):
+
+- **History for late clients.** The relay's history starts when it
+  connects; the pyscreen schema and the EVC's on-join commands are sent
+  once. If the DLL kept the first messages per channel (like memtap's
+  prologue) and sent them after the open records, the server could start
+  any time.
+- **Joins and leaves.** The relay synthesizes a join at a sender's first
+  message; real join/leave records (a hook on the router's join, or the
+  socket create/destroy exports for module sockets) would give the right
+  order, peers that never send (Unity's `DMI_#1`), and the module's own
+  index before it sends.
+- **Instance to channel.** Instance records don't say which channels an
+  instance opened, so two DMIs are told apart only by channel id and index.
+
 ## Install and restore
 
 `tools/swap-runtime.ps1` renames the original to

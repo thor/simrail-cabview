@@ -113,11 +113,21 @@ PNGs at chosen recorded times.
 
 ## Browser view (`server/`, `web/`)
 
-- `node server/main.mjs [--capture <session>] [--live <captures or session>] [--port 8080] [--lan] [--screens <dir>]`:
+- `node server/main.mjs [--capture <session>] [--live <captures or session> | --hook [host:port]] [--inject] [--port 8080] [--lan] [--screens <dir>]`:
   see [browser-view.md](browser-view.md) for routes and URL parameters.
   Binds 127.0.0.1 unless `--lan`. Pages without a `feed` parameter use the
   live feed, unless only `--capture` is given (then the capture); with both,
-  add `feed=capture` for the capture.
+  add `feed=capture` for the capture. `--hook` (default `127.0.0.1:8765`)
+  feeds the live feed from the proxy DLL instead of memtap, retrying until
+  it is up; `--inject` enables `POST /hook/cmd` (header `X-Cabview`, from
+  this computer unless `--lan`).
+- `node tools/fake_hook.mjs <captures/session> --block <b>[@from] [--block ...] [--port 8765] [--speed 1]`:
+  offline stand-in for the proxy DLL to test `--hook`: serves capture blocks
+  as hook records (a block's sends from its module, its received messages
+  from their sender as broadcast_tid to its tag; give one end of a channel,
+  e.g. the evc block for the DMI); records before `@from` at once, then real
+  time, blocks aligned at their `from`; starts with the first client and
+  prints command lines it gets.
 - `node tools/fake_memtap.mjs <captures/session> <out dir> [--block b] [--from ms] [--speed 1] [--ring-start ms]`:
   offline stand-in for memtap to test the live relay: writes a new session in
   `<out dir>` from a capture block in real time (records before `--from` at once).
