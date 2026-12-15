@@ -79,6 +79,10 @@ unsafe fn resolve(m: P) -> bool {
 #[no_mangle]
 extern "system" fn simrail_hook_start(_: P) -> u32 {
     if unsafe { !INJECTED || ORIG_MODULE != 0 } { return 1; }
+    // The injector calls start on every inject, also when the DLL was already
+    // loaded (an injector killed between LoadLibraryW and start left it idle).
+    static STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if STARTED.swap(true, std::sync::atomic::Ordering::SeqCst) { return 0; }
     open_log();
     let reg = unsafe { GetProcAddress(GetModuleHandleW(wide("ntdll.dll").as_ptr()), c"LdrRegisterDllNotification".as_ptr().cast()) };
     let mut cookie = std::ptr::null_mut();

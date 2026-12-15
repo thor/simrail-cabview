@@ -87,21 +87,28 @@ unsafe fn remote_call(h: P, start: usize, param: P) -> Result<u32, String> {
 
 fn inject(pid: u32, dll: &std::path::Path) -> Result<(), String> {
     let file = dll.file_name().unwrap().to_string_lossy().to_lowercase();
-    if base_of(pid, &file).is_some() { println!("already injected into {pid}"); return Ok(()); }
+    let loaded = base_of(pid, &file);
     let path = wide(&dll.to_string_lossy());
     unsafe {
         // create thread | vm operation | vm read | vm write | query information
         let h = OpenProcess(0x2 | 0x8 | 0x10 | 0x20 | 0x400, 0, pid);
         if h.is_null() { return Err(format!("OpenProcess({pid}) failed ({})", GetLastError())); }
-        let mem = VirtualAllocEx(h, std::ptr::null_mut(), path.len() * 2, 0x3000, 0x04);
-        if mem.is_null() || WriteProcessMemory(h, mem, path.as_ptr().cast(), path.len() * 2, std::ptr::null_mut()) == 0 {
-            CloseHandle(h);
-            return Err(format!("writing the DLL path failed ({})", GetLastError()));
-        }
-        // kernel32 sits at the same address in every process of a boot.
-        let load = GetProcAddress(GetModuleHandleW(wide("kernel32.dll").as_ptr()), c"LoadLibraryW".as_ptr().cast());
-        remote_call(h, load, mem)?;
-        let base = base_of(pid, &file).ok_or("LoadLibraryW failed in the target (see %TEMP%\\simrail-hook.log)")?;
+        // Already loaded: start it anyway (a no-op if it runs; an injector
+        // killed between LoadLibraryW and start left it loaded but idle).
+        let base = match loaded {
+            Some(b) => { println!("already loaded into {pid}: starting it (no-op if it runs)"); b }
+            None => {
+                let mem = VirtualAllocEx(h, std::ptr::null_mut(), path.len() * 2, 0x3000, 0x04);
+                if mem.is_null() || WriteProcessMemory(h, mem, path.as_ptr().cast(), path.len() * 2, std::ptr::null_mut()) == 0 {
+                    CloseHandle(h);
+                    return Err(format!("writing the DLL path failed ({})", GetLastError()));
+                }
+                // kernel32 sits at the same address in every process of a boot.
+                let load = GetProcAddress(GetModuleHandleW(wide("kernel32.dll").as_ptr()), c"LoadLibraryW".as_ptr().cast());
+                remote_call(h, load, mem)?;
+                base_of(pid, &file).ok_or("LoadLibraryW failed in the target (see %TEMP%\\simrail-hook.log)")?
+            }
+        };
         // simrail_hook_start's RVA, from a copy mapped here without running it.
         let local = LoadLibraryExW(path.as_ptr(), std::ptr::null_mut(), 1 /* DONT_RESOLVE_DLL_REFERENCES */);
         let start = GetProcAddress(local, c"simrail_hook_start".as_ptr().cast());
