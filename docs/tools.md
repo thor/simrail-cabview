@@ -123,8 +123,9 @@ PNGs at chosen recorded times.
   `--inject` enables `POST /hook/cmd` (header `X-Cabview`, from this
   computer unless `--lan`). A busy `--port`: the next 9, then any free
   port; the printed URL has the real one.
-- `node tools/fake_hook.mjs <captures/session> --block <b>[@from] [--block ...] [--silent <name> ...] [--unnamed <name> ...] [--port 8765] [--speed 1]`
-  (`--silent`: an extra channel without traffic; `--unnamed`: announce a channel as `?0x<id>`):
+- `node tools/fake_hook.mjs <captures/session> --block <b>[@from] [--block ...] [--silent <name> ...] [--unnamed <name> ...] [--instance <module>:<env> ...] [--port 8765] [--speed 1]`
+  (`--silent`: an extra channel without traffic; `--unnamed`: announce a channel as `?0x<id>`;
+  `--instance`: announce an instance of a module in an environment, block i = i + 1, silent j = 256 + j):
   offline stand-in for the proxy DLL to test `--hook`: serves capture blocks
   as hook records (a block's sends from its module, its received messages
   from their sender as broadcast_tid to its tag; give one end of a channel,
@@ -179,7 +180,7 @@ See [bus-hook.md](bus-hook.md) for the design, record format and commands.
 |---|---|---|
 | `native/runtime-proxy` | `cargo build --release` (in that dir) | builds `target/release/libsimrailwasmruntime.dll` and `simrail-hook.exe`; env at runtime: `SIMRAIL_HOOK_PORT` (8765, preferred; the port taken is in `%TEMP%\simrail-hook-<pid>.json`), `SIMRAIL_HOOK_LOG` (`%TEMP%\simrail-hook.log`) |
 | `simrail-hook.exe` | `inject [--wait] [--pid N] [--dll path]` | loads the hook into a running `SimRail.exe` (`--wait`: waits for the game to start; inject before loading a cab) without touching game files; copies the DLL beside it to `simrail_hook.dll` first. No eject: it stays until the game quits |
-| `harness` example | `cargo build --release --lib --example harness`, then `target\release\examples\harness.exe <dir> [--inject <simrail-hook.exe> [--early]]`; env `HARNESS_WAIT_MS` (500) | offline check, no game: `<dir>` holds the proxy, `libsimrailwasmruntime_orig.dll` and `wasmtime.dll`; checks every export, drives a real bus through the exports and the proxy's commands, prints what the sockets and the tap stream get. `--inject`: `<dir>` holds the original as `libsimrailwasmruntime.dll`; the harness makes a bus, injects itself (`--early`: before loading the runtime), then the same drive |
+| `harness` example | `cargo build --release --lib --example harness`, then `target\release\examples\harness.exe <dir> [--inject <simrail-hook.exe> [--early]]`; env `HARNESS_WAIT_MS` (500), `HARNESS_MODULE` (path of a game `.wasm`: `createModule` on it, the hook logs `module <name>`; instantiating it fails offline) | offline check, no game: `<dir>` holds the proxy, `libsimrailwasmruntime_orig.dll` and `wasmtime.dll`; checks every export, drives a real bus through the exports and the proxy's commands, prints what the sockets and the tap stream get. `--inject`: `<dir>` holds the original as `libsimrailwasmruntime.dll`; the harness makes a bus, injects itself (`--early`: before loading the runtime), then the same drive |
 | `swap-runtime.ps1` | `[-Proxy <dll>] [-Plugins <dir>]` / `-Restore` | **modifies the game install**: renames the original to `libsimrailwasmruntime_orig.dll` and copies the proxy in, or restores it; refuses while SimRail runs |
 | `hook_client.mjs` | `[regex] [--port <port>] [--raw out.bin] [--cmd "<command>"]... [--once]` | without `--port`, the port the live hook published (else `SIMRAIL_HOOK_PORT`, 8765); prints the proxy's stream (channel, kind, sender, target, payload as text or hex); `--cmd` sends commands (`send <ch> <target> text:...` is hex-encoded for you); `--raw` appends the raw records |
 

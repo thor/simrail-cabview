@@ -59,9 +59,16 @@ read-only route that needs no game file swapped.
   per `run()` (a second call in the same frame delivers nothing; with nothing
   queued it leaves a waiter that a later event completes). A socket sees a
   join for every peer already on the channel. `on_other(ctx)` was never
-  called. RE only: `instantiate(env, module, exports, options, ns?) -> instance`
+  called. `ExecutionEngine_createModule(engine, path, len) -> module`
+  (**verified**: a path to `koliber.wasm` gives a module; RE: it loads
+  `<path>.dll`, a precompiled image, if that exists, else reads the file at
+  `path` with an `ifstream` and compiles it, so the runtime reads the game's
+  wasm itself, by path; raw wasm bytes as `path` give null).
+  RE only: `instantiate(env, module, exports, options, ns?) -> instance`
   (five handles; the first two share a context, the last two belong to
-  `env`), `Instance_injectInput(inst, u32 type, f32 x, f32 y)`,
+  `env`; offline it returns null with `createExports(engine, 0)` and
+  crashes inside the runtime with 2 or 4, no renderer set),
+  `Instance_injectInput(inst, u32 type, f32 x, f32 y)`,
   `Instance__destroy(inst)`, `BusRouter__destroy(router)`.
 - Handles are `{ctx, refcount, object}`: a router handle's `+0x10` is the
   router core (**verified**: it is the router the send hooks get); a socket
@@ -103,8 +110,10 @@ does not build the DLL).
   the log, install the hooks, start the server), `BusNamespace_add` (channel
   name -> router core), `BusRouter__destroy` (forget the handle),
   `BusRouter_createSocket` (log Unity's tag and index),
-  `ExecutionEnvironment_instantiate` / `Instance__destroy` (instance ids for
-  `input`), `ExecutionEnvironment_run` (runs queued commands on the game
+  `ExecutionEngine_createModule` (module handle -> name: the path's file name
+  without `.wasm`), `ExecutionEnvironment_instantiate` / `Instance__destroy`
+  (instance ids for `input`, announced with module and environment),
+  `ExecutionEnvironment_run` (runs queued commands on the game
   thread before the original, and empties our sockets' queues).
 - **Router hooks.** From each send export: its first call (the locked
   dispatch), in that the call into the socket wrapper (`sub rsp,0x38`,
@@ -145,7 +154,7 @@ the runtime from it, on the game thread inside the `LoadLibrary` that loads
 it, so before the game's first export call (Mono calls a DllImport right
 after binding it; the earlier 20 ms poll lost that race and the first
 channels came out as `?0x...`). Hooking takes its exports with
-`GetProcAddress`, installs the three router hooks as above and detours the 7
+`GetProcAddress`, installs the three router hooks as above and detours the 8
 implemented exports the same way (their trampolines replace the slots our
 bodies call, so the bodies are unchanged; `ExecutionEnvironment_run` starts
 with a `jmp`, whose target is the original). Then the server starts as in
@@ -187,7 +196,7 @@ reads them unchanged), timer = ms since the proxy started:
 |---|---|---|---|
 | 8 open | channel id | the router's `ExecutionEnvironment` (from `createBus`; 0 if unknown: older DLL, or named before the hook attached) | channel name |
 | 5 send_to, 6 broadcast, 7 broadcast_tid | channel id | sender `{tag, index}` | u32 target (index for 5, tag for 7, 0 for 6), then the payload |
-| 8 / 2 on sock 255 | 255 | instance id | `instance` / empty: instance created / destroyed |
+| 8 / 2 on sock 255 | 255 | instance id | `instance <module> 0x<env>` / empty: instance created / destroyed. `<module>` is the wasm file name without `.wasm` (`36wed`, `dmi`), `?` if its module was made before the hook attached; `<env>` the `instantiate` environment, the same value as the open records' peer. Older DLLs send just `instance` (the relay accepts both) |
 | 8 on sock 255 | 255 | the process id | `hook`: hello, the first record of every connection |
 
 A new client first gets the hello, the open records of all channels and the
@@ -216,12 +225,15 @@ on a channel that broadcasts faster than that, `leave` when done.
 from this stream (details: [browser-view.md](browser-view.md#from-the-proxy-dll---hook)).
 Per page it picks the module's channels by name: the busiest of that name
 (every cab end and radio has its own `pyscreen`, only the active one has
-traffic), `io` from the same environment (open record peer), `block=<id>`
+traffic), among the environments of the module's instances if one has such
+a channel, `io` from the same environment (open record peer), `block=<id>`
 pins one; it names a `?0x...` channel from its traffic (`DMI_` = `evc_dmi`,
 `SRV_` = `evc_sim`, `DIS_`/`SRC_` = `pyscreen`, `PNL_` = `io`). It turns each send the module would receive into a received record
 on the socket handle the fresh guest has, synthesizes a join per new
 sender, and keeps the first 256 KiB and last 32 MiB per `pyscreen` / `io` /
-`evc_dmi` channel for late joins. `--inject` forwards `POST /hook/cmd` lines
+`evc_dmi` channel for late joins. `/feed/live/loaded` lists the named
+instances with their environment's channels, active ones first (the
+picker shows only those). `--inject` forwards `POST /hook/cmd` lines
 as commands. Checked offline: against `tools/fake_hook.mjs` (capture
 replayed as hook records; DMI and `36wed:main` render), and against this
 DLL in the harness (relay connects, lists channel `test`, counts a message
@@ -239,8 +251,10 @@ What the relay would need from the DLL (not built):
   socket create/destroy exports for module sockets) would give the right
   order, peers that never send (Unity's `DMI_#1`), and the module's own
   index before it sends.
-- **Instance to channel.** Instance records don't say which channels an
-  instance opened, so two DMIs are told apart only by channel id and index.
+- **Instance to socket.** Instance records name the module and environment,
+  so an instance's channels are those of its environment, but not which
+  socket on a shared channel is its own: two DMIs on one `evc_dmi` are told
+  apart only by index.
 
 ## Install and restore
 
@@ -256,7 +270,8 @@ With the real runtime and `wasmtime.dll` copied out of the game
 (`target\release\examples\harness.exe <dir>`):
 
 - The proxy loads from a directory not on the search path; all 89 exports
-  resolve, 82 jump to the original's export, 7 are implemented; export list
+  resolve, 81 jump to the original's export, 8 are implemented (rerun with
+  `createModule` added, 2026-12-15); export list
   the original's plus `simrail_hook_start`.
 - The hook locator finds 0x18460 / 0x18b20 / 0x18ea0 from the exports.
 - A bus driven through the exports: Unity-style sockets `AAAA`, `BBBB` join,
@@ -271,7 +286,9 @@ With the real runtime and `wasmtime.dll` copied out of the game
 - Injected mode (`harness.exe <dir> --inject target\release\simrail-hook.exe
   [--early]`, `<dir>` holding the original as `libsimrailwasmruntime.dll` and
   `wasmtime.dll`; the harness runs the injector on its own pid, not
-  elevated): all 7 exports and 3 cores detoured (the rip-relative `mov` in
+  elevated): all 7 exports and 3 cores detoured (8 with `createModule`,
+  whose `mov [rsp+0x28], rdx` the decoder now copies; rerun `--early`,
+  2026-12-15) (the rip-relative `mov` in
   `BusNamespace_add` relocated, `run`'s `jmp` followed); the same stream and
   commands as proxy mode. Late (a bus named `early` made before injecting):
   its traffic arrives as channel `?0x...`. `--early` (injected before the
@@ -300,9 +317,13 @@ Injected mode, Impuls 2 (36WEd), 2026-12-15, `simrail-cabview.exe` from
   stray. Fixed by dynamic ports and the hello record.
 
 Not verified yet: proxy (file) mode in the game, `instantiate` and `input`
-(instantiating a module offline failed at `ExecutionEngine_createModule`,
-which returned null for the raw `dmi.wasm`), injection commands in the game,
-other trains, and long sessions under the game's threads.
+(no module instantiates offline: see `createModule` above), injection
+commands in the game, other trains, and long sessions under the game's
+threads. Module names on instance records (built after this run) need the
+game to confirm: that the game's `createModule` path ends in the wasm file
+name, that `instantiate`'s environment equals the one `createBus` got (then
+a cab-end instance shares its environment with its `pyscreen`), and in which
+environment the `dmi` and `evc` instances live.
 
 ## Fallback if the router hooks prove brittle
 
@@ -345,6 +366,8 @@ ETCS serie keys in `screens/etcs/config.json`: `SimRail/36WEd`, `E186`,
 `F160`, `ED250`, `E6ACTad` (plus `37WEa`, `EN57AL` not in the vehicle list).
 No vehicle asset names the modules directly (bundles are LZ4-compressed), so
 the train mapping above is circumstantial except where a `res/` folder or
-Lua name matches. The proxy DLL sees every instance a cab creates and every
-channel name; naming the module of an instance would need one more hook
-(`createModule` or `InstanceOptions_setFilePath`), not built.
+Lua name matches. The proxy DLL sees every instance a cab creates, its
+module (from the `createModule` path) and every channel name, so a live
+cab tells which of these modules a train runs (`/feed/live/loaded`).
+`web/screens.mjs` has all screen modules; the regions of all but `36wed`,
+`traxx_renderer` and `dmi` are these estimates (`estimate: true`).
