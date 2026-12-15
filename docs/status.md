@@ -42,10 +42,18 @@ in [backlog.md](backlog.md).
 | Impuls 2 (36WEd) | `dmi` | `dmi` (640x480; two instances, `dmi.block`) | `043012`, `135454`, `150934` | mirrored up to Level 2 / FS | yes |
 | Impuls 2 (36WEd) | `evc` | none (ETCS logic) | `135454`, `150934` | `evc_replay` to Level 2 / FS at 801909; cohost offline | yes (feeds the dmi) |
 | E186 (Traxx) | `traxx_renderer` | `main`, `speedo`, `radio` on one 2048x2048 sheet | `032555`, `033154` (reference) | yes, Node PNG = browser | not yet (relay tested offline with `fake_memtap.mjs`) |
+| E186, EU43, likely BR285 (F160) | `traxx_renderer` | as E186 | E186 only | as E186 | no |
+| E186, F160 (likely BR285), ED250, E6ACTad (Dragon2) | `dmi` + `evc` | as Impuls 2 (ETCS serie keys in `screens/etcs/config.json`) | no | not tested with their data | no |
+| Dragon2 (E6ACTa, E6ACTadb, ET25) | `dragon2` | 1024x2304 sheet; ~0,0,1024,768 seen, rest blank | no | `probe.mjs` with the Impuls's pyscreen data, partly | no |
+| Pendolino ED250 | `pendolino` | main ~0,0,1024,1570, radio ~1285,15,470,290 on a 2048x2048 sheet | no | `probe.mjs` with the Impuls's pyscreen data | no |
 | EN76 / EN96 (Elf) | `en76_renderer`, `en96_renderer` | status display, speedometer on a 2048x1024 sheet | no | only with the Impuls's pyscreen data; not in `web/screens.mjs` | no |
+| ČD 163 | `cd_163`, `radio_vo67` (radio, mapping medium) | one LCD each, 256x256 | no | not tested | no |
+| Koliber radio (4E, Elf, likely others) | `koliber` | radio strip, 512x128 | no | not tested | no |
 
-Untested: `dragon2`, `pendolino`, `cd_163`, `koliber`, `radio_vo67`; their
-trains are not mapped yet (backlog item C). Sessions are in
+Train mappings other than Impuls 2 and E186 are circumstantial (`res/`, Lua
+and `etcs/` names); details and confidence in
+[bus-hook.md](bus-hook.md#displays-all-11-modules) (backlog item C). No screen
+module: EN57 / EN71, 4E (EU07 / EP07 / EP08), ET22, Ty2. Sessions are in
 [capture.md](capture.md#existing-captures); screen regions in
 [browser-view.md](browser-view.md#screens-picker-and-multi-screen-view).
 
