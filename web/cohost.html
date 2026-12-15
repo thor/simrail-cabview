@@ -2,18 +2,26 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
 <title>ETCS cohost</title>
+<link rel="stylesheet" href="ui.css">
 <style>
-  html, body { margin: 0; height: 100%; background: #000; color: #aaa; font: 12px system-ui, sans-serif; overflow: hidden; }
   #screen { display: block; width: 100vw; height: 100vh; object-fit: contain; }
-  #status { position: fixed; left: 4px; bottom: 2px; opacity: 0.7; pointer-events: none; }
-  body.clean #status { display: none; }
 </style>
 </head>
-<body>
+<body class="screen-page">
 <canvas id="screen" width="2048" height="2048"></canvas>
-<div id="status">starting...</div>
+<div id="chrome" class="chrome">
+  <div class="bar top">
+    <span class="title">ETCS sandbox</span>
+    <span class="spacer"></span>
+    <button id="wake" class="btn icon-only chrome-ui" aria-label="Keep screen on"></button>
+    <button id="fs" class="btn icon-only chrome-ui" aria-label="Fullscreen"></button>
+  </div>
+  <div class="bar bottom"><div id="status" class="status">starting...</div></div>
+</div>
+<div id="notice" class="notice" hidden></div>
 <script>if (new URLSearchParams(location.search).get('status') === '0') document.body.classList.add('clean');</script>
 <script type="module" src="cohost.mjs"></script>
 </body>

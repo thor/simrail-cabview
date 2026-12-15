@@ -13,7 +13,7 @@ import { isLiveFeed, reloadWhenLive, readFeed, JoinGate } from './feed.mjs';
 // JoinGate), then the latest one at the live edge. The caller calls
 // g.stepped() after each step(). feedUrl: tap-record stream (null = not fed).
 export async function startGuest(name, { clock, textures, present, feedUrl, signal }) {
-  const stats = { frames: 0, records: 0, error: null };
+  const stats = { frames: 0, records: 0, error: null, ended: false };
   const gate = new JoinGate(feedUrl && isLiveFeed(feedUrl));
   const files = new HttpFileSource(name);
   const [wasm, manifest] = await Promise.all([
@@ -37,6 +37,7 @@ export async function startGuest(name, { clock, textures, present, feedUrl, sign
   if (feedUrl) readFeed(feedUrl, { feed, stats, gate, signal })
     .then(() => console.info(`${name}: feed ended`))
     .catch(e => { stats.error = e; console.error(e); })
+    .then(() => { stats.ended = true; })
     .then(() => isLiveFeed(feedUrl) && !signal?.aborted && reloadWhenLive(feedUrl));
 
   return { name, screen, files, feed, stats, gate, stepped: () => gate.stepped() && last && present(last) };

@@ -118,8 +118,9 @@ F. **Late joiners lose one-time messages.** The relay's history starts when
 8. **Multi-screen view follow-ups**: route taps from
    `cabview.onTap(x, y, screen)` to the module, and into the game (item E); merge `web/main.mjs` into the view (start-up is duplicated in
    `web/guest.mjs`), and test on Safari.
-9. **Tablet polish**: test on a real tablet, fullscreen and wake lock, regions
-   per device.
+9. **Tablet polish**: test on a real tablet (fullscreen and wake lock buttons
+   exist, browser-view.md "UI"; wake lock needs a secure page, so it is
+   hidden over `http://<pc-ip>`), regions per device.
 10. **Tablet input** ([input.md](input.md)).
     - Cab screens: buttons are game inputs
       (`physics_input_traxx_e186/display1_F1`, ...). Next: verify them in
