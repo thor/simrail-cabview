@@ -30,7 +30,7 @@ extern "system" {
 // ---- pass-through ----
 
 // The original's export addresses, in NAMES order; the thunks jump through it.
-// Injected mode: the 7 implemented exports' slots hold their trampolines.
+// Injected mode: the 8 implemented exports' slots hold their trampolines.
 static mut ORIG: [usize; NAMES.len()] = [0; NAMES.len()];
 static mut ORIG_MODULE: usize = 0;
 static mut INJECTED: bool = false;
@@ -135,8 +135,12 @@ macro_rules! call {
 // env: the ExecutionEnvironment that created the router (0 if unknown), the
 // open record's peer. buses: router handle -> env, from createBus.
 struct Channel { name: String, core: usize, handle: usize, ours: usize, env: usize }
-struct State { channels: Vec<Channel>, instances: Vec<usize>, buses: Vec<(usize, usize)> }
-static STATE: Mutex<State> = Mutex::new(State { channels: Vec::new(), instances: Vec::new(), buses: Vec::new() });
+// An instance: its handle (0 once destroyed), module name ("?" if its module
+// was made before we attached) and ExecutionEnvironment.
+struct Instance { handle: usize, module: String, env: usize }
+// modules: module handle -> name, from createModule.
+struct State { channels: Vec<Channel>, instances: Vec<Instance>, buses: Vec<(usize, usize)>, modules: Vec<(usize, String)> }
+static STATE: Mutex<State> = Mutex::new(State { channels: Vec::new(), instances: Vec::new(), buses: Vec::new(), modules: Vec::new() });
 static CMDS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static CLIENTS: Mutex<Vec<TcpStream>> = Mutex::new(Vec::new());
 static TX: OnceLock<SyncSender<Vec<u8>>> = OnceLock::new();
@@ -189,8 +193,19 @@ fn snapshot() -> Vec<u8> {
     let st = STATE.lock().unwrap_or_else(|e| e.into_inner());
     let mut out = record(INSTANCES, 8, std::process::id() as u64, b"hook");
     for (i, c) in st.channels.iter().enumerate() { out.extend(record(i.min(254) as u8, 8, c.env as u64, c.name.as_bytes())); }
-    for (i, &h) in st.instances.iter().enumerate() { if h != 0 { out.extend(record(INSTANCES, 8, i as u64, b"instance")); } }
+    for (i, inst) in st.instances.iter().enumerate() { if inst.handle != 0 { out.extend(instance_record(i, inst)); } }
     out
+}
+
+// `instance <module> 0x<env>` (older DLLs: just `instance`).
+fn instance_record(id: usize, i: &Instance) -> Vec<u8> {
+    record(INSTANCES, 8, id as u64, format!("instance {} {:#x}", i.module, i.env).as_bytes())
+}
+
+// The module's name from the path createModule got: its file name without `.wasm`.
+fn module_name(path: &str) -> String {
+    let file = path.rsplit(['/', '\\']).next().unwrap_or(path);
+    file.strip_suffix(".wasm").unwrap_or(file).to_string()
 }
 
 // ---- server ----
@@ -282,6 +297,7 @@ fn insn(b: &[u8]) -> Option<(usize, Option<usize>)> {
         [0x48, 0x83, 0xec, ..] => (4, None),                               // sub rsp, imm8
         [0x48, 0x81, 0xec, ..] => (7, None),                               // sub rsp, imm32
         [0x48 | 0x4c, 0x8b, m, ..] if m & 0xc7 == 0x05 => (7, Some(3)),    // mov r64, [rip+d32]
+        [0x48 | 0x4c, 0x89, m, 0x24, ..] if m & 0xc7 == 0x44 => (5, None), // mov [rsp+d8], r64 (createModule)
         [0x48 | 0x49 | 0x4c | 0x4d, 0x89 | 0x8b, m, ..] if m >> 6 == 3 => (3, None), // mov r64, r64
         _ => return None,
     })
@@ -348,10 +364,11 @@ unsafe fn detour(target: usize, hook: usize, slot: *mut usize) -> bool {
     true
 }
 
-// Injected mode: Unity calls the runtime's exports directly, so detour the 7
+// Injected mode: Unity calls the runtime's exports directly, so detour the 8
 // we implement; our bodies call the originals through their trampolines.
 unsafe fn hook_exports() {
-    let ours: [(&str, usize); 7] = [
+    let ours: [(&str, usize); 8] = [
+        ("ExecutionEngine_createModule", SimrailWasmRuntime_ExecutionEngine_createModule as *const () as usize),
         ("ExecutionEnvironment_createBus", SimrailWasmRuntime_ExecutionEnvironment_createBus as *const () as usize),
         ("BusNamespace_add", SimrailWasmRuntime_BusNamespace_add as *const () as usize),
         ("BusRouter__destroy", SimrailWasmRuntime_BusRouter__destroy as *const () as usize),
@@ -498,17 +515,39 @@ extern "system" fn SimrailWasmRuntime_BusRouter_createSocket(router: P, tag: u32
     s
 }
 
+// RE: createModule(engine, path, len) loads `<path>.dll` (precompiled) if it
+// exists, else reads the file at `path` and compiles it: the runtime reads the
+// game's wasm itself, by path.
 #[no_mangle]
-extern "system" fn SimrailWasmRuntime_ExecutionEnvironment_instantiate(env: P, a: P, b: P, c: P, d: P) -> P {
+extern "system" fn SimrailWasmRuntime_ExecutionEngine_createModule(engine: P, path: *const u8, len: usize) -> P {
     init();
-    let inst = call!("ExecutionEnvironment_instantiate", fn(P, P, P, P, P) -> P)(env, a, b, c, d);
+    let m = call!("ExecutionEngine_createModule", fn(P, *const u8, usize) -> P)(engine, path, len);
+    if m.is_null() || path.is_null() { return m; }
+    observe(|| unsafe {
+        let path = String::from_utf8_lossy(std::slice::from_raw_parts(path, len)).into_owned();
+        let name = module_name(&path);
+        log(&format!("module {name} = {m:?} ({path})"));
+        let mut st = STATE.lock().unwrap();
+        st.modules.retain(|x| x.0 != m as usize); // a freed handle reused
+        st.modules.push((m as usize, name));
+    });
+    m
+}
+
+#[no_mangle]
+extern "system" fn SimrailWasmRuntime_ExecutionEnvironment_instantiate(env: P, module: P, b: P, c: P, d: P) -> P {
+    init();
+    let inst = call!("ExecutionEnvironment_instantiate", fn(P, P, P, P, P) -> P)(env, module, b, c, d);
+    if inst.is_null() { return inst; }
     observe(|| {
         let mut st = STATE.lock().unwrap();
-        st.instances.push(inst as usize);
-        let id = st.instances.len() - 1;
+        let name = st.modules.iter().find(|x| x.0 == module as usize).map_or("?".into(), |x| x.1.clone());
+        let i = Instance { handle: inst as usize, module: name, env: env as usize };
+        let r = instance_record(st.instances.len(), &i);
+        log(&format!("instance {} = {inst:?}: module {}, env {env:?}", st.instances.len(), i.module));
+        st.instances.push(i);
         drop(st);
-        log(&format!("instance {id} = {inst:?}"));
-        emit(record(INSTANCES, 8, id as u64, b"instance"));
+        emit(r);
     });
     inst
 }
@@ -517,8 +556,8 @@ extern "system" fn SimrailWasmRuntime_ExecutionEnvironment_instantiate(env: P, a
 extern "system" fn SimrailWasmRuntime_Instance__destroy(inst: P) {
     observe(|| {
         let mut st = STATE.lock().unwrap();
-        if let Some(i) = st.instances.iter().position(|&h| h == inst as usize) {
-            st.instances[i] = 0;
+        if let Some(i) = st.instances.iter().position(|x| x.handle == inst as usize) {
+            st.instances[i].handle = 0;
             drop(st);
             log(&format!("instance {i} destroyed"));
             emit(record(INSTANCES, 2, i as u64, b""));
@@ -620,7 +659,7 @@ fn command(line: &str) -> Result<(), String> {
         }
         ["input", id, kind, x, y] => {
             let id: usize = id.parse().map_err(|_| "instance id")?;
-            let inst = STATE.lock().unwrap().instances.get(id).copied().filter(|&h| h != 0).ok_or("no such instance")?;
+            let inst = STATE.lock().unwrap().instances.get(id).map(|x| x.handle).filter(|&h| h != 0).ok_or("no such instance")?;
             let (kind, x, y) = (kind.parse::<u32>().map_err(|_| "type")?, x.parse::<f32>().map_err(|_| "x")?, y.parse::<f32>().map_err(|_| "y")?);
             call!("Instance_injectInput", fn(usize, u32, f32, f32))(inst, kind, x, y);
             Ok(())
