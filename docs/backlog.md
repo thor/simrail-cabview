@@ -69,14 +69,15 @@ D. **Find why the 36wed (Impuls 2) display stops getting records for minutes
    during these gaps. The hook now tells the two apart: if `pyscreen` on the
    hook stream goes quiet as well, the game stops sending. The memtap-era
    dmi gaps (3 shared, largest 91 s, `150934`) belong here too.
-E. **Input into the game through the hook** (the hook can inject; nothing
-   was injected in the game yet). DMI touch: `input <instance> <type> <x>
-   <y>` (`Instance_injectInput`) on the DMI's instance (instance records name
-   the module now, item C; `instantiate` was never seen offline); then route the browser's taps
-   (`cabview.onTap`, `web/input.mjs`) to `/hook/cmd`. Bus messages:
-   `join` / `send` on a channel, e.g. an `evc_dmi` command as the DMI would
-   send it. Check what the game does with both before exposing them to
-   users; keep `/hook/cmd` off by default (`--inject`).
+E. **DMI taps into the game: check in the game.** Built offline (view taps
+   -> `/hook/cmd` -> `input dmi` -> `Instance_injectInput` on the `dmi`
+   instance with the latest `requestFrame`; `--inject` only;
+   [worklog.md](worklog.md)). Run the test plan
+   ([bus-hook.md](bus-hook.md#input-in-the-game-test-plan-not-run-yet)):
+   does the game's DMI react, does the pick follow a cab change, does the
+   game draw only the active DMI. Then long press (SR ack) and moves. Bus
+   messages (`join` / `send` on `evc_dmi` as the DMI would send them) are
+   still untried in the game.
 
 ## Next steps
 
@@ -101,8 +102,8 @@ E. **Input into the game through the hook** (the hook can inject; nothing
    `block=<channel>` in the URL) is open. Item C's instance records show how
    many there really are.
 5. **Multi-screen view follow-ups**: route taps from
-   `cabview.onTap(x, y, screen)` to the module, and into the game (item E);
-   merge `web/main.mjs` into the view (start-up is duplicated in
+   `cabview.onTap(x, y, screen)` to the page's own module (into the game's
+   DMI: built, item E); merge `web/main.mjs` into the view (start-up is duplicated in
    `web/guest.mjs`), and test on Safari.
 6. **Tablet polish**: test on a real tablet (fullscreen and wake lock buttons
    exist, browser-view.md "UI"; wake lock needs a secure page, so it is
@@ -112,7 +113,7 @@ E. **Input into the game through the hook** (the hook can inject; nothing
      (`physics_input_traxx_e186/display1_F1`, ...). Next: verify them in
      SimRail's built-in MQTT external input (`request_topics`), then a
      server-side MQTT client with an allow-list (design in input.md).
-   - ETCS DMI in the game: through the hook's `input` / `send` (item E).
+   - ETCS DMI in the game: taps through the hook's `input`, built (item E).
 8. **Code signing** (no certificate yet): CA certificate, Azure Artifact
    Signing or SignPath Foundation; see [release.md](release.md#code-signing).
 9. **Start a test session faster** ([game-launch.md](game-launch.md)): the

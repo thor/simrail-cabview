@@ -87,7 +87,8 @@ async function handle(req, res) {
     return bytes ? send(res, 200, bytes, typeOf(m[2])) : send(res, 404, 'no such file');
   }
   if (path === '/feed/default') {
-    return send(res, 200, JSON.stringify({ feed: DEFAULT_FEED, live: !!live, capture: !!args.capture }), 'application/json');
+    // inject: taps on the view go to the game (POST /hook/cmd accepts them).
+    return send(res, 200, JSON.stringify({ feed: DEFAULT_FEED, live: !!live, capture: !!args.capture, inject: !!(relay && args.inject) }), 'application/json');
   }
   if (path === '/feed/live/loaded') {
     // Modules the game loaded (hook only); known = the DLL named at least one.

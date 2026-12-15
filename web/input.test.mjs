@@ -1,7 +1,7 @@
 // Coordinate mapping of web/input.mjs. Run: node --test web/
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { toModule } from './input.mjs';
+import { toModule, gameTap, sendGameTap } from './input.mjs';
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
 
@@ -36,6 +36,18 @@ test('object-fit: fill stretches each axis on its own', () => {
   const display = { x: 0, y: 0, w: 640, h: 480 };
   const p = toModule(500, 150, { rect: { left: 0, top: 0, width: 1000, height: 300 }, canvas: [640, 480], fit: 'fill', display });
   near(p.x, 0.5); near(p.y, 0.5);
+});
+
+test('a tap on the game DMI: press then release in module coordinates, release sent later', async () => {
+  const draw = { displayPos: [0, 0], displaySize: [640, 480] };
+  // DMI pixel (194, 325), area C1 (as above).
+  const lines = gameTap('dmi', 194, 325, draw);
+  assert.deepEqual(lines, ['input dmi 0 0.3031 0.3229', 'input dmi 1 0.3031 0.3229']);
+  const sent = [];
+  const t0 = Date.now();
+  await sendGameTap(lines, { holdMs: 30, post: async l => sent.push([l, Date.now() - t0]) });
+  assert.deepEqual(sent.map(s => s[0]), lines);
+  assert.ok(sent[1][1] >= 25, `release after ${sent[1][1]} ms`);
 });
 
 test('canvas sized for devicePixelRatio 2 (scale 2) maps the same display point', () => {

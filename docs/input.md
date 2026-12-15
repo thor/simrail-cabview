@@ -61,13 +61,19 @@ Level window ("Driver ID entered"); with `input=tap`, a drag across the keypad
 entered nothing while a tap and a long press did; in the 36WEd mirror two taps
 on `+` changed the Brightness field from 50 to 70.
 
-### Into the game (not possible yet)
+### Into the game (built, not yet tried in the game)
 
-To make a tablet touch act in the game, the DMI's input (or its outgoing
-`evc_dmi` commands) would have to be injected into the game's DMI or bus.
-memtap is read-only and the bus is in-process, so that needs a write path into
-the game (an instrumented module that also accepts input from outside), which
-this project doesn't do.
+With the hook and `server/main.mjs --hook --inject` (the exe:
+`simrail-cabview --inject`; off by default), a tap on the live DMI in the
+view (`web/view.mjs`, `cabview.onTap`) also goes to the game: `gameTap()`
+(`web/input.mjs`) turns the display point into module coordinates and
+`sendGameTap()` posts `input dmi 0 x y`, then 150 ms later `input dmi 1 x y`,
+to `/hook/cmd` (header `X-Cabview`). The DLL calls `Instance_injectInput` on
+the `dmi` instance the game draws, the active cab's
+([bus-hook.md](bus-hook.md#stream-and-commands)). Taps only: no long press
+(the 2 s SR acknowledgement) and no moves; the page's own DMI gets no input
+(it mirrors the EVC, so the game's reaction shows up there). Test plan:
+[bus-hook.md](bus-hook.md#input-in-the-game-test-plan-not-run-yet).
 
 ## E186 cab-screen buttons
 

@@ -168,7 +168,7 @@ unsafe fn drive(proxy: P, mut client: Option<std::net::TcpStream>) {
         let _late = connect("late");
         if let Some(c) = client.as_mut() {
             use std::io::Write;
-            let cmds = "join test CCCC\nsend test 1 66726f6d2043434343\nsend test all 616c6c\nsend test BBBB 746964\ninput 0 1 0.5 0.5\nbogus\nleave test\n";
+            let cmds = "join test CCCC\nsend test 1 66726f6d2043434343\nsend test all 616c6c\nsend test BBBB 746964\ninput 0 1 0.5 0.5\ninput dmi 0 0.5 0.5\ninput dmi x 0.5 0.5\nbogus\nleave test\n";
             c.write_all(cmds.as_bytes()).unwrap();
         }
         let wait: u64 = std::env::var("HARNESS_WAIT_MS").ok().and_then(|s| s.parse().ok()).unwrap_or(500);

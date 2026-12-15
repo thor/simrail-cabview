@@ -147,6 +147,17 @@ backlog.
   128 KiB had no `setSerie` and started with `EVC_:5`. The recording starts
   mid-session, so it holds no `pyscreen` schema to check
   ([bus-hook.md](bus-hook.md#stream-and-commands)).
+- **DMI taps into the game** (offline; game check in backlog E): with
+  `--inject` (exe: `simrail-cabview --inject`) the view posts a live DMI's
+  taps as `input dmi 0 x y`, then `input dmi 1 x y` 150 ms later. RE:
+  `Instance_injectInput` passes `{type, x, y}` unchanged to the module's
+  `on_input_event` (so the ABI's normalized, y-up coordinates), and
+  `Instance_requestFrame` fulfils its present futures. The DLL hooks
+  `requestFrame` and resolves `input <module>` to that module's instance
+  with the latest frame, the active cab's (the passive DMI is never drawn).
+  Harness: the export implemented and detoured, the command's errors logged;
+  headless Edge + `fake_hook.mjs`: a tap arrives at the hook as both lines
+  ([bus-hook.md](bus-hook.md#stream-and-commands)).
 
 ## Tooling
 
