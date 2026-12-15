@@ -39,6 +39,10 @@ in [backlog.md](backlog.md).
   feeds the browser from its stream (DMI and `36wed:main` render from a capture
   replayed by `tools/fake_hook.mjs`; relay and `/hook/cmd` checked against
   the harness).
+- **User release builds** (`node release/build.mjs`): one
+  `simrail-cabview.exe` that installs/uninstalls the proxy DLL and serves the
+  browser view from the detected install ([release.md](release.md)). Checked
+  locally against a capture and a fake install; no GitHub release yet.
 - **Not yet:** input into the game (cab buttons, DMI touch). See
   [backlog.md](backlog.md).
 
