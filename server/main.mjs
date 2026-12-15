@@ -24,7 +24,7 @@ import { pickBlock } from '../src/node/capture.mjs';
 import { GameAssets } from './assets.mjs';
 import { captureReplayStream, writeTapStream } from './capture-stream.mjs';
 import { liveSession, liveBlocks, pickLiveBlock, liveTapStream } from './live-stream.mjs';
-import { HookRelay, pickChannels, hookTapStream } from './hook-stream.mjs';
+import { HookRelay, pickChannels, hookTapStream, activity } from './hook-stream.mjs';
 import { findHook, preferredHookPort, listenFrom } from '../src/node/hook_discovery.mjs';
 
 // `--hook` without a value: find the hook.
@@ -93,7 +93,7 @@ async function handle(req, res) {
     const module = url.searchParams.get('module') ?? undefined, block = url.searchParams.get('block') ?? undefined;
     const pick = relay.connected && pickChannels(relay.channels, module, block);
     if (path.endsWith('/blocks')) {
-      const channels = [...relay.channels.values()].map(({ id, name, seq, count, headBytes, tailBytes }) => ({ id, name, seq, count, bytes: headBytes + tailBytes }));
+      const channels = [...relay.channels.values()].map(c => ({ id: c.id, name: c.name, unnamed: c.unnamed, env: c.env ? `0x${c.env.toString(16)}` : undefined, seq: c.seq, count: c.count, active: activity(c), bytes: c.headBytes + c.tailBytes }));
       return send(res, 200, JSON.stringify({ hook: `${relay.host}:${relay.port}`, connected: relay.connected, pick: pick ? [...pick.socks.keys()].join(',') : null, channels }), 'application/json');
     }
     if (!pick) return send(res, 404, relay.connected ? `waiting for game: no channel for ${module} yet` : `waiting for game: hook ${relay.host}:${relay.port} not reachable`);
