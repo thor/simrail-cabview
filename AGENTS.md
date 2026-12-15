@@ -88,6 +88,7 @@ row for each new doc.
 | Live in the game: instrument + swap + relay + memtap, restore at the end | `mise run live` / `live:lan`; `mise run live:restore` |
 | Is a capture block trustworthy? | `tools/check_capture.mjs` |
 | Proxy runtime DLL: tap all bus traffic + inject (build `native/runtime-proxy`, offline `harness`, install `tools/swap-runtime.ps1`, client `tools/hook_client.mjs`) | [docs/bus-hook.md](docs/bus-hook.md) |
+| Same hook without replacing a game file: `simrail-hook.exe inject --wait` (built with `native/runtime-proxy`) | [docs/bus-hook.md](docs/bus-hook.md) "Injected mode" |
 | Unit tests | `npm test` (`node --test src/ web/ server/`) |
 | Short wrappers for the above (test, serve, capture:check, decode, probe, hook:*) | `mise tasks`; `mise run <task> --help` (docs/tools.md "mise tasks") |
 

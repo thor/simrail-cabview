@@ -64,7 +64,8 @@ D. **Find why the 36wed (Impuls 2) display stops getting records for minutes
 E. **One tap for every display, with injection: proxy
    `libsimrailwasmruntime.dll`** ([bus-hook.md](bus-hook.md)). Built and
    verified offline (`native/runtime-proxy`, its harness drives the real bus);
-   not yet run in the game. Next: install with `tools/swap-runtime.ps1`, load
+   not yet run in the game. Next: `simrail-hook.exe inject --wait` (or
+   install with `tools/swap-runtime.ps1`), load
    a cab, check the log and `tools/hook_client.mjs` (channel names, module
    traffic, an injected message, `input` on a real instance); then the relay
    reading its stream. Would replace items C, D's memtap side, 6 and 10's DMI
