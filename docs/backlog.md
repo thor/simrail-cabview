@@ -207,12 +207,15 @@ the memtap relay (`mise run live`, `--live`).
 - `isPyscreenSnapshot()` (`src/host/feed.mjs`) takes every received type-2
   message for a pyscreen snapshot, whatever its socket, so 36wed's `io`
   type-2 messages (8192 B) are also skipped before `REPLAY_FROM` / the
-  capture stream's `from`, and the relays' history keeps only the last one.
-  `io` type 2 is full state, so values are right, but its `error_code`
-  events in the skipped part are lost: a page that joins late doesn't list
-  the cab's messages raised before it joined (until they are cleared and
-  raised again). Keeping all `io` history costs a guest frame per message at
-  catch-up (`pyscreenSocket()` in `src/pyscreen.mjs` tells the sockets apart).
+  capture stream's `from`, and the memtap relay's history keeps only the
+  last one. `io` type 2 is full state, so values are right, but its
+  `error_code` events in the skipped part are lost: a page that joins late
+  doesn't list the cab's messages raised before it joined (until they are
+  cleared and raised again). Fixed for the hook relay (it keeps the last
+  `io` message per message id, browser-view.md "Late join"); open for
+  `REPLAY_FROM`, the capture stream and the memtap relay
+  (`server/live-stream.mjs`), and for a hook relay that connects after the
+  cab load (the DLL's history is the first 128 KiB per socket only).
 - The capture stream loops by re-sending the same records into the same guest
   instance; fine for pyscreen (full snapshots), not meaningful for ETCS.
 - `web/index.html` (the old single view) without `module` still shows the
