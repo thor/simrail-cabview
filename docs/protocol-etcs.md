@@ -275,7 +275,7 @@ order of messages sent within a few tens of ms differs: from #8 on with
 a capture fault: `node tools/check_capture.mjs <session> --block 1e28` finds
 the evc ring clean (no resyncs, reversals or ring duplicates, largest gap
 305 ms, the ~508 ms sim cadence unbroken). Before the sparse-prologue fix
-([backlog.md](backlog.md) item B), `blockRecords()` delivered three records at
+([worklog.md](worklog.md#capture-and-memtap)), `blockRecords()` delivered three records at
 the prologue's last timer (640023: `speed=0`, `distance=0`,
 `controller::direction=1`) twice and missed six EVC outputs (state json at
 639641-639941); with the fix the replay counts 6198 sim statements instead of
@@ -286,8 +286,8 @@ area, "Entering FS", "Level 2 confirmed" and the overspeed the capture
 recorded (`OvS` 807457-812728).
 
 The RBC replies are a fixed recording, so this holds only while the replayed
-EVC does what the captured one did. A scripted RBC is next
-([backlog.md](backlog.md)).
+EVC does what the captured one did. A scripted RBC came next
+([Level 2 / FS with a scripted RBC](#level-2--fs-with-a-scripted-rbc)).
 
 ## Mirroring a captured DMI
 

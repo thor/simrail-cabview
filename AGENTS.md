@@ -18,7 +18,8 @@ row for each new doc.
 | Browser view, server, live relay | [docs/browser-view.md](docs/browser-view.md) |
 | Input into the screens or the game | [docs/input.md](docs/input.md) |
 | Running any CLI (arguments, env vars) | [docs/tools.md](docs/tools.md) |
-| Choosing what to do next | [docs/backlog.md](docs/backlog.md) ("Now" first) |
+| Choosing what to do next | [docs/backlog.md](docs/backlog.md) ("Now" first; open work only: a finished item moves to docs/worklog.md) |
+| What was already done, and its key results | [docs/worklog.md](docs/worklog.md) |
 | Changing what works (feature lands or breaks) | update [docs/status.md](docs/status.md), and the README's status table if a row changes |
 
 ## Hard rules

@@ -30,7 +30,7 @@ in [backlog.md](backlog.md).
 - **36wed cab screens render** in the browser view (`36wed:main`) from the
   first capture with the fixed memtap (`20261203-150934`): no torn or
   reordered records. Open: the menu pages aren't followed, and the display's
-  feed pauses for minutes while driving (backlog item E).
+  feed pauses for minutes while driving (backlog item D).
 - **Not yet:** input into the game (cab buttons, DMI touch). See
   [backlog.md](backlog.md).
 
@@ -38,14 +38,14 @@ in [backlog.md](backlog.md).
 
 | Train | Module | Screens | Recorded in game | Renders | Live in game |
 |---|---|---|---|---|---|
-| Impuls 2 (36WEd) | `36wed` | `main` (1024x768; menu pages take the same place) | `135454` (ring lost ~36 %), `150934` (clean) | main page, from `150934` | yes, with pauses (backlog E) |
+| Impuls 2 (36WEd) | `36wed` | `main` (1024x768; menu pages take the same place) | `135454` (ring lost ~36 %), `150934` (clean) | main page, from `150934` | yes, with pauses (backlog D) |
 | Impuls 2 (36WEd) | `dmi` | `dmi` (640x480; two instances, `dmi.block`) | `043012`, `135454`, `150934` | mirrored up to Level 2 / FS | yes |
 | Impuls 2 (36WEd) | `evc` | none (ETCS logic) | `135454`, `150934` | `evc_replay` to Level 2 / FS at 801909; cohost offline | yes (feeds the dmi) |
 | E186 (Traxx) | `traxx_renderer` | `main`, `speedo`, `radio` on one 2048x2048 sheet | `032555`, `033154` (reference) | yes, Node PNG = browser | not yet (relay tested offline with `fake_memtap.mjs`) |
 | EN76 / EN96 (Elf) | `en76_renderer`, `en96_renderer` | status display, speedometer on a 2048x1024 sheet | no | only with the Impuls's pyscreen data; not in `web/screens.mjs` | no |
 
 Untested: `dragon2`, `pendolino`, `cd_163`, `koliber`, `radio_vo67`; their
-trains are not mapped yet (backlog item D). Sessions are in
+trains are not mapped yet (backlog item C). Sessions are in
 [capture.md](capture.md#existing-captures); screen regions in
 [browser-view.md](browser-view.md#screens-picker-and-multi-screen-view).
 
