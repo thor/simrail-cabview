@@ -2,6 +2,8 @@
 // (libsimrailwasmruntime_orig.dll), taps all bus traffic by detouring the
 // router's three send functions, and serves it on 127.0.0.1 together with an
 // injection channel. Design and protocol: docs/bus-hook.md.
+// Injected mode: loaded under any other name (simrail-hook.exe copies it to
+// simrail_hook.dll), it detours the loaded runtime's exports instead.
 #![allow(non_snake_case, static_mut_refs)]
 use std::ffi::c_void;
 use std::io::{BufRead, BufReader, Write};
@@ -22,13 +24,16 @@ extern "system" {
     fn VirtualProtect(addr: P, size: usize, protect: u32, old: *mut u32) -> i32;
     fn FlushInstructionCache(process: P, addr: P, size: usize) -> i32;
     fn GetCurrentProcess() -> P;
+    fn GetModuleHandleW(name: *const u16) -> P;
 }
 
 // ---- pass-through ----
 
 // The original's export addresses, in NAMES order; the thunks jump through it.
+// Injected mode: the 7 implemented exports' slots hold their trampolines.
 static mut ORIG: [usize; NAMES.len()] = [0; NAMES.len()];
 static mut ORIG_MODULE: usize = 0;
+static mut INJECTED: bool = false;
 
 std::arch::global_asm!(include_str!(concat!(env!("OUT_DIR"), "/thunks.s")), orig = sym ORIG);
 // The CRT calls DllMain by name; defined here so it is not exported.
@@ -42,23 +47,53 @@ extern "system" fn dll_main(module: P, reason: u32, _: P) -> i32 {
     let mut buf = [0u16; 1024];
     let n = unsafe { GetModuleFileNameW(module, buf.as_mut_ptr(), buf.len() as u32) } as usize;
     let path = String::from_utf16_lossy(&buf[..n]);
-    let orig = format!("{}_orig.dll", &path[..path.rfind('.').unwrap_or(path.len())]);
-    let w: Vec<u16> = orig.encode_utf16().chain([0]).collect();
-    let m = unsafe { LoadLibraryExW(w.as_ptr(), std::ptr::null_mut(), 8 /* LOAD_WITH_ALTERED_SEARCH_PATH */) };
-    if m.is_null() { return 0; }
-    for (i, name) in NAMES.iter().enumerate() {
-        let p = unsafe { GetProcAddress(m, format!("{name}\0").as_ptr()) };
-        if p == 0 { return 0; }
-        unsafe { ORIG[i] = p; }
+    // Injected: simrail_hook_start (called by the injector) does the rest.
+    if !path.rsplit('\\').next().unwrap_or("").eq_ignore_ascii_case("libsimrailwasmruntime.dll") {
+        unsafe { INJECTED = true; }
+        return 1;
     }
-    unsafe { ORIG_MODULE = m as usize; }
-    1
+    let orig = format!("{}_orig.dll", &path[..path.rfind('.').unwrap_or(path.len())]);
+    let m = unsafe { LoadLibraryExW(wide(&orig).as_ptr(), std::ptr::null_mut(), 8 /* LOAD_WITH_ALTERED_SEARCH_PATH */) };
+    unsafe { resolve(m) as i32 }
 }
 
-fn orig(name: &str) -> usize {
-    let i = NAMES.iter().position(|n| n.strip_prefix("SimrailWasmRuntime_") == Some(name)).expect(name);
-    unsafe { ORIG[i] }
+fn wide(s: &str) -> Vec<u16> { s.encode_utf16().chain([0]).collect() }
+
+unsafe fn resolve(m: P) -> bool {
+    if m.is_null() { return false; }
+    for (i, name) in NAMES.iter().enumerate() {
+        let p = GetProcAddress(m, format!("{name}\0").as_ptr());
+        if p == 0 { return false; }
+        ORIG[i] = p;
+    }
+    ORIG_MODULE = m as usize;
+    true
 }
+
+// Injected mode's entry, run by simrail-hook.exe in a thread of its own after
+// LoadLibrary returned (so not under the loader lock). Waits for the game to
+// load the runtime (it may not have yet), then hooks it.
+#[no_mangle]
+extern "system" fn simrail_hook_start(_: P) -> u32 {
+    if unsafe { !INJECTED || ORIG_MODULE != 0 } { return 1; }
+    open_log();
+    log("injected: waiting for libsimrailwasmruntime.dll");
+    let name = wide("libsimrailwasmruntime.dll");
+    let m = loop {
+        let m = unsafe { GetModuleHandleW(name.as_ptr()) };
+        if !m.is_null() { break m; }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    if !unsafe { resolve(m) } { log("injected: runtime lacks an export, not hooking"); return 2; }
+    log(&format!("injected: runtime at {m:?}"));
+    init();
+    0
+}
+
+fn index(name: &str) -> usize {
+    NAMES.iter().position(|n| n.strip_prefix("SimrailWasmRuntime_") == Some(name)).expect(name)
+}
+fn orig(name: &str) -> usize { unsafe { ORIG[index(name)] } }
 macro_rules! call {
     ($name:literal, fn($($a:ty),*) $(-> $r:ty)?) => {
         unsafe { std::mem::transmute::<usize, extern "system" fn($($a),*) $(-> $r)?>(orig($name)) }
@@ -102,9 +137,17 @@ fn emit(r: Vec<u8>) {
     if let Some(tx) = TX.get() { let _ = tx.try_send(r); }
 }
 
-fn channel_id(core: usize) -> Option<u8> {
-    let st = STATE.lock().ok()?;
-    st.channels.iter().position(|c| c.core == core).map(|i| i.min(254) as u8)
+fn channel_id(core: usize) -> u8 {
+    let mut st = STATE.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(i) = st.channels.iter().position(|c| c.core == core) { return i.min(254) as u8; }
+    // Named before we attached (injected late): called by its router core
+    // until a BusNamespace_add names it; no handle, so no `join`.
+    let name = format!("?{core:#x}");
+    st.channels.push(Channel { name: name.clone(), core, handle: 0, ours: 0 });
+    let i = (st.channels.len() - 1).min(254) as u8;
+    drop(st);
+    emit(record(i, 8, 0, name.as_bytes()));
+    i
 }
 
 // What a newly connected client needs first: channel names and live instances.
@@ -154,7 +197,6 @@ fn serve() {
 // ---- router hooks ----
 
 const PROLOGUE: [u8; 15] = [0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x53, 0x48, 0x81, 0xec];
-const STOLEN: usize = 19; // the pushes + `sub rsp, imm32`: position-independent
 
 static mut TRAMP: [usize; 3] = [0; 3]; // broadcast, broadcastTid, sendTo
 
@@ -191,22 +233,98 @@ unsafe fn locate(export: &str) -> Option<usize> {
     calls(wrapper, 0x40).into_iter().find(|&t| bytes(t, PROLOGUE.len()) == Some(&PROLOGUE[..]))
 }
 
-unsafe fn detour(target: usize, hook: usize) -> Option<usize> {
-    let tramp = VirtualAlloc(std::ptr::null_mut(), 64, 0x3000, 0x40) as *mut u8; // commit|reserve, RWX
-    if tramp.is_null() { return None; }
-    std::ptr::copy_nonoverlapping(target as *const u8, tramp, STOLEN);
-    let mut jmp_back = vec![0xff, 0x25, 0, 0, 0, 0];
-    jmp_back.extend_from_slice(&(target + STOLEN).to_le_bytes());
-    std::ptr::copy_nonoverlapping(jmp_back.as_ptr(), tramp.add(STOLEN), jmp_back.len());
-    let mut patch = vec![0xff, 0x25, 0, 0, 0, 0]; // jmp [rip+0]; dq hook
-    patch.extend_from_slice(&hook.to_le_bytes());
-    patch.resize(STOLEN, 0x90);
+// Length of one instruction, and the offset of its rip-relative disp32 if any.
+// Only the forms the runtime's prologues use; anything else: don't hook.
+fn insn(b: &[u8]) -> Option<(usize, Option<usize>)> {
+    Some(match b {
+        [0x50..=0x57, ..] => (1, None),                                    // push r
+        [0x41, 0x50..=0x57, ..] => (2, None),                              // push r8-r15
+        [0x48, 0x83, 0xec, ..] => (4, None),                               // sub rsp, imm8
+        [0x48, 0x81, 0xec, ..] => (7, None),                               // sub rsp, imm32
+        [0x48 | 0x4c, 0x8b, m, ..] if m & 0xc7 == 0x05 => (7, Some(3)),    // mov r64, [rip+d32]
+        [0x48 | 0x49 | 0x4c | 0x4d, 0x89 | 0x8b, m, ..] if m >> 6 == 3 => (3, None), // mov r64, r64
+        _ => return None,
+    })
+}
+
+fn jmp_abs(to: usize) -> Vec<u8> { [&[0xff, 0x25, 0, 0, 0, 0][..], &to.to_le_bytes()].concat() } // jmp [rip+0]; dq to
+
+// Code memory within rel32 reach of the runtime: our stubs and trampolines.
+static mut NEAR: (usize, usize) = (0, 0); // next free, end
+unsafe fn near(n: usize) -> Option<usize> {
+    if NEAR.0 == 0 || NEAR.0 + n > NEAR.1 {
+        let (base, _) = image();
+        let mut a = base & !0xffff;
+        loop {
+            a = a.checked_sub(0x10000)?;
+            if base - a > 0x7000_0000 { return None; }
+            let p = VirtualAlloc(a as P, 0x1000, 0x3000, 0x40) as usize; // commit|reserve, RWX
+            if p != 0 { NEAR = (p, p + 0x1000); break; }
+        }
+    }
+    NEAR.0 += n;
+    Some(NEAR.0 - n)
+}
+
+// Patch `jmp rel32` at target to a stub `jmp hook`. The original stays callable
+// through the trampoline (the stolen instructions, then back), stored in
+// *slot before the patch, so a hook that runs at once can call it.
+// shortcut: the 5-byte write isn't atomic against a thread executing those
+// bytes; inject before the runtime loads (`--wait`) to rule that out.
+unsafe fn detour(target: usize, hook: usize, slot: *mut usize) -> bool {
+    let Some(code) = bytes(target, 32) else { return false };
+    let Some(stub) = near(64) else { return false };
+    let tramp = stub + 14;
+    let (mut t, mut n) = (Vec::new(), 0);
+    if code[0] == 0xe9 {
+        // The export is a jmp: the original is its target.
+        n = 5;
+        t = jmp_abs((target + 5).wrapping_add_signed(i32::from_le_bytes(code[1..5].try_into().unwrap()) as isize));
+    } else {
+        while n < 5 {
+            let Some((len, rip)) = insn(&code[n..]) else { return false };
+            let mut i = code[n..n + len].to_vec();
+            if let Some(o) = rip {
+                let abs = (target + n + len) as i64 + i32::from_le_bytes(i[o..o + 4].try_into().unwrap()) as i64;
+                let Ok(d) = i32::try_from(abs - (tramp + t.len() + len) as i64) else { return false };
+                i[o..o + 4].copy_from_slice(&d.to_le_bytes());
+            }
+            t.extend(i);
+            n += len;
+        }
+        t.extend(jmp_abs(target + n));
+    }
+    let code = [jmp_abs(hook), t].concat();
+    std::ptr::copy_nonoverlapping(code.as_ptr(), stub as *mut u8, code.len());
+    *slot = tramp;
+    let mut patch = vec![0xe9];
+    patch.extend_from_slice(&((stub as i64 - (target + 5) as i64) as i32).to_le_bytes());
+    patch.resize(n, 0x90);
     let mut old = 0;
-    if VirtualProtect(target as P, STOLEN, 0x40, &mut old) == 0 { return None; }
-    std::ptr::copy_nonoverlapping(patch.as_ptr(), target as *mut u8, STOLEN);
-    VirtualProtect(target as P, STOLEN, old, &mut old);
-    FlushInstructionCache(GetCurrentProcess(), target as P, STOLEN);
-    Some(tramp as usize)
+    if VirtualProtect(target as P, n, 0x40, &mut old) == 0 { return false; }
+    std::ptr::copy_nonoverlapping(patch.as_ptr(), target as *mut u8, n);
+    VirtualProtect(target as P, n, old, &mut old);
+    FlushInstructionCache(GetCurrentProcess(), target as P, n);
+    true
+}
+
+// Injected mode: Unity calls the runtime's exports directly, so detour the 7
+// we implement; our bodies call the originals through their trampolines.
+unsafe fn hook_exports() {
+    let ours: [(&str, usize); 7] = [
+        ("ExecutionEnvironment_createBus", SimrailWasmRuntime_ExecutionEnvironment_createBus as *const () as usize),
+        ("BusNamespace_add", SimrailWasmRuntime_BusNamespace_add as *const () as usize),
+        ("BusRouter__destroy", SimrailWasmRuntime_BusRouter__destroy as *const () as usize),
+        ("BusRouter_createSocket", SimrailWasmRuntime_BusRouter_createSocket as *const () as usize),
+        ("ExecutionEnvironment_instantiate", SimrailWasmRuntime_ExecutionEnvironment_instantiate as *const () as usize),
+        ("Instance__destroy", SimrailWasmRuntime_Instance__destroy as *const () as usize),
+        ("ExecutionEnvironment_run", SimrailWasmRuntime_ExecutionEnvironment_run as *const () as usize),
+    ];
+    for (name, f) in ours {
+        let slot = std::ptr::addr_of_mut!(ORIG[index(name)]);
+        if !detour(*slot, f, slot) { log(&format!("exports: {name}: unknown prologue, not hooked")); }
+    }
+    log("exports: hooked");
 }
 
 unsafe fn install_hooks() {
@@ -220,10 +338,7 @@ unsafe fn install_hooks() {
     if b == t || t == s || b == s { return log("hooks: cores not distinct, staying pass-through"); }
     let hooks = [hook_broadcast as *const () as usize, hook_broadcast_tid as *const () as usize, hook_send_to as *const () as usize];
     for (i, (&core, hook)) in [b, t, s].iter().zip(hooks).enumerate() {
-        match detour(core, hook) {
-            Some(tr) => TRAMP[i] = tr,
-            None => return log("hooks: patching failed"),
-        }
+        if !detour(core, hook, std::ptr::addr_of_mut!(TRAMP[i])) { return log("hooks: patching failed"); }
     }
     log("hooks: installed");
 }
@@ -239,7 +354,7 @@ fn tap(kind: u8, router: usize, sender: u64, target: u32, span: *const Span) {
         let payload = if (*span).len == 0 { &[][..] } else { std::slice::from_raw_parts((*span).ptr, (*span).len) };
         let mut data = target.to_le_bytes().to_vec();
         data.extend_from_slice(payload);
-        emit(record(channel_id(router).unwrap_or(254), kind, sender, &data));
+        emit(record(channel_id(router), kind, sender, &data));
     }));
 }
 
@@ -262,14 +377,21 @@ fn init() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
         let _ = catch_unwind(|| {
-            let path = std::env::var("SIMRAIL_HOOK_LOG")
-                .unwrap_or_else(|_| format!("{}\\simrail-hook.log", std::env::var("TEMP").unwrap_or(".".into())));
-            *LOG.lock().unwrap() = std::fs::OpenOptions::new().create(true).append(true).open(path).ok();
-            log("proxy: first bus call");
+            open_log();
+            log(if unsafe { INJECTED } { "injected: hooking" } else { "proxy: first bus call" });
             unsafe { install_hooks() };
+            if unsafe { INJECTED } { unsafe { hook_exports() }; }
             std::thread::spawn(serve);
         });
     });
+}
+
+fn open_log() {
+    let mut f = LOG.lock().unwrap_or_else(|e| e.into_inner());
+    if f.is_some() { return; }
+    let path = std::env::var("SIMRAIL_HOOK_LOG")
+        .unwrap_or_else(|_| format!("{}\\simrail-hook.log", std::env::var("TEMP").unwrap_or(".".into())));
+    *f = std::fs::OpenOptions::new().create(true).append(true).open(path).ok();
 }
 
 // Observe after the original ran; a panic here never reaches the game.
@@ -419,7 +541,7 @@ fn command(line: &str) -> Result<(), String> {
                 let st = STATE.lock().unwrap();
                 let c = st.channels.iter().find(|c| c.name == ch).ok_or("no such channel")?;
                 if c.ours != 0 { return Err("already joined".into()); }
-                if c.handle == 0 { return Err("channel's router is gone".into()); }
+                if c.handle == 0 { return Err("no router handle (destroyed, or named before we attached)".into()); }
                 c.handle
             };
             let s = call!("BusRouter_createSocket", fn(P, u32) -> P)(handle as P, tag);

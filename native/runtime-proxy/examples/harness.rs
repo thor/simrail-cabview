@@ -10,6 +10,7 @@ include!(concat!(env!("OUT_DIR"), "/names.rs"));
 type P = *mut c_void;
 extern "system" {
     fn LoadLibraryW(name: *const u16) -> P;
+    fn LoadLibraryExW(name: *const u16, file: P, flags: u32) -> P;
     fn GetProcAddress(m: P, name: *const u8) -> usize;
 }
 
@@ -62,10 +63,33 @@ fn connect() -> Option<std::net::TcpStream> {
 }
 
 fn main() {
-    let dir = std::env::args().nth(1).expect("usage: harness <dir>");
+    let dir = std::env::args().nth(1).expect("usage: harness <dir> [--inject <simrail-hook.exe> [--early]]");
+    // --inject: <dir> holds the original as libsimrailwasmruntime.dll; a bus
+    // exists before the injector loads the hook into this process.
+    // --early: inject before the runtime is loaded (the hook waits for it).
+    let injector = std::env::args().skip_while(|a| a != "--inject").nth(1);
+    let early = std::env::args().any(|a| a == "--early");
+    let inject = |exe: &str| {
+        let status = std::process::Command::new(exe).args(["inject", "--pid", &std::process::id().to_string()]).status().unwrap();
+        assert!(status.success(), "injector failed");
+    };
+    if early { inject(injector.as_deref().expect("--early needs --inject")); }
     unsafe {
-        let proxy = LoadLibraryW(wide(&format!("{dir}\\libsimrailwasmruntime.dll")).as_ptr());
+        // LOAD_WITH_ALTERED_SEARCH_PATH: the original's wasmtime.dll is in <dir>.
+        let proxy = LoadLibraryExW(wide(&format!("{dir}\\libsimrailwasmruntime.dll")).as_ptr(), std::ptr::null_mut(), 8);
         assert!(!proxy.is_null(), "LoadLibrary proxy failed");
+        if let Some(exe) = injector {
+            let mut client = if early { connect() } else { None };
+            let env = f!(proxy, "ExecutionEnvironment__new", fn() -> P)();
+            let ns = f!(proxy, "ExecutionEnvironment_createBusNamespace", fn(P) -> P)(env);
+            let router = f!(proxy, "ExecutionEnvironment_createBus", fn(P) -> P)(env);
+            f!(proxy, "BusNamespace_add", fn(P, *const u8, usize, P))(ns, b"early".as_ptr(), 5, router);
+            let e = f!(proxy, "BusRouter_createSocket", fn(P, u32) -> P)(router, tag(b"EEEE"));
+            if !early { inject(&exe); client = connect(); }
+            // Late: a channel named before the hook shows up under its router core.
+            f!(proxy, "BusSocket_broadcast", fn(P, *const u8, usize))(e, b"early bird".as_ptr(), 10);
+            return drive(proxy, client);
+        }
         let orig = LoadLibraryW(wide(&format!("{dir}\\libsimrailwasmruntime_orig.dll")).as_ptr());
         let (mut thunks, mut own) = (0, 0);
         for name in NAMES {
@@ -83,7 +107,13 @@ fn main() {
             }
         }
         println!("exports: {} ({thunks} forwarded to the original, {own} implemented)", NAMES.len());
+        drive(proxy, None);
+    }
+}
 
+// A bus driven through the exports like Unity does, plus commands from a client.
+unsafe fn drive(proxy: P, mut client: Option<std::net::TcpStream>) {
+    {
         let env = f!(proxy, "ExecutionEnvironment__new", fn() -> P)();
         let ns = f!(proxy, "ExecutionEnvironment_createBusNamespace", fn(P) -> P)(env);
         let router = f!(proxy, "ExecutionEnvironment_createBus", fn(P) -> P)(env);
@@ -100,7 +130,7 @@ fn main() {
         let tid = f!(proxy, "BusSocket_broadcastTid", fn(P, u32, *const u8, usize));
         let send_to = f!(proxy, "BusSocket_sendTo", fn(P, u32, *const u8, usize));
         println!("run -> {}", run(env));
-        let mut client = connect();
+        if client.is_none() { client = connect(); }
         broadcast(a, b"hello all".as_ptr(), 9);
         tid(a, tag(b"BBBB"), b"hello BBBB".as_ptr(), 10);
         send_to(b, 1, b"hello #1".as_ptr(), 8);

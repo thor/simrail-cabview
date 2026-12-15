@@ -33,8 +33,9 @@ in [backlog.md](backlog.md).
   feed pauses for minutes while driving (backlog item D).
 - **Proxy runtime DLL built, offline only**: `native/runtime-proxy` taps
   every bus message and injects through the bus exports; its harness drives
-  the real runtime's bus without the game. Not yet run in the game
-  ([bus-hook.md](bus-hook.md)).
+  the real runtime's bus without the game. Also runs injected by
+  `simrail-hook.exe` (no game file replaced), verified offline the same way.
+  Not yet run in the game ([bus-hook.md](bus-hook.md)).
 - **Not yet:** input into the game (cab buttons, DMI touch). See
   [backlog.md](backlog.md).
 
