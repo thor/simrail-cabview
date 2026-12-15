@@ -57,7 +57,13 @@ D. **Find why the 36wed (Impuls 2) display stops getting records for minutes
    showed stale values for minutes (power while lowering the pantograph)
    although the hook recorded `pyscreen` steadily at ~100 messages/s in the
    active cab; so look at the relay and page side first (snapshot handling,
-   `isPyscreenSnapshot`, which channel was served). Seen live in `20261203-163055` (user driving, `mise run
+   `isPyscreenSnapshot`, which channel was served). Found and fixed on the
+   page side: the module reads `io` once per frame and the page delivered
+   all queued `io` messages before one frame, so short `io` events (the
+   message list's `error_code` handshake) were lost below ~60 fps
+   ([protocol-pyscreen.md](protocol-pyscreen.md#io-36wed), worklog). Still
+   open: whether a stale power reading has another cause (check in the game
+   with the fix), and the memtap-era silences below. Seen live in `20261203-163055` (user driving, `mise run
    live:lan`): `ring_1f39a3ea270.bin` (36wed) did not grow from 17:30:03 to
    ~17:32:20 while the dmi rings (+94 KB/10 s) and the evc ring (+171 KB/10 s)
    kept growing; then it resumed. Matches `150934`'s 36wed block `1dee4afa270`:
@@ -170,9 +176,12 @@ the memtap relay (`mise run live`, `--live`).
 - `isPyscreenSnapshot()` (`src/host/feed.mjs`) takes every received type-2
   message for a pyscreen snapshot, whatever its socket, so 36wed's `io`
   type-2 messages (8192 B) are also skipped before `REPLAY_FROM` / the
-  capture stream's `from`, and the live relay's history keeps only the last
-  one. Harmless only if `io` type 2 is full state too (not decoded yet);
-  `pyscreenSocket()` (`src/pyscreen.mjs`) would tell the sockets apart.
+  capture stream's `from`, and the relays' history keeps only the last one.
+  `io` type 2 is full state, so values are right, but its `error_code`
+  events in the skipped part are lost: a page that joins late doesn't list
+  the cab's messages raised before it joined (until they are cleared and
+  raised again). Keeping all `io` history costs a guest frame per message at
+  catch-up (`pyscreenSocket()` in `src/pyscreen.mjs` tells the sockets apart).
 - The capture stream loops by re-sending the same records into the same guest
   instance; fine for pyscreen (full snapshots), not meaningful for ETCS.
 - `web/index.html` (the old single view) without `module` still shows the

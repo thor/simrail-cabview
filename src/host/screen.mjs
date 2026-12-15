@@ -22,7 +22,7 @@ export async function loadScreen(module, { name, files, clock, bus = new Bus(), 
   if (hasUi && !ui?.textures) throw new Error(`${name ?? 'module'} imports ${UI}: pass ui: { textures, presenter }`);
   const guest = new Guest(name);
   const base = new BaseAbi(guest, { files, clock, bus, log, onQuit });
-  const uiAbi = hasUi ? new UiAbi(guest, { ...ui, log }) : undefined;
+  const uiAbi = base.ui = hasUi ? new UiAbi(guest, { ...ui, log }) : undefined;
   const namespaces = { simrail_base_v1: base.imports };
   if (uiAbi) namespaces[UI] = uiAbi.imports;
   await guest.instantiate(module, namespaces, { trace, onMissing });
