@@ -10,9 +10,11 @@
 // written by instrumented builds on open_socket: own tag in peer, channel
 // name as data. Kind 9 ('live_edge') only occurs in the live relay's stream
 // (server/live-stream.mjs): the history a joining client catches up on ends
-// there, and what follows is live. No socket, peer or data.
+// there, and what follows is live. No socket, peer or data. Kinds 10
+// ('joined') and 11 ('left') only occur in the hook DLL's stream: a socket
+// joined / left a channel (docs/bus-hook.md).
 
-export const KIND = { 1: 'join', 2: 'leave', 3: 'msg', 4: 'input', 5: 'send_to', 6: 'broadcast', 7: 'broadcast_tid', 8: 'open', 9: 'live_edge' };
+export const KIND = { 1: 'join', 2: 'leave', 3: 'msg', 4: 'input', 5: 'send_to', 6: 'broadcast', 7: 'broadcast_tid', 8: 'open', 9: 'live_edge', 10: 'joined', 11: 'left' };
 export const LIVE_EDGE = 9;
 
 export const peerParts = peer => ({ tag: Number(BigInt(peer) & 0xffffffffn), index: Number(BigInt(peer) >> 32n) });

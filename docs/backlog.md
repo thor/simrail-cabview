@@ -74,13 +74,6 @@ E. **Input into the game through the hook** (the hook can inject; nothing
    `join` / `send` on a channel, e.g. an `evc_dmi` command as the DMI would
    send it. Check what the game does with both before exposing them to
    users; keep `/hook/cmd` off by default (`--inject`).
-F. **Late joiners lose one-time messages.** The relay's history starts when
-   it connects to the hook, so a server started after the cab misses the
-   pyscreen schema and the EVC's start-up (`setSerie`, ...). Suggested DLL
-   changes: keep the first N KB per channel and send them to new clients
-   after the open records; emit join/leave records (from `createSocket` /
-   `BusSocket__destroy` or the router), so the relay needn't synthesize
-   joins from first sends and learns indices of peers that never send.
 
 ## Next steps
 

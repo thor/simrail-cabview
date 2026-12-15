@@ -19,6 +19,7 @@ export const MODULE_SOCKETS = { dmi: [['evc_dmi', tagOf('DMI_')]], traxx_rendere
 export const socketsOf = module => MODULE_SOCKETS[module] ?? [PY];
 const HISTORY_CHANNELS = new Set(['pyscreen', 'io', 'evc_dmi']);
 const SENDS = new Set([5, 6, 7]);
+const JOINED = 10, LEFT = 11;
 const INSTANCES = 255;
 // A channel named before the hook attached (`?0x<core>`) gets its name from
 // the first message whose sender tag, or broadcast_tid target, is one of these
@@ -34,35 +35,46 @@ export const activity = (c, now = Date.now()) => now - c.t0 >= 2 * WINDOW ? 0 : 
 // (the module's own tag on it). index: the module's peer index on the first
 // socket's channel, if known; otherwise learned from the first message sent
 // with the own tag there. Per hook record, push() returns the received
-// records the module would get: a synthesized join for every sender it hasn't
-// seen yet (the hook sees no joins; the DMI only accepts an EVC_ peer that
-// joined), then the message if it reaches the module: a broadcast from
-// another peer, a broadcast_tid to its tag, a send_to its index. While the
-// index is unknown, a send_to any index that hasn't sent with another tag
-// counts as ours (with two DMIs on one channel, both get the EVC's join burst).
+// records the module would get: the DLL's joins and leaves (kind 10/11) as
+// join/leave of the other peers (one with the own tag only once the own index
+// is known: until then it may be the module itself; Unity's DMI_ on evc_dmi
+// never sends), a synthesized join for a sender not seen joining (older DLLs
+// send no joins; the DMI only accepts an EVC_ peer that joined), then the
+// message if it reaches the module: a broadcast from another peer, a
+// broadcast_tid to its tag, a send_to its index. While the index is unknown,
+// a send_to any index that hasn't sent or joined with another tag counts as
+// ours (with two DMIs on one channel, both get the EVC's join burst).
 export class HookTranslator {
   constructor(socks, { index } = {}) {
     this.socks = socks;
     this.index = new Map([...socks.keys()].map(id => [id, undefined]));
     if (index !== undefined) this.index.set([...socks.keys()][0], index);
     this.joined = new Map([...socks.keys()].map(id => [id, new Set()]));
-    this.others = new Map([...socks.keys()].map(id => [id, new Set()])); // indices sending with another tag
+    this.others = new Map([...socks.keys()].map(id => [id, new Set()])); // indices with another tag
   }
 
   push(r) {
     const s = this.socks.get(r.sock);
-    if (!s || !SENDS.has(r.kind) || r.data.length < 4) return [];
+    if (!s) return [];
     const { tag, index } = peerParts(r.peer);
-    const target = new DataView(r.data.buffer, r.data.byteOffset, 4).getUint32(0, true);
     let mine = this.index.get(r.sock);
+    const joined = this.joined.get(r.sock), key = String(r.peer);
+    const event = kind => [{ sock: s.sock, kind, timer: r.timer, peer: r.peer, data: new Uint8Array() }];
+    if (r.kind === JOINED || r.kind === LEFT) {
+      if (tag === s.tag && (mine === undefined || index === mine)) return [];
+      if (tag !== s.tag) this.others.get(r.sock).add(index);
+      if (r.kind === JOINED) return joined.has(key) ? [] : (joined.add(key), event(1));
+      return joined.delete(key) ? event(2) : [];
+    }
+    if (!SENDS.has(r.kind) || r.data.length < 4) return [];
+    const target = new DataView(r.data.buffer, r.data.byteOffset, 4).getUint32(0, true);
     if (tag === s.tag && mine === undefined) this.index.set(r.sock, mine = index);
     if (tag === s.tag && index === mine) return [];
     if (tag !== s.tag) this.others.get(r.sock).add(index);
     const out = [];
-    const joined = this.joined.get(r.sock), key = String(r.peer);
     if (!joined.has(key)) {
       joined.add(key);
-      out.push({ sock: s.sock, kind: 1, timer: r.timer, peer: r.peer, data: new Uint8Array() });
+      out.push(...event(1));
     }
     const reaches = r.kind === 6 || (r.kind === 7 && target === s.tag) ||
       (r.kind === 5 && (mine === undefined ? !this.others.get(r.sock).has(target) : target === mine));
@@ -118,7 +130,9 @@ export function loadedModules(relay, now = relay.now()) {
 // isn't running), and per channel: name, seq (open order), env, activity, raw
 // send records: `head` (the first headBytes, like memtap's prologue: schema,
 // join burst) and `tail` (the last tailBytes); kept for unnamed channels too
-// until their traffic names them. Channel ids belong to one connection: a
+// until their traffic names them. The DLL's history for a new client (its
+// first sends and current joins per channel, see docs/bus-hook.md) lands in
+// these too, without counting as activity. Channel ids belong to one connection: a
 // reconnect starts from the DLL's snapshot again. `resolve()`, if given,
 // picks { host, port } anew for every attempt (the game may restart on
 // another port). Connected means the peer's first bytes were SRTP records
@@ -128,6 +142,7 @@ export class HookRelay {
   channels = new Map();
   instances = new Map(); // id -> { id, module (undefined: older DLL or unknown), env }
   connected = false;
+  replaying = false; // between the DLL's `history` and `live` records
   #seq = 0;
   #subs = new Set();
   #socket;
@@ -163,7 +178,7 @@ export class HookRelay {
     s.on('error', () => {});
     s.on('close', () => {
       if (this.connected) this.log('hook: connection closed; waiting for the game');
-      this.connected = false;
+      this.connected = this.replaying = false;
       this.channels.clear();
       this.instances.clear();
       for (const f of this.#subs) f(null);
@@ -184,9 +199,11 @@ export class HookRelay {
   // A record from the DLL (exported for tests and the fake).
   add(r) {
     if (r.sock === INSTANCES) {
-      // kind 8 `instance <module> 0x<env>` (older DLLs: `instance`; `hook` is the hello), kind 2 destroyed.
+      // kind 8 `instance <module> 0x<env>` (older DLLs: `instance`; `hook` is the hello;
+      // `history` ... `live` enclose the DLL's history for a new client), kind 2 destroyed.
       const [what, module, env] = new TextDecoder().decode(r.data).split(' ');
-      if (r.kind === 2) this.instances.delete(r.peer);
+      if (r.kind === 8 && (what === 'history' || what === 'live')) this.replaying = what === 'history';
+      else if (r.kind === 2) this.instances.delete(r.peer);
       else if (r.kind === 8 && what === 'instance') {
         this.instances.set(r.peer, { id: Number(r.peer), module: module && module !== '?' ? module : undefined, env: /^0x[0-9a-f]+$/i.test(env ?? '') ? BigInt(env) : 0n });
       }
@@ -199,11 +216,14 @@ export class HookRelay {
     } else {
       const c = this.channels.get(r.sock);
       if (!c) return;
-      const now = this.now();
-      c.count++;
-      c.last = now;
-      if (now - c.t0 >= WINDOW) { c.prev = now - c.t0 < 2 * WINDOW ? c.n : 0; c.n = 0; c.t0 = now; }
-      c.n++;
+      // Activity: live messages only (history from the DLL is old, joins aren't traffic).
+      if (SENDS.has(r.kind) && !this.replaying) {
+        const now = this.now();
+        c.count++;
+        c.last = now;
+        if (now - c.t0 >= WINDOW) { c.prev = now - c.t0 < 2 * WINDOW ? c.n : 0; c.n = 0; c.t0 = now; }
+        c.n++;
+      }
       if (c.name.startsWith('?') && SENDS.has(r.kind) && r.data.length >= 4) {
         const tags = [peerParts(r.peer).tag, ...(r.kind === 7 ? [new DataView(r.data.buffer, r.data.byteOffset, 4).getUint32(0, true)] : [])];
         const guess = GUESS.find(([, ts]) => ts.some(t => tags.includes(t)));

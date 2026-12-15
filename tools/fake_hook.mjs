@@ -5,12 +5,15 @@
 // received (kind 3) is sent by the recorded sender as a broadcast_tid to the
 // block's own tag. So give one end of each channel only: the evc block for
 // the DMI (its evc_dmi sends), a pyscreen block (its received records, from
-// the Unity peer). Joins, leaves and opens are not sent (the DLL sees none).
+// the Unity peer). Each sender joins (kind 10) at its first record; leaves
+// and the block's own open records are not sent.
 //
 // Each block's records before its `@from` go out at once, the rest paced in
 // real time, all blocks aligned at their `from` (each module has its own
 // timer). The replay starts with the first client and goes to every client;
-// a client first gets the open records, like the DLL's snapshot. Command
+// a client first gets the open records, like the DLL's snapshot, then, like
+// the DLL, the joins and the first 64 KiB of sends per channel sent so far
+// between `history` and `live` records. Command
 // lines from clients are printed. Open records carry an environment per
 // block (peer = block number + 1), as the DLL does.
 //
@@ -43,15 +46,17 @@ const cat = (a, b) => { const out = new Uint8Array(a.length + b.length); out.set
 // Hook records of one block, timer relative to `from`.
 function hookRecords(recs, { from = 0n, index = 100, env = 0n } = {}) {
   const socks = new Map(); // sock -> { id, tag }
-  const out = [];
+  const out = [], joined = new Set();
+  const join = (id, peer, timer) => { if (!joined.has(`${id}:${peer}`)) { joined.add(`${id}:${peer}`); out.push({ sock: id, kind: 10, timer, peer, data: new Uint8Array() }); } };
   for (const r of recs) {
     if (r.kind === 8) { socks.set(r.sock, { id: channelId(new TextDecoder().decode(r.data), env), tag: peerParts(r.peer).tag }); continue; }
     const s = socks.get(r.sock);
     if (!s) continue;
     const timer = r.timer - from;
-    if (r.kind === 3) out.push({ sock: s.id, kind: 7, timer, peer: r.peer, data: cat(u32(s.tag), r.data) });
+    if (r.kind === 3) { join(s.id, r.peer, timer); out.push({ sock: s.id, kind: 7, timer, peer: r.peer, data: cat(u32(s.tag), r.data) }); }
     else if (r.kind >= 5 && r.kind <= 7) {
       const target = r.kind === 6 ? 0 : peerParts(r.peer).tag; // capture send records: peer = target index / tag
+      join(s.id, peerOf(s.tag, index), timer);
       out.push({ sock: s.id, kind: r.kind, timer, peer: peerOf(s.tag, index), data: cat(u32(target), r.data) });
     }
   }
@@ -89,7 +94,17 @@ for (const spec of o.switch) {
 const clients = new Set();
 const speed = Number(o.speed);
 let started = false;
-const write = recs => { if (!recs.length) return; const buf = Buffer.concat(recs.map(encodeRecord)); for (const c of clients) c.write(buf); };
+const history = [], headBytes = new Map(); // what a later client gets first
+const write = recs => {
+  if (!recs.length) return;
+  for (const r of recs) {
+    const n = headBytes.get(r.sock) ?? 0;
+    if (r.kind === 10 || n + r.data.length <= 64 << 10) { history.push(r); headBytes.set(r.sock, n + (r.kind === 10 ? 0 : r.data.length)); }
+  }
+  const buf = Buffer.concat(recs.map(encodeRecord));
+  for (const c of clients) c.write(buf);
+};
+const marker = text => encodeRecord({ sock: 255, kind: 8, timer: 0n, peer: 0n, data: new TextEncoder().encode(text) });
 const start = () => {
   started = true;
   let i = all.findIndex(r => r.timer >= 0n);
@@ -107,7 +122,8 @@ const start = () => {
 };
 
 createServer(c => {
-  c.write(Buffer.concat([...announced.map((name, id) => encodeRecord({ sock: id, kind: 8, timer: 0n, peer: envs[id], data: new TextEncoder().encode(name) })), ...live.map(i => i.rec)]));
+  c.write(Buffer.concat([...announced.map((name, id) => encodeRecord({ sock: id, kind: 8, timer: 0n, peer: envs[id], data: new TextEncoder().encode(name) })), ...live.map(i => i.rec),
+    marker('history'), ...history.map(encodeRecord), marker('live')]));
   clients.add(c);
   c.on('data', d => process.stdout.write(`command: ${d}`));
   c.on('error', () => {});
