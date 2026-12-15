@@ -67,17 +67,17 @@ alternative of installing the hook as a game file.
 
 Every train in SimRail that has screen modules, and how far each one works.
 
-| Train | Screen | Recorded in game | Renders (Node, browser) | Live in game |
+| Train | Screen | Recorded in game | Renders | Live in game |
 |---|---|---|---|---|
-| Impuls 2 (36WEd) | Main display (`36wed`) | ✅ | ✅ main page; menu pages not followed yet | ✅ |
-| Impuls 2 (36WEd) | ETCS DMI (`dmi` + `evc`) | ✅ | ✅ up to Level 2 / FS | ✅ |
-| E186 (Traxx); also EU43, likely BR285 | Main, speedometer, radio (`traxx_renderer`) | ✅ (E186) | ✅ | not yet |
-| E186, BR285 (likely), ED250, Dragon2 | ETCS DMI (same `dmi` + `evc` as the Impuls 2) | ❌ | not tested | ❌ |
-| Dragon2 (E6ACTa, ET25) | Main display (`dragon2`) | ❌ | ⚠️ draws offline with Impuls data, partly | ❌ |
-| Pendolino ED250 | Main display, radio (`pendolino`) | ❌ | ⚠️ draws offline with Impuls data | ❌ |
+| Impuls 2 (36WEd) | Main display | ✅ | ✅ main page; menu pages not followed yet | ✅ |
+| Impuls 2 (36WEd) | ETCS DMI | ✅ | ✅ up to Level 2 / FS | ✅ |
+| E186 (Traxx); also EU43, likely BR285 | Main, speedometer, radio | ✅ (E186) | ✅ | not yet |
+| E186, BR285 (likely), ED250, Dragon2 | ETCS DMI (same as the Impuls 2) | ❌ | not tested | ❌ |
+| Dragon2 (E6ACTa, ET25) | Main display | ❌ | ⚠️ draws offline with Impuls data, partly | ❌ |
+| Pendolino ED250 | Main display, radio | ❌ | ⚠️ draws offline with Impuls data | ❌ |
 | EN76 / EN96 (Elf) | Status display, speedometer | ❌ | ⚠️ draws offline with Impuls data | ❌ |
-| ČD 163 | LCD (`cd_163`), radio (`radio_vo67`, likely) | ❌ | not tested | ❌ |
-| Polish cabs (4E, Elf, likely others) | Koliber radio (`koliber`) | ❌ | not tested | ❌ |
+| ČD 163 | LCD, radio (likely) | ❌ | not tested | ❌ |
+| Polish cabs (4E, Elf, likely others) | Koliber radio | ❌ | not tested | ❌ |
 
 Trains with no screen module, so nothing to mirror: EN57 / EN71, 4E
 (EU07 / EP07 / EP08), ET22, Ty2. The full list is in
