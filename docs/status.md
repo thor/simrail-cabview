@@ -39,6 +39,11 @@ in [backlog.md](backlog.md).
   `evc_dmi` for `dmi` with no pinning ([bus-hook.md](bus-hook.md#in-the-game)).
   Not yet checked in the game: proxy (file) mode, injection commands
   (`/hook/cmd`, `input`), other trains.
+- **The view follows the loaded train** (hook relay; offline with
+  `tools/fake_hook.mjs --switch`): `/` shows every screen of the cab's
+  active modules, "Waiting for a cab" before one, and switches by itself when
+  another train loads; the picker stays one tap away for a single screen.
+  Needs the in-game check of instance records (backlog C).
 - **User release builds** (`node release/build.mjs`): one
   `simrail-cabview.exe` that installs/uninstalls the proxy DLL and serves the
   browser view from the detected install ([release.md](release.md)). Checked

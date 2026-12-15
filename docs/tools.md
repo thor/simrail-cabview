@@ -123,9 +123,10 @@ PNGs at chosen recorded times.
   `--inject` enables `POST /hook/cmd` (header `X-Cabview`, from this
   computer unless `--lan`). A busy `--port`: the next 9, then any free
   port; the printed URL has the real one.
-- `node tools/fake_hook.mjs <captures/session> --block <b>[@from] [--block ...] [--silent <name> ...] [--unnamed <name> ...] [--instance <module>:<env> ...] [--port 8765] [--speed 1]`
+- `node tools/fake_hook.mjs <captures/session> --block <b>[@from] [--block ...] [--silent <name> ...] [--unnamed <name> ...] [--instance <module>:<env> ...] [--switch <s>=<module>:<env>,... ...] [--port 8765] [--speed 1]`
   (`--silent`: an extra channel without traffic; `--unnamed`: announce a channel as `?0x<id>`;
-  `--instance`: announce an instance of a module in an environment, block i = i + 1, silent j = 256 + j):
+  `--instance`: announce an instance of a module in an environment, block i = i + 1, silent j = 256 + j;
+  `--switch`: after s seconds replace the instances, another train loaded, empty = no cab):
   offline stand-in for the proxy DLL to test `--hook`: serves capture blocks
   as hook records (a block's sends from its module, its received messages
   from their sender as broadcast_tid to its tag; give one end of a channel,

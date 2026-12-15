@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SCREENS, MODULE_LABELS, DEFAULT_MODULES, feedUrlFor, parseSelection, regionOf } from './screens.mjs';
+import { SCREENS, MODULE_LABELS, DEFAULT_MODULES, feedUrlFor, parseSelection, regionOf, trainScreens } from './screens.mjs';
 
 const BASE = 'http://pc:8080/web/view.html';
 const url = (search, fallback) => {
@@ -39,6 +39,20 @@ test('screens: ids unique per module, regions are x, y, w, h', () => {
     assert.equal(new Set(list.map(s => s.id)).size, list.length, module);
     for (const s of list) assert.ok(s.region.length === 4 && s.region[2] > 0 && s.region[3] > 0, `${module}:${s.id}`);
   }
+});
+
+test('trainScreens: the active modules\' screens, else all loaded; none before a cab', () => {
+  const m = (module, active) => ({ module, active });
+  assert.equal(trainScreens(null), '');
+  assert.equal(trainScreens({ known: false, modules: [] }), '');
+  // Impuls 2: the other cab end and the idle radio are left out, evc draws nothing.
+  assert.equal(trainScreens({ known: true, modules: [m('36wed', true), m('dmi', true), m('evc', true), m('36wed', false), m('koliber', false)] }), '36wed:main,dmi:dmi');
+  // Standing still: nothing active, so all loaded; estimated regions get the whole display too.
+  assert.equal(trainScreens({ known: true, modules: [m('koliber', false)] }), 'koliber:radio,koliber:full');
+  // A module without a table: its whole display.
+  assert.equal(trainScreens({ known: true, modules: [m('newtrain', true)] }), 'newtrain:full');
+  assert.equal(parseSelection('newtrain:full')[0].label, 'newtrain whole display');
+  assert.equal(parseSelection('koliber:full')[0].label, 'Koliber radio whole display');
 });
 
 test('screens: every module has a heading label', () => {
