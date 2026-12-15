@@ -3,8 +3,14 @@
 // one guest per module (like the view) and draw its whole display small into
 // one WebGL canvas, a few times a second; each thumbnail is a crop of that.
 //
+// On a live feed it lists the modules the game loaded (/feed/live/loaded),
+// active ones first; otherwise, or when the relay doesn't know, DEFAULT_MODULES.
+// Headings and cards carry data-module, and with a known list data-loaded and
+// data-active ("true" / "false": the other cab end's screens are idle); cards
+// with estimated regions data-estimate.
+//
 // URL parameters:
-//   modules   module,... to list (default: every module in web/screens.mjs)
+//   modules   module,... to list (default: as above)
 //   preview=0 no live previews (no guests run)
 //   selected  module:id,... preselected
 //   anything else (feed, block, from, ..., <module>.<param>, scale, status)
@@ -14,14 +20,28 @@ import { step } from '../src/host/loop.mjs';
 import { WebGLRenderer } from './renderer.mjs';
 import { startGuest } from './guest.mjs';
 import { defaultFeed } from './feed.mjs';
-import { SCREENS, feedUrlFor, parseSelection } from './screens.mjs';
+import { SCREENS, DEFAULT_MODULES, feedUrlFor, parseSelection } from './screens.mjs';
 
 const PREVIEW_PX = 768;   // longest side of a module's preview render
 const PREVIEW_MS = 300;   // preview redraw interval
 const THUMB_W = 320;
 
 const q = new URLSearchParams(location.search);
-const names = (q.get('modules') ?? Object.keys(SCREENS).join(',')).split(',').filter(n => SCREENS[n]);
+const fallbackFeed = await defaultFeed();
+
+// module -> active, for the loaded modules that have screens (empty: not known).
+async function loadedScreens() {
+  const loaded = new Map();
+  if (q.get('modules') || (q.get('feed') ?? fallbackFeed) !== 'live') return loaded;
+  try {
+    const l = await (await fetch('/feed/live/loaded', { cache: 'no-store' })).json();
+    for (const m of l.known ? l.modules : []) if (SCREENS[m.module]) loaded.set(m.module, !!loaded.get(m.module) || m.active);
+  } catch { /* older server: not known */ }
+  return loaded;
+}
+const loaded = await loadedScreens();
+const names = q.get('modules')?.split(',').filter(n => SCREENS[n])
+  ?? (loaded.size ? [...loaded.keys()].sort((a, b) => loaded.get(b) - loaded.get(a)) : DEFAULT_MODULES);
 const live = q.get('preview') !== '0';
 const $ = id => document.getElementById(id);
 
@@ -51,11 +71,15 @@ for (const name of names) {
   h.textContent = name;
   const grid = document.createElement('div');
   grid.className = 'grid';
+  const state = loaded.size ? { module: name, loaded: 'true', active: String(!!loaded.get(name)) } : { module: name };
+  Object.assign(h.dataset, state);
+  Object.assign(grid.dataset, state);
   $('list').append(h, grid);
   for (const s of SCREENS[name]) {
     const key = `${name}:${s.id}`;
     const el = document.createElement('div');
     el.className = 'card';
+    Object.assign(el.dataset, state, s.estimate ? { estimate: 'true' } : {});
     const thumb = document.createElement('canvas');
     thumb.width = THUMB_W;
     thumb.height = Math.round(THUMB_W * s.region[3] / s.region[2]);
@@ -78,7 +102,6 @@ refresh();
 
 // Live previews.
 if (live) {
-  const fallbackFeed = await defaultFeed();
   const clock = new ManualClock();
   const guests = [];
   for (const name of names) {

@@ -24,7 +24,7 @@ import { pickBlock } from '../src/node/capture.mjs';
 import { GameAssets } from './assets.mjs';
 import { captureReplayStream, writeTapStream } from './capture-stream.mjs';
 import { liveSession, liveBlocks, pickLiveBlock, liveTapStream } from './live-stream.mjs';
-import { HookRelay, pickChannels, hookTapStream, activity } from './hook-stream.mjs';
+import { HookRelay, pickChannels, hookTapStream, activity, loadedModules } from './hook-stream.mjs';
 import { findHook, preferredHookPort, listenFrom } from '../src/node/hook_discovery.mjs';
 
 // `--hook` without a value: find the hook.
@@ -89,9 +89,14 @@ async function handle(req, res) {
   if (path === '/feed/default') {
     return send(res, 200, JSON.stringify({ feed: DEFAULT_FEED, live: !!live, capture: !!args.capture }), 'application/json');
   }
+  if (path === '/feed/live/loaded') {
+    // Modules the game loaded (hook only); known = the DLL named at least one.
+    const modules = relay ? loadedModules(relay) : [];
+    return send(res, 200, JSON.stringify({ connected: !!relay?.connected, known: modules.length > 0, modules }), 'application/json');
+  }
   if (relay && (path === '/feed/live' || path === '/feed/live/blocks')) {
     const module = url.searchParams.get('module') ?? undefined, block = url.searchParams.get('block') ?? undefined;
-    const pick = relay.connected && pickChannels(relay.channels, module, block);
+    const pick = relay.connected && pickChannels(relay.channels, module, block, relay.now(), relay.envsOf(module));
     if (path.endsWith('/blocks')) {
       const channels = [...relay.channels.values()].map(c => ({ id: c.id, name: c.name, unnamed: c.unnamed, env: c.env ? `0x${c.env.toString(16)}` : undefined, seq: c.seq, count: c.count, active: activity(c), bytes: c.headBytes + c.tailBytes }));
       return send(res, 200, JSON.stringify({ hook: `${relay.host}:${relay.port}`, connected: relay.connected, pick: pick ? [...pick.socks.keys()].join(',') : null, channels }), 'application/json');

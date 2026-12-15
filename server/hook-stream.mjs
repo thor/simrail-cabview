@@ -75,16 +75,18 @@ export class HookTranslator {
 // channel isn't there. `block` (the page's parameter) pins it: `<id>` or
 // `<id>:<index>`. Otherwise the busiest channel of that name in the last
 // 5-10 s, then the one with the latest message, then the newest (each cab end
-// and radio has its own pyscreen; only the active one has traffic). Further
-// channels (io) take the one of their name in the same environment (open
-// record peer, 0 = unknown), else the first opened after the first one, else
-// the newest.
-export function pickChannels(channels, module, block, now = Date.now()) {
+// and radio has its own pyscreen; only the active one has traffic), among
+// those in `envs` (the module's instances' environments) if any is there.
+// Further channels (io) take the one of their name in the same environment
+// (open record peer, 0 = unknown), else the first opened after the first one,
+// else the newest.
+export function pickChannels(channels, module, block, now = Date.now(), envs) {
   const [pin, index] = (block ?? '').split(':');
   const named = name => [...channels.values()].filter(c => c.name === name).sort((a, b) => a.seq - b.seq);
   const [[first, firstTag], ...rest] = socketsOf(module);
+  const firsts = named(first), own = firsts.filter(c => c.env && envs?.has(c.env));
   const main = pin ? channels.get(Number(pin))
-    : named(first).sort((a, b) => activity(a, now) - activity(b, now) || a.last - b.last || a.seq - b.seq).at(-1);
+    : (own.length ? own : firsts).sort((a, b) => activity(a, now) - activity(b, now) || a.last - b.last || a.seq - b.seq).at(-1);
   if (!main || main.name !== first) return null;
   const socks = new Map([[main.id, { sock: 1, tag: firstTag }]]);
   rest.forEach(([name, tag], i) => {
@@ -93,6 +95,23 @@ export function pickChannels(channels, module, block, now = Date.now()) {
     if (c) socks.set(c.id, { sock: i + 2, tag });
   });
   return { socks, index: index ? Number(index) : undefined, main };
+}
+
+// What the game has loaded (/feed/live/loaded): one entry per instance whose
+// module the DLL named, with its channels (those of its environment, else the
+// ones pickChannels would give it) and whether any had traffic in the last
+// 5-10 s; active ones first (the other cab end's screens are idle).
+export function loadedModules(relay, now = relay.now()) {
+  const all = [...relay.channels.values()];
+  return [...relay.instances.values()].filter(i => i.module).map(i => {
+    const pick = pickChannels(relay.channels, i.module, undefined, now, new Set([i.env]));
+    const own = i.env ? all.filter(c => c.env === i.env) : [];
+    const channels = own.length ? own : pick ? [...pick.socks.keys()].map(id => relay.channels.get(id)) : [];
+    return {
+      instance: i.id, module: i.module, env: `0x${i.env.toString(16)}`, active: channels.some(c => activity(c, now) > 0),
+      channels: channels.map(c => ({ id: c.id, name: c.name, active: activity(c, now) })),
+    };
+  }).sort((a, b) => b.active - a.active);
 }
 
 // The connection to the DLL, kept up (retries every `retry` ms while the game
@@ -107,6 +126,7 @@ export function pickChannels(channels, module, block, now = Date.now()) {
 // `now`: the clock (tests).
 export class HookRelay {
   channels = new Map();
+  instances = new Map(); // id -> { id, module (undefined: older DLL or unknown), env }
   connected = false;
   #seq = 0;
   #subs = new Set();
@@ -145,6 +165,7 @@ export class HookRelay {
       if (this.connected) this.log('hook: connection closed; waiting for the game');
       this.connected = false;
       this.channels.clear();
+      this.instances.clear();
       for (const f of this.#subs) f(null);
       if (!this.stopped) setTimeout(() => this.start(), this.retry).unref();
     });
@@ -162,7 +183,15 @@ export class HookRelay {
 
   // A record from the DLL (exported for tests and the fake).
   add(r) {
-    if (r.sock === INSTANCES) return;
+    if (r.sock === INSTANCES) {
+      // kind 8 `instance <module> 0x<env>` (older DLLs: `instance`; `hook` is the hello), kind 2 destroyed.
+      const [what, module, env] = new TextDecoder().decode(r.data).split(' ');
+      if (r.kind === 2) this.instances.delete(r.peer);
+      else if (r.kind === 8 && what === 'instance') {
+        this.instances.set(r.peer, { id: Number(r.peer), module: module && module !== '?' ? module : undefined, env: /^0x[0-9a-f]+$/i.test(env ?? '') ? BigInt(env) : 0n });
+      }
+      return;
+    }
     if (r.kind === 8) {
       // A new channel, or a new router at a reused id: its history starts over.
       const name = new TextDecoder().decode(r.data);
@@ -196,6 +225,9 @@ export class HookRelay {
     }
     for (const f of this.#subs) f(r);
   }
+
+  // Environments of the module's instances (for pickChannels).
+  envsOf(module) { return new Set([...this.instances.values()].filter(i => i.module === module && i.env).map(i => i.env)); }
 
   // f(record) for every record from now on, f(null) on disconnect; returns unsubscribe.
   subscribe(f) { this.#subs.add(f); return () => this.#subs.delete(f); }
@@ -237,7 +269,7 @@ export async function* hookTapStream(relay, pick, { module, block, signal, idle 
       const now = relay.now();
       if (now - main.last > idle && now - asked > 1000) {
         asked = now;
-        if (pickChannels(relay.channels, module, block, now)?.main !== main) return;
+        if (pickChannels(relay.channels, module, block, now, relay.envsOf(module))?.main !== main) return;
       }
       // Woken by a record, or after a second to check for a newer channel.
       if (!queue.length && !ended) await new Promise(r => { wake = r; setTimeout(r, 1000); });

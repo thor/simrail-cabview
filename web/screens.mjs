@@ -19,7 +19,37 @@ export const SCREENS = {
   dmi: [
     { id: 'dmi', label: 'ETCS DMI', region: [0, 0, 640, 480] },
   ],
+  // estimate: regions read off probe.mjs PNGs fed the Impuls's pyscreen data
+  // (docs/bus-hook.md "Displays"), to confirm with each train's live feed.
+  dragon2: [ // 1024x2304 sheet; the rest stays blank with Impuls data
+    { id: 'main', label: 'Dragon2 main display', region: [0, 0, 1024, 768], estimate: true },
+  ],
+  pendolino: [ // ED250, 2048x2048 sheet
+    { id: 'main', label: 'ED250 main display', region: [0, 0, 1024, 1570], estimate: true },
+    { id: 'radio', label: 'ED250 radio', region: [1285, 15, 470, 290], estimate: true },
+  ],
+  en76_renderer: [ // Elf EN76, 2048x1024 sheet
+    { id: 'status', label: 'EN76 status display', region: [0, 0, 640, 480], estimate: true },
+    { id: 'speedo', label: 'EN76 speedometer', region: [664, 0, 800, 600], estimate: true },
+  ],
+  en96_renderer: [
+    { id: 'status', label: 'EN96 status display', region: [0, 0, 640, 480], estimate: true },
+    { id: 'speedo', label: 'EN96 speedometer', region: [664, 0, 800, 600], estimate: true },
+  ],
+  cd_163: [
+    { id: 'main', label: 'ČD 163 display', region: [0, 0, 256, 256], estimate: true },
+  ],
+  radio_vo67: [
+    { id: 'radio', label: 'ČD 163 radio', region: [0, 0, 256, 256], estimate: true },
+  ],
+  koliber: [
+    { id: 'radio', label: 'Koliber radio', region: [0, 0, 512, 128], estimate: true },
+  ],
 };
+
+// The picker's list when it doesn't know what the game loaded (captures, older
+// DLL): the modules with confirmed regions.
+export const DEFAULT_MODULES = Object.keys(SCREENS).filter(m => !SCREENS[m].some(s => s.estimate));
 
 export const DEFAULT_MODULE = 'traxx_renderer';
 
