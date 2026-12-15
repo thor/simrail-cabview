@@ -19,9 +19,9 @@ tablet is what the cab shows.
 - **Nothing shipped from SimRail.** Modules and assets load from your own
   install; this repo holds only the code that hosts them.
 
-> Work in progress. Rendering, ETCS and the browser view work from recorded
-> sessions; the live mirror is tested offline and not yet in the game, and
-> input back into the game isn't there yet. See [Status](#status).
+> Work in progress. The live mirror runs in the game for the Impuls 2; other
+> trains work from recorded sessions or not yet, and input back into the game
+> isn't there yet. See [Status](#status).
 
 ## How it works
 
@@ -65,14 +65,23 @@ Recording new sessions swaps game files for a while; follow
 
 | | |
 |---|---|
-| Cab screens (E186 `traxx_renderer`) | Render from recordings, in Node and the browser |
-| ETCS DMI (Impuls 2 / 36WEd) | Mirrors the in-game DMI, Full Supervision included |
+| Live mirror | Runs in the game (Impuls 2); latency on a real tablet not measured yet |
+| ETCS DMI | Mirrors the in-game DMI, Full Supervision included |
 | ETCS sandbox | Real EVC + DMI offline, up to Level 2 / FS |
-| Live mirror | Works offline; first in-game run pending |
 | Touch | In the browser; not yet back into the game |
-| 36WEd cab screens | Waiting for a clean recording |
 
-The full list is in [docs/status.md](docs/status.md); next steps in
+### Tested
+
+| Train | Screen | Recorded in game | Renders (Node, browser) | Live in game |
+|---|---|---|---|---|
+| Impuls 2 (36WEd) | Main display (`36wed`) | ✅ | ✅ main page; menu pages not followed yet | ✅ with pauses ([backlog E](docs/backlog.md)) |
+| Impuls 2 (36WEd) | ETCS DMI (`dmi` + `evc`) | ✅ | ✅ up to Level 2 / FS | ✅ |
+| E186 (Traxx) | Main, speedometer, radio (`traxx_renderer`) | ✅ | ✅ | not yet |
+| EN76 / EN96 (Elf) | Status display, speedometer | ❌ | ⚠️ draws, but only with the Impuls's data | ❌ |
+
+Other screen modules in the game (`dragon2`, `pendolino`, `cd_163`,
+`koliber`, `radio_vo67`) are untested and not yet matched to trains. The full
+list is in [docs/status.md](docs/status.md); next steps in
 [docs/backlog.md](docs/backlog.md).
 
 ## Related projects
@@ -85,6 +94,4 @@ The full list is in [docs/status.md](docs/status.md); next steps in
 
 ## Docs
 
-Everything below the surface lives in [docs/](docs/): capture, protocols, the
-host ABI, the browser view, input and every CLI. [AGENTS.md](AGENTS.md) has the
-index, ordered by task.
+See [docs/](docs/).
