@@ -127,11 +127,8 @@ F. **Late joiners lose one-time messages.** The relay's history starts when
       SimRail's built-in MQTT external input (`request_topics`), then a
       server-side MQTT client with an allow-list (design in input.md).
     - ETCS DMI in the game: through the hook's `input` / `send` (item E).
-11. **Release follow-ups**: release-please-action v4 runs on the deprecated
-    Node 20 (v5 exists); code signing (SmartScreen warns, and an unsigned
-    injector may be flagged); the README's "Quick start (from source)" still
-    shows the memtap route for following the game (`--hook` with
-    `mise run hook:build` is the current one).
+11. **Code signing** (no certificate yet): CA certificate, Azure Artifact
+    Signing or SignPath Foundation; see [release.md](release.md#code-signing).
 12. **Start a test session faster** ([game-launch.md](game-launch.md)): the
     proposed `mise run game:start -- --train 36wed|e186 [--hook]`
     (`steam.exe -applaunch 1422130 -skipsplashscreen`, the inject loop, and

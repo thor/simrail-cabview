@@ -10,6 +10,7 @@ row for each new doc.
 
 | Task | Read first |
 |---|---|
+| Working from source (setup, hook build, dev launcher, captures, commit convention) | [docs/contributing.md](docs/contributing.md) |
 | What works today (detailed status, developer commands) | [docs/status.md](docs/status.md) |
 | Anything touching captures, memtap, instrumented builds or the game install | [docs/capture.md](docs/capture.md) (safety rules, existing captures, memtap on fast rings) |
 | ETCS: evc, dmi, RBC, balises, cohost, evc_replay, mirror | [docs/protocol-etcs.md](docs/protocol-etcs.md) |

@@ -53,30 +53,6 @@ Windows with SimRail from Steam; nothing else to install.
 Uninstall: delete the folder. More in the zip's `README.txt`, including the
 alternative of installing the hook as a game file.
 
-## Quick start (from source)
-
-Needs Node.js, Windows and a SimRail install.
-
-```powershell
-npm install
-
-# Watch a recorded session in the browser
-node server/main.mjs --capture captures\<session>
-# open http://127.0.0.1:8080/web/picker.html?from=40000
-
-# Follow the running game (setup and safety rules: docs/capture.md)
-node server/main.mjs --live captures
-# open http://127.0.0.1:8080/
-```
-
-The server listens on `127.0.0.1` only; add `--lan` to reach it from a tablet
-on a network you trust. Screen modules are read from
-`SIMRAIL_SCREENS` (default
-`E:\SteamLibrary\steamapps\common\SimRail\SimRail_Data\StreamingAssets\screens`).
-
-Recording new sessions swaps game files for a while; follow
-[docs/capture.md](docs/capture.md), which restores them afterwards.
-
 ## Status
 
 | | |
@@ -116,6 +92,6 @@ Trains with no screen module, so nothing to mirror: EN57 / EN71, 4E
 - [simrail-streamdeck](https://github.com/sohowaty/simrail-streamdeck): Stream
   Deck plugin for SimRail's built-in MQTT interface.
 
-## Docs
+## Development
 
-See [docs/](docs/).
+Working on simrail-cabview: [docs/contributing.md](docs/contributing.md).
