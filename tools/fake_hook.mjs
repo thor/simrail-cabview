@@ -16,9 +16,11 @@
 //
 // Like the game: `--silent <name>` adds a channel of that name, opened last,
 // without traffic (another cab end's screen); `--unnamed <name>` announces
-// that channel as `?0x<id>`, as a hook injected after it was named does.
+// that channel as `?0x<id>`, as a hook injected after it was named does;
+// `--instance <module>:<env>` announces an instance of that module in that
+// environment (block i: i + 1, i from 0; silent channel j: 256 + j).
 //
-// usage: node tools/fake_hook.mjs <captures/session> --block <b>[@from] [--block ...] [--silent <name> ...] [--unnamed <name> ...] [--port 8765] [--speed 1]
+// usage: node tools/fake_hook.mjs <captures/session> --block <b>[@from] [--block ...] [--silent <name> ...] [--unnamed <name> ...] [--instance <module>:<env> ...] [--port 8765] [--speed 1]
 //   then: node server/main.mjs --hook
 import { createServer } from 'node:net';
 import { parseArgs } from 'node:util';
@@ -27,9 +29,9 @@ import { pickBlock, blockStreams } from '../src/node/capture.mjs';
 
 const { values: o, positionals: [dir] } = parseArgs({
   allowPositionals: true,
-  options: { block: { type: 'string', multiple: true }, silent: { type: 'string', multiple: true, default: [] }, unnamed: { type: 'string', multiple: true, default: [] }, port: { type: 'string', default: '8765' }, speed: { type: 'string', default: '1' } },
+  options: { block: { type: 'string', multiple: true }, silent: { type: 'string', multiple: true, default: [] }, unnamed: { type: 'string', multiple: true, default: [] }, instance: { type: 'string', multiple: true, default: [] }, port: { type: 'string', default: '8765' }, speed: { type: 'string', default: '1' } },
 });
-if (!dir || !o.block) { console.error('usage: node tools/fake_hook.mjs <captures/session> --block <b>[@from] [--block ...] [--silent <name> ...] [--unnamed <name> ...] [--port 8765] [--speed 1]'); process.exit(1); }
+if (!dir || !o.block) { console.error('usage: node tools/fake_hook.mjs <captures/session> --block <b>[@from] [--block ...] [--silent <name> ...] [--unnamed <name> ...] [--instance <module>:<env> ...] [--port 8765] [--speed 1]'); process.exit(1); }
 
 const channels = [], envs = []; // channel id = index of its name
 const channelId = (name, env) => { if (!channels.includes(name)) { channels.push(name); envs.push(env); } return channels.indexOf(name); };
@@ -63,7 +65,11 @@ const all = o.block.flatMap((spec, i) => {
 }).sort((a, b) => (a.timer < b.timer ? -1 : a.timer > b.timer ? 1 : 0));
 o.silent.forEach((name, i) => { channels.push(name); envs.push(BigInt(0x100 + i)); });
 const announced = channels.map((n, i) => (o.unnamed.includes(n) ? `?0x${i.toString(16)}` : n));
-console.log(`channels: ${announced.map((n, i) => `${i}=${n}`).join(' ')}`);
+console.log(`channels: ${announced.map((n, i) => `${i}=${n}@${envs[i]}`).join(' ')}`);
+const instances = o.instance.map((spec, id) => {
+  const [module, env] = spec.split(':');
+  return encodeRecord({ sock: 255, kind: 8, timer: 0n, peer: BigInt(id), data: new TextEncoder().encode(`instance ${module} 0x${Number(env).toString(16)}`) });
+});
 
 const clients = new Set();
 const speed = Number(o.speed);
@@ -86,7 +92,7 @@ const start = () => {
 };
 
 createServer(c => {
-  c.write(Buffer.concat(announced.map((name, id) => encodeRecord({ sock: id, kind: 8, timer: 0n, peer: envs[id], data: new TextEncoder().encode(name) }))));
+  c.write(Buffer.concat([...announced.map((name, id) => encodeRecord({ sock: id, kind: 8, timer: 0n, peer: envs[id], data: new TextEncoder().encode(name) })), ...instances]));
   clients.add(c);
   c.on('data', d => process.stdout.write(`command: ${d}`));
   c.on('error', () => {});

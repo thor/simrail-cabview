@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SCREENS, feedUrlFor, parseSelection, regionOf } from './screens.mjs';
+import { SCREENS, DEFAULT_MODULES, feedUrlFor, parseSelection, regionOf } from './screens.mjs';
 
 const BASE = 'http://pc:8080/web/view.html';
 const url = (search, fallback) => {
@@ -26,6 +26,11 @@ test('screens: Impuls 2 = 36wed main display + ETCS DMI', () => {
     { module: '36wed', id: 'main', label: 'Impuls 2 main display', region: [0, 0, 1024, 768] },
     { module: 'dmi', id: 'dmi', label: 'ETCS DMI', region: [0, 0, 640, 480] },
   ]);
+});
+
+test('screens: the default list holds only modules with confirmed regions', () => {
+  assert.deepEqual(DEFAULT_MODULES, ['traxx_renderer', '36wed', 'dmi']);
+  assert.ok(SCREENS.koliber.every(s => s.estimate));
 });
 
 test('screens: ids unique per module, regions are x, y, w, h', () => {
