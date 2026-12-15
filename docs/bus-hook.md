@@ -3,7 +3,9 @@
 How to see everything going to and from every cab screen while SimRail runs,
 inject our own messages, and let a user pick any display. Research
 (2026-12-15), then built as `native/runtime-proxy` (see "The proxy DLL"
-below); not yet run in the game, see [backlog.md](backlog.md) item E.
+below), which also runs injected by `simrail-hook.exe` with no game file
+touched (see "Injected mode", the recommended route); not yet run in the
+game, see [backlog.md](backlog.md) item E.
 Status of each claim: **verified** = rerun by us (offline harness against the
 real runtime); **RE** = read from the disassembly (capstone), not yet tried in
 the game.
@@ -109,11 +111,56 @@ does not build the DLL).
   `mov rax,[rcx+8]`, `mov rdx,[rcx+0x18]`), in that the call whose target
   starts with the core prologue (eight pushes + `sub rsp, imm32`). If any
   step fails or the three cores aren't distinct, the log says so and the
-  proxy stays pass-through. The detour copies those 19 position-independent
-  bytes into a trampoline and patches `jmp [rip]; dq hook`. The hooks are
+  proxy stays pass-through. The detour patches a 5-byte `jmp rel32` to a stub
+  (`jmp [rip]; dq hook`) in a page allocated within 2 GB of the runtime; the
+  trampoline holds the stolen instructions (whole ones, found by a small
+  decoder that knows only the prologue forms the runtime uses: push, `sub
+  rsp`, `mov` reg-reg and `mov reg,[rip+d32]`, rip-relative ones relocated)
+  and jumps back. An unknown form is not hooked (logged). The hooks are
   installed on the first `createBus`, before any bus traffic exists.
 - **Log:** `SIMRAIL_HOOK_LOG` or `%TEMP%\simrail-hook.log` (hook RVAs,
   channels, Unity sockets, instances, clients, command errors).
+
+## Getting in without replacing a file (research 2026-12-15)
+
+| Route | Evidence | Verdict |
+|---|---|---|
+| Injector exe: `CreateRemoteThread(LoadLibraryW)` our DLL, which detours the loaded runtime's exports | built and verified offline (below); no anti-cheat strings, no signatures; `OpenProcess` needs only the same user at the same integrity (verified non-elevated) | **recommended**: no game file touched, nothing to restore (quit the game), a bundle can run it |
+| DLL planted next to `SimRail.exe` (UnityDoorstop style) | `UnityPlayer.dll` imports `VERSION.dll`, `WINHTTP.dll`, `dxgi.dll`, `WINMM.dll`, `HID.DLL`, `dwmapi.dll`, `bcrypt.dll`, `CRYPT32.dll`, `OPENGL32.dll`, none in KnownDLLs, so a same-named file in the game folder would load first (`dumpbin /dependents`; not tried) | works, but adds a file to the game folder that must forward a system DLL's exports and be removed to restore; Steam's verify leaves it |
+| Unity / SimRail mechanisms | no mod or plugin folder or loader in `global-metadata.dat` (`Mods`, `ModLoader`, `mods/` absent; `Workshop` is Steam content); IL2CPP binds plugins by P/Invoke name only, so an extra file in `Plugins` is never loaded; `boot.config` has `xrsdk-pre-init-library=OculusXRPlugin` (a preload, but editing it changes a game file) | none usable |
+
+When the runtime loads: IL2CPP resolves a P/Invoke on its first call, so
+the runtime is most likely mapped when the first cab's bus is made, not at
+start (not verified in the game). The injected DLL covers both cases: it
+waits for `libsimrailwasmruntime.dll` to appear, then hooks.
+
+## Injected mode (`simrail-hook.exe`)
+
+The same DLL, loaded under any name but `libsimrailwasmruntime.dll`, runs
+injected. `DllMain` only notes that. The injector then starts
+`simrail_hook_start` (an extra export) in a thread of its own, outside the
+loader lock; it waits for the runtime module, takes its exports with
+`GetProcAddress`, installs the three router hooks as above and detours the 7
+implemented exports the same way (their trampolines replace the slots our
+bodies call, so the bodies are unchanged; `ExecutionEnvironment_run` starts
+with a `jmp`, whose target is the original). Then the server starts as in
+proxy mode.
+
+- `simrail-hook inject [--wait] [--pid N] [--dll path]`: finds `SimRail.exe`
+  (`--wait`: waits for it to start and load `UnityPlayer.dll`), copies the
+  build's `libsimrailwasmruntime.dll` to `simrail_hook.dll` next to itself
+  (when they differ) and injects that. Says so and does nothing if already
+  injected. No admin needed.
+- **Inject early** (`--wait` before starting the game, or any time before
+  the first cab loads): every channel name, Unity socket and instance is seen.
+- **Late** (a cab already loaded): traffic is still tapped; a channel named
+  before is announced as `?0x<router core>` (renamed if a later
+  `BusNamespace_add` names that router); `join` on it fails (no router
+  handle), and instances made before are unknown to `input`. The 5-byte
+  patch is also not atomic against a thread running those bytes; early
+  injection rules that out.
+- No eject: the hooks point into the DLL, so it stays until the game quits.
+  Nothing to restore.
 
 ## Stream and commands
 
@@ -161,7 +208,7 @@ With the real runtime and `wasmtime.dll` copied out of the game
 
 - The proxy loads from a directory not on the search path; all 89 exports
   resolve, 82 jump to the original's export, 7 are implemented; export list
-  identical to the original's (`pe_exports.py`).
+  the original's plus `simrail_hook_start`.
 - The hook locator finds 0x18460 / 0x18b20 / 0x18ea0 from the exports.
 - A bus driven through the exports: Unity-style sockets `AAAA`, `BBBB` join,
   broadcast, broadcastTid and sendTo arrive at the receivers as before, and
@@ -172,8 +219,17 @@ With the real runtime and `wasmtime.dll` copied out of the game
   and in the stream; bad commands are logged, nothing breaks.
 - `swap-runtime.ps1`: install, reinstall, restore (byte-identical original),
   restore again, on a copy of the Plugins files outside the game.
+- Injected mode (`harness.exe <dir> --inject target\release\simrail-hook.exe
+  [--early]`, `<dir>` holding the original as `libsimrailwasmruntime.dll` and
+  `wasmtime.dll`; the harness runs the injector on its own pid, not
+  elevated): all 7 exports and 3 cores detoured (the rip-relative `mov` in
+  `BusNamespace_add` relocated, `run`'s `jmp` followed); the same stream and
+  commands as proxy mode. Late (a bus named `early` made before injecting):
+  its traffic arrives as channel `?0x...`. `--early` (injected before the
+  runtime loads): the hook waits ~20 ms for it, and `early` is named.
 
-Not verified, needs the game: module traffic through the hooks (modules call
+Not verified, needs the game: injecting into `SimRail.exe` (the injector
+was never run against it), when the game loads the runtime, module traffic through the hooks (modules call
 the same wrappers, RE), `instantiate` and `input` (instantiating a module
 offline failed at `ExecutionEngine_createModule`, which returned null for the
 raw `dmi.wasm`: the format or engine setup Unity uses is not known), that
