@@ -69,19 +69,27 @@ Recording new sessions swaps game files for a while; follow
 | ETCS DMI | Mirrors the in-game DMI, Full Supervision included |
 | ETCS sandbox | Real EVC + DMI offline, up to Level 2 / FS |
 | Touch | In the browser; not yet back into the game |
+| Every display, input back into the game | Researched, in progress: one tap for all screens via a proxy runtime DLL ([docs/bus-hook.md](docs/bus-hook.md)) |
 
 ### Tested
+
+Every train in SimRail that has screen modules, and how far each one works.
 
 | Train | Screen | Recorded in game | Renders (Node, browser) | Live in game |
 |---|---|---|---|---|
 | Impuls 2 (36WEd) | Main display (`36wed`) | ✅ | ✅ main page; menu pages not followed yet | ✅ with pauses ([backlog D](docs/backlog.md)) |
 | Impuls 2 (36WEd) | ETCS DMI (`dmi` + `evc`) | ✅ | ✅ up to Level 2 / FS | ✅ |
-| E186 (Traxx) | Main, speedometer, radio (`traxx_renderer`) | ✅ | ✅ | not yet |
-| EN76 / EN96 (Elf) | Status display, speedometer | ❌ | ⚠️ draws, but only with the Impuls's data | ❌ |
+| E186 (Traxx); also EU43, likely BR285 | Main, speedometer, radio (`traxx_renderer`) | ✅ (E186) | ✅ | not yet |
+| E186, BR285 (likely), ED250, Dragon2 | ETCS DMI (same `dmi` + `evc` as the Impuls 2) | ❌ | not tested | ❌ |
+| Dragon2 (E6ACTa, ET25) | Main display (`dragon2`) | ❌ | ⚠️ draws offline with Impuls data, partly | ❌ |
+| Pendolino ED250 | Main display, radio (`pendolino`) | ❌ | ⚠️ draws offline with Impuls data | ❌ |
+| EN76 / EN96 (Elf) | Status display, speedometer | ❌ | ⚠️ draws offline with Impuls data | ❌ |
+| ČD 163 | LCD (`cd_163`), radio (`radio_vo67`, likely) | ❌ | not tested | ❌ |
+| Polish cabs (4E, Elf, likely others) | Koliber radio (`koliber`) | ❌ | not tested | ❌ |
 
-Other screen modules in the game (`dragon2`, `pendolino`, `cd_163`,
-`koliber`, `radio_vo67`) are untested and not yet matched to trains. The full
-list is in [docs/status.md](docs/status.md); next steps in
+Trains with no screen module, so nothing to mirror: EN57 / EN71, 4E
+(EU07 / EP07 / EP08), ET22, Ty2. The full list is in
+[docs/status.md](docs/status.md); next steps in
 [docs/backlog.md](docs/backlog.md).
 
 ## Related projects
