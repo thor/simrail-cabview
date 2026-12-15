@@ -31,6 +31,10 @@ in [backlog.md](backlog.md).
   first capture with the fixed memtap (`20261203-150934`): no torn or
   reordered records. Open: the menu pages aren't followed, and the display's
   feed pauses for minutes while driving (backlog item D).
+- **Proxy runtime DLL built, offline only**: `native/runtime-proxy` taps
+  every bus message and injects through the bus exports; its harness drives
+  the real runtime's bus without the game. Not yet run in the game
+  ([bus-hook.md](bus-hook.md)).
 - **Not yet:** input into the game (cab buttons, DMI touch). See
   [backlog.md](backlog.md).
 

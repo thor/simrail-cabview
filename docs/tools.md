@@ -130,6 +130,17 @@ See [capture.md](capture.md) for the procedure and safety rules.
 | `dmi_taps.mjs` | `[--touch] <start ms> <step ms> <keys>` | key string to cohost `INPUT` taps: soft-key layout (E186) or `--touch` (36WEd); `.` waits a step, `!` after a key holds it 2.5 s |
 | `analyze_frames.mjs` | `<capture.bin> [--sock N] [--size N] [--hex]` | which 4-byte words change across fixed-size messages |
 
+## Proxy runtime DLL (`native/runtime-proxy/`, `tools/`)
+
+See [bus-hook.md](bus-hook.md) for the design, record format and commands.
+
+| Tool | Usage | What |
+|---|---|---|
+| `native/runtime-proxy` | `cargo build --release` (in that dir) | builds `target/release/libsimrailwasmruntime.dll`; env at runtime: `SIMRAIL_HOOK_PORT` (8765), `SIMRAIL_HOOK_LOG` (`%TEMP%\simrail-hook.log`) |
+| `harness` example | `cargo build --release --lib --example harness`, then `target\release\examples\harness.exe <dir>`; env `HARNESS_WAIT_MS` (500) | offline check, no game: `<dir>` holds the proxy, `libsimrailwasmruntime_orig.dll` and `wasmtime.dll`; checks every export, drives a real bus through the exports and the proxy's commands, prints what the sockets and the tap stream get |
+| `swap-runtime.ps1` | `[-Proxy <dll>] [-Plugins <dir>]` / `-Restore` | **modifies the game install**: renames the original to `libsimrailwasmruntime_orig.dll` and copies the proxy in, or restores it; refuses while SimRail runs |
+| `hook_client.mjs` | `[regex] [--port 8765] [--raw out.bin] [--cmd "<command>"]... [--once]` | prints the proxy's stream (channel, kind, sender, target, payload as text or hex); `--cmd` sends commands (`send <ch> <target> text:...` is hex-encoded for you); `--raw` appends the raw records |
+
 ## Module inspection and patching (`tools/`)
 
 These write new files only; patched builds are for the harness (or, with
