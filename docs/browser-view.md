@@ -198,12 +198,24 @@ and `--hook` exclude each other. Code: `server/hook-stream.mjs`.
   counts. The hook sees no joins, so a join (kind 1) is synthesized before
   a sender's first message (the DMI only accepts an `EVC_` peer that
   joined).
-- **Channel choice:** the newest channel with the module's first channel
-  name; `io` is the first `io` opened after that `pyscreen`, else the
-  newest. `block=<channel id>` pins the channel, `block=<id>:<index>` also
+- **Channel choice:** of the channels with the module's first channel name,
+  the busiest in the last 5-10 s, then the one with the latest message, then
+  the newest. In the game every cab end and radio has its own environment
+  with its own `pyscreen` (the Impuls: four, `io` in two), and only the
+  active one has traffic. `io` is the `io` of the same environment (the
+  DLL's open record peer); with an older DLL (peer 0) the first `io` opened
+  after that `pyscreen`, else the newest. `block=<channel id>` pins the channel, `block=<id>:<index>` also
   the module's index (e.g. `dmi.block=4:13` for one of two DMIs on one
-  `evc_dmi`). `/feed/live/blocks` lists the channels (id, name, open order,
-  message count, history bytes) and the pick.
+  `evc_dmi`). `/feed/live/blocks` lists the channels (id, name, `unnamed`
+  original name, `env`, open order, message count, `active` = messages in
+  the last 5-10 s, history bytes) and the pick.
+- **Unnamed channels:** a channel named before the hook attached comes as
+  `?0x<core>`. The relay keeps its history like the others and names it at
+  the first message whose sender tag or broadcast_tid target says what it
+  is: `DMI_` = `evc_dmi`, `SRV_` = `evc_sim`, `DIS_`/`SRC_` = `pyscreen`,
+  `PNL_` = `io` (Unity's `SIM_` is on both `io` and `evc_sim`, so it says
+  nothing; `evc_logging` and `rbc_*` stay unnamed). A late hook still misses
+  the EVC's start-up messages: reload the cab if the DMI stays blank.
 - **Late join:** per `pyscreen`, `io` and `evc_dmi` channel the relay keeps
   the first 256 KiB of messages (schema, ETCS join burst, like memtap's
   prologue) and the last 32 MiB. A client gets them translated in time
@@ -212,8 +224,10 @@ and `--hook` exclude each other. Code: `server/hook-stream.mjs`.
   start the server before loading the cab, or the schema and the EVC's
   on-join commands are missing.
 - **Takeover:** a stream ends when one of its channels is reopened (the DLL
-  reuses an id for a new router), or when a newer channel would be picked
-  and its own has been quiet for 3 s (cab reloaded).
+  reuses an id for a new router), or when its own has been quiet for 3 s and
+  another would be picked (cab reloaded, driver changed cab end); the page
+  then reconnects to the new pick. A channel with traffic is never left, so
+  two busy ones don't flap.
 - **Commands:** `POST /hook/cmd` with `--inject`: the body is one or more
   command lines (`join`, `send`, `leave`, `input`, bus-hook.md), forwarded
   to the DLL as they are. Only from this computer unless `--lan`; the
@@ -225,12 +239,16 @@ and `--hook` exclude each other. Code: `server/hook-stream.mjs`.
   curl.exe -X POST -H "X-Cabview: 1" --data-binary "send evc_dmi EVC_ 6869" http://127.0.0.1:8080/hook/cmd
   ```
 - **Testing without the game:** `tools/fake_hook.mjs` serves capture blocks
-  as hook records. Checked (2026-12-15, headless Edge): the DMI and
-  `36wed:main` render live and after a late join from
+  as hook records (`--silent <name>`: an extra channel without traffic,
+  opened last; `--unnamed <name>`: announce it as `?0x<id>`). Checked
+  (2026-12-15, headless Edge): the DMI and `36wed:main` render live and
+  after a late join from
 
   ```powershell
   node server/main.mjs --hook 127.0.0.1:8777 --inject --port 8091
   node tools/fake_hook.mjs C:\Users\nitro\Repositories\simrail-cabview\captures\20261203-150934 --block 1ded8aaa270@490000 --block 1dc7d8190d0-2@5100000 --port 8777
+  # like the first live run: two silent pyscreens opened last, evc_dmi unnamed (picks 0,1 and 4, both render)
+  node tools/fake_hook.mjs ...same... --silent pyscreen --silent pyscreen --unnamed evc_dmi --port 8777
   # http://127.0.0.1:8091/web/view.html?screens=36wed:main,dmi:dmi
   ```
 

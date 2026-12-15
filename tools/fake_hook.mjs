@@ -11,9 +11,14 @@
 // real time, all blocks aligned at their `from` (each module has its own
 // timer). The replay starts with the first client and goes to every client;
 // a client first gets the open records, like the DLL's snapshot. Command
-// lines from clients are printed.
+// lines from clients are printed. Open records carry an environment per
+// block (peer = block number + 1), as the DLL does.
 //
-// usage: node tools/fake_hook.mjs <captures/session> --block <b>[@from] [--block ...] [--port 8765] [--speed 1]
+// Like the game: `--silent <name>` adds a channel of that name, opened last,
+// without traffic (another cab end's screen); `--unnamed <name>` announces
+// that channel as `?0x<id>`, as a hook injected after it was named does.
+//
+// usage: node tools/fake_hook.mjs <captures/session> --block <b>[@from] [--block ...] [--silent <name> ...] [--unnamed <name> ...] [--port 8765] [--speed 1]
 //   then: node server/main.mjs --hook
 import { createServer } from 'node:net';
 import { parseArgs } from 'node:util';
@@ -22,21 +27,21 @@ import { pickBlock, blockStreams } from '../src/node/capture.mjs';
 
 const { values: o, positionals: [dir] } = parseArgs({
   allowPositionals: true,
-  options: { block: { type: 'string', multiple: true }, port: { type: 'string', default: '8765' }, speed: { type: 'string', default: '1' } },
+  options: { block: { type: 'string', multiple: true }, silent: { type: 'string', multiple: true, default: [] }, unnamed: { type: 'string', multiple: true, default: [] }, port: { type: 'string', default: '8765' }, speed: { type: 'string', default: '1' } },
 });
-if (!dir || !o.block) { console.error('usage: node tools/fake_hook.mjs <captures/session> --block <b>[@from] [--block ...] [--port 8765] [--speed 1]'); process.exit(1); }
+if (!dir || !o.block) { console.error('usage: node tools/fake_hook.mjs <captures/session> --block <b>[@from] [--block ...] [--silent <name> ...] [--unnamed <name> ...] [--port 8765] [--speed 1]'); process.exit(1); }
 
-const channels = []; // channel id = index of its name
-const channelId = name => { if (!channels.includes(name)) channels.push(name); return channels.indexOf(name); };
+const channels = [], envs = []; // channel id = index of its name
+const channelId = (name, env) => { if (!channels.includes(name)) { channels.push(name); envs.push(env); } return channels.indexOf(name); };
 const u32 = v => { const b = new Uint8Array(4); new DataView(b.buffer).setUint32(0, v >>> 0, true); return b; };
 const cat = (a, b) => { const out = new Uint8Array(a.length + b.length); out.set(a); out.set(b, a.length); return out; };
 
 // Hook records of one block, timer relative to `from`.
-function hookRecords(recs, { from = 0n, index = 100 } = {}) {
+function hookRecords(recs, { from = 0n, index = 100, env = 0n } = {}) {
   const socks = new Map(); // sock -> { id, tag }
   const out = [];
   for (const r of recs) {
-    if (r.kind === 8) { socks.set(r.sock, { id: channelId(new TextDecoder().decode(r.data)), tag: peerParts(r.peer).tag }); continue; }
+    if (r.kind === 8) { socks.set(r.sock, { id: channelId(new TextDecoder().decode(r.data), env), tag: peerParts(r.peer).tag }); continue; }
     const s = socks.get(r.sock);
     if (!s) continue;
     const timer = r.timer - from;
@@ -52,11 +57,13 @@ function hookRecords(recs, { from = 0n, index = 100 } = {}) {
 const all = o.block.flatMap((spec, i) => {
   const [b, from = '0'] = spec.split('@');
   const block = pickBlock(dir, b);
-  const recs = hookRecords(blockRecords(blockStreams(dir, block)), { from: BigInt(from), index: 100 + i });
+  const recs = hookRecords(blockRecords(blockStreams(dir, block)), { from: BigInt(from), index: 100 + i, env: BigInt(i + 1) });
   console.log(`${block}: ${recs.length} sends from ${from}`);
   return recs;
 }).sort((a, b) => (a.timer < b.timer ? -1 : a.timer > b.timer ? 1 : 0));
-console.log(`channels: ${channels.map((n, i) => `${i}=${n}`).join(' ')}`);
+o.silent.forEach((name, i) => { channels.push(name); envs.push(BigInt(0x100 + i)); });
+const announced = channels.map((n, i) => (o.unnamed.includes(n) ? `?0x${i.toString(16)}` : n));
+console.log(`channels: ${announced.map((n, i) => `${i}=${n}`).join(' ')}`);
 
 const clients = new Set();
 const speed = Number(o.speed);
@@ -79,7 +86,7 @@ const start = () => {
 };
 
 createServer(c => {
-  c.write(Buffer.concat(channels.map((name, id) => encodeRecord({ sock: id, kind: 8, timer: 0n, data: new TextEncoder().encode(name) }))));
+  c.write(Buffer.concat(announced.map((name, id) => encodeRecord({ sock: id, kind: 8, timer: 0n, peer: envs[id], data: new TextEncoder().encode(name) }))));
   clients.add(c);
   c.on('data', d => process.stdout.write(`command: ${d}`));
   c.on('error', () => {});

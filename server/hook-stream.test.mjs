@@ -13,7 +13,7 @@ const send = (sock, kind, from, target, text, timer = 0) => {
   data.set(payload, 4);
   return { sock, kind, timer: BigInt(timer), peer: peerOf(...from), data };
 };
-const open = (sock, name) => ({ sock, kind: 8, timer: 0n, peer: 0n, data: new TextEncoder().encode(name) });
+const open = (sock, name, env = 0n) => ({ sock, kind: 8, timer: 0n, peer: env, data: new TextEncoder().encode(name) });
 const show = recs => recs.map(r => {
   const { tag, index } = peerParts(r.peer);
   return r.kind === 1 ? `${r.sock} join ${tagName(tag)}${index}` : `${r.sock} ${tagName(tag)}${index}: ${new TextDecoder().decode(r.data)}`;
@@ -97,4 +97,63 @@ test('HookRelay: drops a listener that is not the hook, follows resolve() to the
     r.stop();
     for (const s of [http, silent, hook]) s.close();
   }
+});
+
+// A relay on a clock the test moves; ids listed like the first live run on the Impuls (4 environments).
+const clocked = () => {
+  const clock = { t: 100000 };
+  const r = new HookRelay({ now: () => clock.t, log: () => {} });
+  for (const [id, name, env] of [[2, 'pyscreen', 0xan], [3, 'io', 0xan], [4, 'pyscreen', 0xbn], [5, 'pyscreen', 0xcn], [6, 'io', 0xcn], [7, 'pyscreen', 0xdn]]) r.add(open(id, name, env));
+  return { r, clock };
+};
+const SRC = tag('SRC_'), DIS = tag('DIS_');
+const ids = p => [...p.socks.keys()].join(',');
+
+test('pickChannels: the busiest pyscreen, its io from the same environment', () => {
+  const { r, clock } = clocked();
+  assert.equal(ids(pickChannels(r.channels, '36wed', undefined, clock.t)), '7'); // all silent: the newest (no io in its env)
+  for (let i = 0; i < 20; i++) r.add(send(2, 7, [SRC, 1], DIS, 'x'));
+  r.add(send(7, 7, [SRC, 1], DIS, 'one'));
+  assert.equal(ids(pickChannels(r.channels, '36wed', undefined, clock.t)), '2,3');
+  clock.t += 20000; // cab end changed: 2 goes quiet, 5 is busy
+  for (let i = 0; i < 3; i++) r.add(send(5, 7, [SRC, 1], DIS, 'x'));
+  assert.equal(ids(pickChannels(r.channels, '36wed', undefined, clock.t)), '5,6');
+  assert.equal(ids(pickChannels(r.channels, '36wed', '4', clock.t)), '4');
+  // Without environments (older DLL): the first io opened after the pyscreen.
+  const old = new HookRelay();
+  for (const [id, name] of [[0, 'pyscreen'], [1, 'io'], [2, 'pyscreen'], [3, 'io']]) old.add(open(id, name));
+  assert.equal(ids(pickChannels(old.channels, '36wed', '0')), '0,1');
+});
+
+test('hook stream: switches when its channel goes quiet and another is busy, not before', async () => {
+  const { r, clock } = clocked();
+  r.add(send(2, 7, [SRC, 1], DIS, 'x'));
+  const stream = hookTapStream(r, pickChannels(r.channels, '36wed', undefined, clock.t), { module: '36wed' });
+  let n = 0, quiet = false;
+  for await (const batch of stream) {
+    n++;
+    if (n === 3) { clock.t += 1500; r.add(send(5, 7, [SRC, 1], DIS, 'busy too')); setTimeout(() => { quiet = true; clock.t += 5000; r.add(send(5, 7, [SRC, 1], DIS, 'x')); }, 20); }
+    if (n < 3 && batch.at(-1).kind === LIVE_EDGE) { clock.t += 100; r.add(send(2, 7, [SRC, 1], DIS, 'live')); }
+  }
+  assert.ok(quiet, 'kept channel 2 while it was quiet for less than 3 s');
+  assert.equal(n, 3); // history, edge, the live record; then ended for channel 5
+  assert.equal(ids(pickChannels(r.channels, '36wed', undefined, clock.t)), '5,6');
+});
+
+test('unnamed channels: named by their tags, history kept, served to a dmi page', async () => {
+  const r = new HookRelay({ log: () => {} });
+  r.add(open(1, '?0x26a79945100'));
+  r.add(open(8, '?0x26a79945520'));
+  r.add(open(9, '?0x1'));
+  assert.equal(pickChannels(r.channels, 'dmi'), null);
+  r.add(send(1, 7, [EVC, 5], DMI, 'json(a)', 1));
+  r.add(send(8, 7, [tag('SIM_'), 1], tag('SRV_'), 'statement', 1));
+  r.add(send(9, 6, [tag('RBC_'), 1], 0, 'rbc', 1));
+  assert.deepEqual([...r.channels.values()].map(c => `${c.id}:${c.name}:${c.headBytes}`), ['1:evc_dmi:11', '8:evc_sim:0', '9:?0x1:7']);
+  const seen = [];
+  for await (const batch of hookTapStream(r, pickChannels(r.channels, 'dmi'), { module: 'dmi' })) {
+    seen.push(...batch);
+    if (batch.at(-1).kind === LIVE_EDGE) { r.add(open(1, 'evc_dmi')); r.add(send(1, 7, [EVC, 5], DMI, 'late')); }
+  }
+  assert.deepEqual(show(seen.filter(x => x.kind !== LIVE_EDGE)), ['1 join EVC_5', '1 EVC_5: json(a)']);
 });

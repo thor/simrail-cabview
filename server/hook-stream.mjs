@@ -20,6 +20,15 @@ export const socketsOf = module => MODULE_SOCKETS[module] ?? [PY];
 const HISTORY_CHANNELS = new Set(['pyscreen', 'io', 'evc_dmi']);
 const SENDS = new Set([5, 6, 7]);
 const INSTANCES = 255;
+// A channel named before the hook attached (`?0x<core>`) gets its name from
+// the first message whose sender tag, or broadcast_tid target, is one of these
+// (protocol-etcs.md, architecture.md; Unity's own tags are SRC_ on pyscreen,
+// SIM_ on io and evc_sim, so SIM_ alone says nothing).
+const GUESS = [['evc_dmi', ['DMI_']], ['evc_sim', ['SRV_']], ['pyscreen', ['DIS_', 'SRC_']], ['io', ['PNL_']]]
+  .map(([name, tags]) => [name, tags.map(tagOf)]);
+const WINDOW = 5000;
+// Messages on a channel in the current and previous WINDOW ms.
+export const activity = (c, now = Date.now()) => now - c.t0 >= 2 * WINDOW ? 0 : now - c.t0 >= WINDOW ? c.n : c.n + c.prev;
 
 // One module's view of the hook stream. socks: Map channel id -> { sock, tag }
 // (the module's own tag on it). index: the module's peer index on the first
@@ -64,31 +73,38 @@ export class HookTranslator {
 
 // Channels for a module: Map id -> { sock, tag }, or null if its first
 // channel isn't there. `block` (the page's parameter) pins it: `<id>` or
-// `<id>:<index>`. Otherwise the newest channel of that name (cab reloaded,
-// several instances); further channels (io) take the first of their name
-// opened after the first one, else the newest.
-export function pickChannels(channels, module, block) {
+// `<id>:<index>`. Otherwise the busiest channel of that name in the last
+// 5-10 s, then the one with the latest message, then the newest (each cab end
+// and radio has its own pyscreen; only the active one has traffic). Further
+// channels (io) take the one of their name in the same environment (open
+// record peer, 0 = unknown), else the first opened after the first one, else
+// the newest.
+export function pickChannels(channels, module, block, now = Date.now()) {
   const [pin, index] = (block ?? '').split(':');
   const named = name => [...channels.values()].filter(c => c.name === name).sort((a, b) => a.seq - b.seq);
   const [[first, firstTag], ...rest] = socketsOf(module);
-  const main = pin ? channels.get(Number(pin)) : named(first).at(-1);
+  const main = pin ? channels.get(Number(pin))
+    : named(first).sort((a, b) => activity(a, now) - activity(b, now) || a.last - b.last || a.seq - b.seq).at(-1);
   if (!main || main.name !== first) return null;
   const socks = new Map([[main.id, { sock: 1, tag: firstTag }]]);
   rest.forEach(([name, tag], i) => {
-    const all = named(name), c = all.find(c => c.seq > main.seq) ?? all.at(-1);
+    const all = named(name);
+    const c = main.env ? all.find(c => c.env === main.env) : all.find(c => c.seq > main.seq) ?? all.at(-1);
     if (c) socks.set(c.id, { sock: i + 2, tag });
   });
   return { socks, index: index ? Number(index) : undefined, main };
 }
 
 // The connection to the DLL, kept up (retries every `retry` ms while the game
-// isn't running), and per channel: name, seq (open order), raw send records:
-// `head` (the first headBytes, like memtap's prologue: schema, join burst)
-// and `tail` (the last tailBytes). Channel ids belong to one connection: a
+// isn't running), and per channel: name, seq (open order), env, activity, raw
+// send records: `head` (the first headBytes, like memtap's prologue: schema,
+// join burst) and `tail` (the last tailBytes); kept for unnamed channels too
+// until their traffic names them. Channel ids belong to one connection: a
 // reconnect starts from the DLL's snapshot again. `resolve()`, if given,
 // picks { host, port } anew for every attempt (the game may restart on
 // another port). Connected means the peer's first bytes were SRTP records
 // (the DLL greets with one); anything else is dropped after `verify` ms.
+// `now`: the clock (tests).
 export class HookRelay {
   channels = new Map();
   connected = false;
@@ -97,8 +113,8 @@ export class HookRelay {
   #socket;
   #rejected;
 
-  constructor({ host = '127.0.0.1', port = 8765, resolve, retry = 2000, verify = 5000, headBytes = 256 << 10, tailBytes = 32 << 20, log = console.log } = {}) {
-    Object.assign(this, { host, port, resolve, retry, verify, headBytes, tailBytes, log });
+  constructor({ host = '127.0.0.1', port = 8765, resolve, retry = 2000, verify = 5000, headBytes = 256 << 10, tailBytes = 32 << 20, log = console.log, now = Date.now } = {}) {
+    Object.assign(this, { host, port, resolve, retry, verify, headBytes, tailBytes, log, now });
   }
 
   start() {
@@ -150,13 +166,25 @@ export class HookRelay {
     if (r.kind === 8) {
       // A new channel, or a new router at a reused id: its history starts over.
       const name = new TextDecoder().decode(r.data);
-      this.channels.set(r.sock, { id: r.sock, name, seq: ++this.#seq, head: [], headBytes: 0, tail: [], tailBytes: 0, count: 0, last: 0 });
+      this.channels.set(r.sock, { id: r.sock, name, env: r.peer, seq: ++this.#seq, head: [], headBytes: 0, tail: [], tailBytes: 0, count: 0, last: 0, t0: 0, n: 0, prev: 0 });
     } else {
       const c = this.channels.get(r.sock);
       if (!c) return;
+      const now = this.now();
       c.count++;
-      c.last = Date.now();
-      if (HISTORY_CHANNELS.has(c.name)) {
+      c.last = now;
+      if (now - c.t0 >= WINDOW) { c.prev = now - c.t0 < 2 * WINDOW ? c.n : 0; c.n = 0; c.t0 = now; }
+      c.n++;
+      if (c.name.startsWith('?') && SENDS.has(r.kind) && r.data.length >= 4) {
+        const tags = [peerParts(r.peer).tag, ...(r.kind === 7 ? [new DataView(r.data.buffer, r.data.byteOffset, 4).getUint32(0, true)] : [])];
+        const guess = GUESS.find(([, ts]) => ts.some(t => tags.includes(t)));
+        if (guess) {
+          this.log(`hook: channel ${c.id} ${c.name} is ${guess[0]} (by its tags)`);
+          [c.unnamed, c.name] = [c.name, guess[0]];
+          if (!HISTORY_CHANNELS.has(c.name)) Object.assign(c, { head: [], headBytes: 0, tail: [], tailBytes: 0 });
+        }
+      }
+      if (HISTORY_CHANNELS.has(c.name) || c.name.startsWith('?')) {
         if (c.headBytes + r.data.length <= this.headBytes) { c.head.push(r); c.headBytes += r.data.length; } else {
           c.tail.push(r);
           c.tailBytes += r.data.length;
@@ -176,8 +204,9 @@ export class HookRelay {
 // One module's received records from the relay, like liveTapStream(): the
 // translated history (head and tail of its channels in time order, only the
 // last pyscreen snapshot per socket), the live edge, then live records. Ends
-// when the connection drops, one of its channels is reopened, or a newer
-// channel would be picked and its own has been quiet for `idle` ms.
+// when the connection drops, one of its channels is reopened, or its own has
+// been quiet for `idle` ms and another would be picked (cab reloaded, cab end
+// changed; a channel with traffic is never left, so two busy ones don't flap).
 export async function* hookTapStream(relay, pick, { module, block, signal, idle = 3000, batch = 2000 } = {}) {
   const { socks, index, main } = pick;
   const t = new HookTranslator(socks, { index });
@@ -205,9 +234,10 @@ export async function* hookTapStream(relay, pick, { module, block, signal, idle 
     while (!ended) {
       const recs = queue.splice(0).flatMap(r => t.push(r));
       if (recs.length) yield recs;
-      if (Date.now() - main.last > idle && Date.now() - asked > 1000) {
-        asked = Date.now();
-        if (pickChannels(relay.channels, module, block)?.main !== main) return;
+      const now = relay.now();
+      if (now - main.last > idle && now - asked > 1000) {
+        asked = now;
+        if (pickChannels(relay.channels, module, block, now)?.main !== main) return;
       }
       // Woken by a record, or after a second to check for a newer channel.
       if (!queue.length && !ended) await new Promise(r => { wake = r; setTimeout(r, 1000); });
