@@ -1,10 +1,10 @@
 // simrail-cabview.exe: the user-facing launcher (a Node single executable,
 // built by release/build.mjs; also runs as `node release/cli.mjs` in a checkout).
 //
-//   simrail-cabview                 install the hook if needed (asks first), serve, open the browser
-//   simrail-cabview install         install the hook plugin into SimRail
+//   simrail-cabview                 serve, open the browser, hook into SimRail whenever it runs (no game file changes)
+//   simrail-cabview install         alternative: install the hook into SimRail as a file
 //   simrail-cabview uninstall       put the original file back
-//   simrail-cabview serve [args]    run the server; args go to server/main.mjs (--lan, --port, --capture, ...)
+//   simrail-cabview serve [args]    run the server only; args go to server/main.mjs (default feed --hook)
 //   simrail-cabview --version
 //
 // --game <SimRail folder> (or SIMRAIL_DIR) skips the Steam lookup.
@@ -22,17 +22,21 @@ import * as hook from './hook.mjs';
 // Packaged, server/ src/ web/ sit beside this file in the executable's read-only VFS.
 const ROOT = isSea() ? import.meta.dirname : join(import.meta.dirname, '..');
 const VERSION = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version;
-const PROXY = isSea()
-  ? join(dirname(process.execPath), 'libsimrailwasmruntime.dll')
-  : join(ROOT, 'native', 'runtime-proxy', 'target', 'release', 'libsimrailwasmruntime.dll');
-// Server args when double-clicked; becomes ['--hook'] once the server relays the hook's stream.
-const DEFAULT_SERVE_ARGS = [];
+// One DLL for both ways in: simrail_hook.dll is injected under that name and
+// installed as libsimrailwasmruntime.dll (the file name selects the mode).
+// In a checkout, simrail-hook.exe makes simrail_hook.dll from the build itself.
+const BIN = isSea() ? dirname(process.execPath) : join(ROOT, 'native', 'runtime-proxy', 'target', 'release');
+const PROXY = join(BIN, isSea() ? 'simrail_hook.dll' : 'libsimrailwasmruntime.dll');
+const INJECTOR = join(BIN, 'simrail-hook.exe');
+const FEEDS = ['--hook', '--live', '--capture'];
 
 const USAGE = `simrail-cabview ${VERSION}: SimRail's cab screens in your browser.
 
-  simrail-cabview                 install the hook if needed, start the server, open the browser
-  simrail-cabview install         install the hook plugin into SimRail (SimRail must be closed)
-  simrail-cabview uninstall       remove it again (puts the game's original file back)
+  simrail-cabview                 start the server, open the browser, and hook into SimRail
+                                  whenever it runs (no game file is changed)
+  simrail-cabview install         alternative: install the hook into SimRail as a file
+                                  (SimRail must be closed)
+  simrail-cabview uninstall       remove that file again (puts the game's original back)
   simrail-cabview serve [--lan] [--port 8080]
                                   start the server only; --lan lets a tablet on your network connect
   simrail-cabview --version
@@ -61,21 +65,18 @@ function friendly(e) {
   return e.message;
 }
 
-// The hook step of a double-click: swap the proxy in after asking. An injector
-// would replace this with "inject into the running game".
-async function ensureHook(game) {
-  if (hook.hookInstalled(game, PROXY)) return;
-  const answer = await ask(`The hook plugin isn't installed in ${game}.\n`
-    + `Installing replaces SimRail_Data\\Plugins\\libsimrailwasmruntime.dll and keeps the original;\n`
-    + `"simrail-cabview uninstall" puts it back. Install now? [Y/n] `);
-  if (/^n/i.test(answer)) return console.log('Not installed. Starting the server anyway.\n');
-  try {
-    hook.install(game, PROXY);
-    console.log('Hook installed. Start (or restart) SimRail to load it.\n');
-  } catch (e) { console.log(`Not installed: ${friendly(e)}\nStarting the server anyway.\n`); }
+// The hook step of a double-click: inject into SimRail whenever it runs; no
+// game file changes. Skipped when the hook is installed as a file.
+function startHook(game) {
+  if (hook.proxyInstalled(game)) return console.log('The hook is installed in SimRail as a file ("simrail-cabview uninstall" removes it).\n');
+  console.log(hook.gameRunning()
+    ? 'SimRail is already running: the hook attaches now. Load (or reload) the cab afterwards.\n'
+    : 'Start SimRail now; the hook attaches when it starts.\n');
+  hook.injectLoop(INJECTOR, l => console.log(`hook: ${l}`)).catch(e => console.log(`hook: ${friendly(e)}`));
 }
 
 async function serve(game, args, { open = false } = {}) {
+  if (!args.some(a => FEEDS.some(f => a === f || a.startsWith(`${f}=`)))) args = ['--hook', ...args];
   if (!args.some(a => a === '--screens' || a.startsWith('--screens='))) args = ['--screens', hook.screensDir(game), ...args];
   const { values } = parseArgs({ args, strict: false, options: { port: { type: 'string' }, lan: { type: 'boolean' } } });
   const port = values.port ?? '8080';
@@ -104,8 +105,8 @@ async function main() {
   if (doubleClicked) {
     console.log(`simrail-cabview ${VERSION}\n`);
     const game = await locateGame(given);
-    await ensureHook(game);
-    return serve(game, DEFAULT_SERVE_ARGS, { open: true });
+    await serve(game, [], { open: true });
+    return startHook(game);
   }
   if (cmd === 'install') {
     const game = await locateGame(given);
