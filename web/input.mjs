@@ -54,30 +54,43 @@ export function toModule(clientX, clientY, { rect, canvas: [cw, ch], fit = 'cont
   };
 }
 
-// A tap at display point (x, y) (y down; cabview.onTap) on the game's screen
-// of `module`, as hook commands (docs/bus-hook.md "Stream and commands"):
-// press, then release. The DLL picks the module's instance that the game
-// draws (the active cab's); Instance_injectInput hands the event to the
-// module's on_input_event as is, so module coordinates (normalized, y up).
+// Display point (x, y) (y down; cabview.onTap) in module coordinates
+// (normalized over the drawn display, y up), as ui.input() takes them.
+export const tapPoint = (x, y, draw) => [(x - draw.displayPos[0]) / draw.displaySize[0], 1 - (y - draw.displayPos[1]) / draw.displaySize[1]];
+
+// A tap at display point (x, y) on the game's screen of `module`, as a hook
+// command (docs/bus-hook.md "Stream and commands"). The DLL picks the
+// module's instance that the game draws (the active cab's), injects the
+// press and, a few frames later, the release, one tap at a time;
+// Instance_injectInput hands the events to the module's on_input_event as
+// is, so module coordinates.
 export function gameTap(module, x, y, draw) {
-  const [dx, dy] = draw.displayPos, [w, h] = draw.displaySize;
-  const at = `${((x - dx) / w).toFixed(4)} ${(1 - (y - dy) / h).toFixed(4)}`;
-  return [`input ${module} ${PRESS} ${at}`, `input ${module} ${RELEASE} ${at}`];
+  const [nx, ny] = tapPoint(x, y, draw);
+  return `tap ${module} ${nx.toFixed(4)} ${ny.toFixed(4)}`;
 }
 
-// Send a gameTap() to the server (POST /hook/cmd, --inject). The release goes
-// in a later request, holdMs after the press: the DLL runs all queued
-// commands in one run(), and the runtime drops an event while the module's
-// listener is not re-armed (it reads input in its frame loop).
-export async function sendGameTap(lines, { holdMs = 150, post = postHookCommand } = {}) {
-  await post(lines[0]);
-  await new Promise(r => setTimeout(r, holdMs));
-  await post(lines[1]);
-}
+// Send a gameTap() to the server (POST /hook/cmd, --inject).
+export const sendGameTap = line => postHookCommand(line);
 const postHookCommand = async body => {
   const res = await fetch('/hook/cmd', { method: 'POST', headers: { 'X-Cabview': '1' }, body });
   if (!res.ok) throw new Error(`/hook/cmd: HTTP ${res.status} ${await res.text()}`);
 };
+
+// Deliver queued [type, x, y] events to the module while it has an input
+// listener; at most one press or release per call, so the module draws a
+// frame between a press and its release. Call from the host loop. Returns
+// how many were delivered.
+export function flushInput(queue, screen) {
+  let n = 0;
+  while (queue.length) {
+    const [type, x, y] = queue[0];
+    if (!screen.ui.input(type, x, y)) break; // no listener yet: next frame
+    queue.shift();
+    n++;
+    if (type !== MOVE) break;
+  }
+  return n;
+}
 
 const displayOf = draw => draw && { x: draw.displayPos[0], y: draw.displayPos[1], w: draw.displaySize[0], h: draw.displaySize[1] };
 
@@ -154,18 +167,8 @@ export function attachInput(canvas, screen, { view = null, scale = 1, origin = [
     get pending() { return queue.length; },
     get active() { return pointer?.state === 'active'; },
     delivered: 0,
-    // Call from the host loop. Delivers queued events while the module has an
-    // input listener; at most one press or release per call, so the module
-    // draws a frame between a press and its release.
-    flush() {
-      while (queue.length) {
-        const [type, x, y] = queue[0];
-        if (!screen.ui.input(type, x, y)) return; // no listener yet: next frame
-        queue.shift();
-        this.delivered++;
-        if (type !== MOVE) return;
-      }
-    },
+    // Call from the host loop (flushInput()).
+    flush() { this.delivered += flushInput(queue, screen); },
     // Abort the current press (e.g. the caller decided it is a swipe after all).
     cancel: () => cancel(),
     detach() {

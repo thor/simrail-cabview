@@ -23,8 +23,10 @@ in [backlog.md](backlog.md).
   checked yet.
 - **Touch works in the browser** (`input=1`), and `web/cohost.html` runs an
   interactive ETCS DMI with no capture. Taps on the live DMI into the
-  running game: built behind `--inject`, checked offline only
-  ([input.md](input.md), backlog E).
+  running game (behind `--inject`): reach the game's active DMI (2026-12-15,
+  Impuls 2), but the page-timed release made the keypad repeat; now the DLL
+  times it (`tap`), checked offline only, and the page's DMI gets the same
+  tap ([input.md](input.md), backlog E).
 - **ETCS Level 2 / FS offline**: `src/evc_replay.mjs` replays the Impuls 2
   capture into a fresh evc up to Level 2 / FS, and cohost reaches it with no
   capture, using a scripted RBC and balise group (`RBC`, `BALISE`, `DRIVE`).
@@ -38,8 +40,8 @@ in [backlog.md](backlog.md).
   build from `5e1b528`): hooked at runtime load, every channel named, and
   `server/main.mjs --hook` picked the live `pyscreen` + `io` for `36wed` and
   `evc_dmi` for `dmi` with no pinning ([bus-hook.md](bus-hook.md#in-the-game)).
-  Not yet checked in the game: proxy (file) mode, injection commands
-  (`/hook/cmd`, `input`), other trains.
+  Not yet checked in the game: proxy (file) mode, the bus commands
+  (`join`, `send`), `tap`, other trains (`input` works, above).
 - **The view follows the loaded train** (hook relay; offline with
   `tools/fake_hook.mjs --switch`): `/` shows every screen of the cab's
   active modules, "Waiting for a cab" before one, and switches by itself when

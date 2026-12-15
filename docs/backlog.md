@@ -73,15 +73,18 @@ D. **Find why the 36wed (Impuls 2) display stops getting records for minutes
    during these gaps. The hook now tells the two apart: if `pyscreen` on the
    hook stream goes quiet as well, the game stops sending. The memtap-era
    dmi gaps (3 shared, largest 91 s, `150934`) belong here too.
-E. **DMI taps into the game: check in the game.** Built offline (view taps
-   -> `/hook/cmd` -> `input dmi` -> `Instance_injectInput` on the `dmi`
-   instance with the latest `requestFrame`; `--inject` only;
-   [worklog.md](worklog.md)). Run the test plan
-   ([bus-hook.md](bus-hook.md#input-in-the-game-test-plan-not-run-yet)):
-   does the game's DMI react, does the pick follow a cab change, does the
-   game draw only the active DMI. Then long press (SR ack) and moves. Bus
-   messages (`join` / `send` on `evc_dmi` as the DMI would send them) are
-   still untried in the game.
+E. **DMI taps into the game: check `tap` in the game.** First runs
+   (2026-12-15, two-request `input` taps): the game's DMI reacts and the
+   pick is the drawn DMI, but releases from the page came late or
+   interleaved (keypad auto-repeat, "hangs"). Now one `tap dmi x y` per tap,
+   the DLL times press and release and serializes taps, and the page's DMI
+   gets the same tap ([worklog.md](worklog.md)). Run the test plan
+   ([bus-hook.md](bus-hook.md#input-in-the-game-test-plan)): one digit per
+   tap also when tapping fast, browser and game DMI show the same entry, the
+   pick follows a cab change. Open: why the first run's releases were held
+   back (all came in one `run()` when the old train was unloaded; not
+   reproduced offline), long press (SR ack) and moves, bus messages (`join`
+   / `send` on `evc_dmi`).
 
 ## Next steps
 
@@ -106,8 +109,8 @@ E. **DMI taps into the game: check in the game.** Built offline (view taps
    `block=<channel>` in the URL) is open. Item C's instance records show how
    many there really are.
 5. **Multi-screen view follow-ups**: route taps from
-   `cabview.onTap(x, y, screen)` to the page's own module (into the game's
-   DMI: built, item E); merge `web/main.mjs` into the view (start-up is duplicated in
+   `cabview.onTap(x, y, screen)` to the page's own module without `--inject`
+   (with it, DMI taps go to both, item E); merge `web/main.mjs` into the view (start-up is duplicated in
    `web/guest.mjs`), and test on Safari.
 6. **Tablet polish**: test on a real tablet (fullscreen and wake lock buttons
    exist, browser-view.md "UI"; wake lock needs a secure page, so it is

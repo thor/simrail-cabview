@@ -147,6 +147,9 @@ static FRAMES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(
 struct State { channels: Vec<Channel>, instances: Vec<Instance>, buses: Vec<(usize, usize)>, modules: Vec<(usize, String)> }
 static STATE: Mutex<State> = Mutex::new(State { channels: Vec::new(), instances: Vec::new(), buses: Vec::new(), modules: Vec::new() });
 static CMDS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+// `tap` commands, one at a time (tap_step); runs: run() calls of its environment so far.
+struct Tap { handle: usize, env: usize, x: f32, y: f32, runs: u32 }
+static TAPS: Mutex<std::collections::VecDeque<Tap>> = Mutex::new(std::collections::VecDeque::new());
 // To the writer thread: records in order, and new clients at their place among them.
 enum Out { Rec(Vec<u8>), Client(TcpStream) }
 static TX: OnceLock<SyncSender<Out>> = OnceLock::new();
@@ -687,6 +690,17 @@ extern "system" fn SimrailWasmRuntime_ExecutionEnvironment_run(env: P) -> u64 {
         for c in cmds {
             if let Err(e) = command(&c) { log(&format!("command {c:?}: {e}")); }
         }
+        let ev = {
+            let mut q = TAPS.lock().unwrap();
+            if let Some(t) = q.front() {
+                if !STATE.lock().unwrap().instances.iter().any(|i| i.handle == t.handle) {
+                    log("tap dropped: its instance was destroyed");
+                    q.pop_front();
+                }
+            }
+            tap_step(&mut q, env as usize)
+        };
+        if let Some((inst, kind, x, y)) = ev { call!("Instance_injectInput", fn(usize, u32, f32, f32))(inst, kind, x, y); }
         drain_ours();
     });
     call!("ExecutionEnvironment_run", fn(P) -> u64)(env)
@@ -731,6 +745,7 @@ fn hex(s: &str) -> Result<Vec<u8>, String> {
 //   input <instance|module> <type> <x> <y>  Instance_injectInput (RE: passes
 //     type and x, y unchanged to the module's on_input_event: 0 press, 2 move,
 //     1 release, normalized, y up)
+//   tap <instance|module> <x> <y>         press, and the release TAP_HOLD runs later (tap_step)
 fn command(line: &str) -> Result<(), String> {
     let w: Vec<&str> = line.split_whitespace().collect();
     match w[..] {
@@ -773,24 +788,72 @@ fn command(line: &str) -> Result<(), String> {
         }
         ["input", id, kind, x, y] => {
             let (kind, x, y) = (kind.parse::<u32>().map_err(|_| "type")?, x.parse::<f32>().map_err(|_| "x")?, y.parse::<f32>().map_err(|_| "y")?);
-            let inst = {
-                let st = STATE.lock().unwrap();
-                let live = st.instances.iter().enumerate().filter(|(_, i)| i.handle != 0);
-                if let Ok(n) = id.parse::<usize>() {
-                    live.filter(|&(k, _)| k == n).map(|(_, i)| i.handle).next().ok_or("no such instance")?
-                } else {
-                    // A module name: its instance with the latest frame (the active cab's screen).
-                    let all: Vec<(usize, &Instance)> = live.filter(|(_, i)| i.module == id).collect();
-                    let (n, i) = all.iter().filter(|(_, i)| i.frame != 0).max_by_key(|(_, i)| i.frame).ok_or("no instance of that module got a frame")?;
-                    let now = FRAMES.load(std::sync::atomic::Ordering::Relaxed);
-                    let ages: Vec<String> = all.iter().map(|(k, i)| format!("{k}: {}", if i.frame == 0 { "none".into() } else { (now - i.frame).to_string() })).collect();
-                    log(&format!("input {id} {kind} {x} {y} -> instance {n} (frames ago: {})", ages.join(", ")));
-                    i.handle
-                }
-            };
+            let (inst, _) = pick(id, line)?;
             call!("Instance_injectInput", fn(usize, u32, f32, f32))(inst, kind, x, y);
             Ok(())
         }
+        ["tap", id, x, y] => {
+            let (x, y) = (x.parse::<f32>().map_err(|_| "x")?, y.parse::<f32>().map_err(|_| "y")?);
+            let (handle, env) = pick(id, line)?;
+            let mut q = TAPS.lock().unwrap();
+            if q.len() >= TAP_QUEUE { return Err("tap queue full".into()); }
+            q.push_back(Tap { handle, env, x, y, runs: 0 });
+            Ok(())
+        }
         _ => Err("unknown command".into()),
+    }
+}
+
+// The instance (handle, env) an input command names: its number, or a module
+// name for that module's instance with the latest frame (the active cab's
+// screen), logged with `line`.
+fn pick(id: &str, line: &str) -> Result<(usize, usize), String> {
+    let st = STATE.lock().unwrap();
+    let live = st.instances.iter().enumerate().filter(|(_, i)| i.handle != 0);
+    if let Ok(n) = id.parse::<usize>() {
+        return live.filter(|&(k, _)| k == n).map(|(_, i)| (i.handle, i.env)).next().ok_or("no such instance".into());
+    }
+    let all: Vec<(usize, &Instance)> = live.filter(|(_, i)| i.module == id).collect();
+    let (n, i) = all.iter().filter(|(_, i)| i.frame != 0).max_by_key(|(_, i)| i.frame).ok_or("no instance of that module got a frame")?;
+    let now = FRAMES.load(std::sync::atomic::Ordering::Relaxed);
+    let ages: Vec<String> = all.iter().map(|(k, i)| format!("{k}: {}", if i.frame == 0 { "none".into() } else { (now - i.frame).to_string() })).collect();
+    log(&format!("{line} -> instance {n} (frames ago: {})", ages.join(", ")));
+    Ok((i.handle, i.env))
+}
+
+// Taps run one at a time, counted in run() calls of the tapped instance's
+// environment (any run() if unknown): press at the first, release TAP_HOLD
+// runs later (~100 ms at 60 fps: a tap, short of the DMI keypad's
+// auto-repeat), the next tap TAP_GAP runs after that release. So the page's
+// request timing can't stretch a hold or interleave two taps.
+const TAP_HOLD: u32 = 6;
+const TAP_GAP: u32 = 3;
+const TAP_QUEUE: usize = 32;
+// One run() of `env`: the (instance, type, x, y) to inject now, if any.
+fn tap_step(q: &mut std::collections::VecDeque<Tap>, env: usize) -> Option<(usize, u32, f32, f32)> {
+    let t = q.front_mut()?;
+    if t.env != 0 && t.env != env { return None; }
+    let ev = match t.runs { 0 => Some(0), TAP_HOLD => Some(1), _ => None }.map(|kind| (t.handle, kind, t.x, t.y));
+    t.runs += 1;
+    if t.runs >= TAP_HOLD + TAP_GAP { q.pop_front(); }
+    ev
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn taps_are_serialized_press_then_release() {
+        let mut q = std::collections::VecDeque::new();
+        q.push_back(Tap { handle: 1, env: 7, x: 0.25, y: 0.5, runs: 0 });
+        q.push_back(Tap { handle: 2, env: 0, x: 0.75, y: 0.5, runs: 0 });
+        assert_eq!(tap_step(&mut q, 9), None); // another environment's run
+        let mut evs = vec![];
+        for run in 0..30 { if let Some(e) = tap_step(&mut q, 7) { evs.push((run, e)); } }
+        assert_eq!(evs, vec![
+            (0, (1, 0, 0.25, 0.5)), (6, (1, 1, 0.25, 0.5)),
+            (9, (2, 0, 0.75, 0.5)), (15, (2, 1, 0.75, 0.5)),
+        ]);
+        assert!(q.is_empty());
     }
 }
