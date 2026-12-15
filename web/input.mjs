@@ -54,6 +54,31 @@ export function toModule(clientX, clientY, { rect, canvas: [cw, ch], fit = 'cont
   };
 }
 
+// A tap at display point (x, y) (y down; cabview.onTap) on the game's screen
+// of `module`, as hook commands (docs/bus-hook.md "Stream and commands"):
+// press, then release. The DLL picks the module's instance that the game
+// draws (the active cab's); Instance_injectInput hands the event to the
+// module's on_input_event as is, so module coordinates (normalized, y up).
+export function gameTap(module, x, y, draw) {
+  const [dx, dy] = draw.displayPos, [w, h] = draw.displaySize;
+  const at = `${((x - dx) / w).toFixed(4)} ${(1 - (y - dy) / h).toFixed(4)}`;
+  return [`input ${module} ${PRESS} ${at}`, `input ${module} ${RELEASE} ${at}`];
+}
+
+// Send a gameTap() to the server (POST /hook/cmd, --inject). The release goes
+// in a later request, holdMs after the press: the DLL runs all queued
+// commands in one run(), and the runtime drops an event while the module's
+// listener is not re-armed (it reads input in its frame loop).
+export async function sendGameTap(lines, { holdMs = 150, post = postHookCommand } = {}) {
+  await post(lines[0]);
+  await new Promise(r => setTimeout(r, holdMs));
+  await post(lines[1]);
+}
+const postHookCommand = async body => {
+  const res = await fetch('/hook/cmd', { method: 'POST', headers: { 'X-Cabview': '1' }, body });
+  if (!res.ok) throw new Error(`/hook/cmd: HTTP ${res.status} ${await res.text()}`);
+};
+
 const displayOf = draw => draw && { x: draw.displayPos[0], y: draw.displayPos[1], w: draw.displaySize[0], h: draw.displaySize[1] };
 
 export function attachInput(canvas, screen, { view = null, scale = 1, origin = [0, 0], draw, mode = 'direct', slop = 10, holdMs = 250, onGesture = () => {} } = {}) {

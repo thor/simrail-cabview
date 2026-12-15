@@ -121,7 +121,7 @@ PNGs at chosen recorded times.
   proxy DLL instead of memtap, retrying until it is up; without an address
   it finds the port the DLL published, else `SIMRAIL_HOOK_PORT` (8765).
   `--inject` enables `POST /hook/cmd` (header `X-Cabview`, from this
-  computer unless `--lan`). A busy `--port`: the next 9, then any free
+  computer unless `--lan`), and with it the view's DMI taps into the game. A busy `--port`: the next 9, then any free
   port; the printed URL has the real one.
 - `node tools/fake_hook.mjs <captures/session> --block <b>[@from] [--block ...] [--silent <name> ...] [--unnamed <name> ...] [--instance <module>:<env> ...] [--switch <s>=<module>:<env>,... ...] [--port 8765] [--speed 1]`
   (`--silent`: an extra channel without traffic; `--unnamed`: announce a channel as `?0x<id>`;

@@ -68,8 +68,15 @@ read-only route that needs no game file swapped.
   (five handles; the first two share a context, the last two belong to
   `env`; offline it returns null with `createExports(engine, 0)` and
   crashes inside the runtime with 2 or 4, no renderer set),
-  `Instance_injectInput(inst, u32 type, f32 x, f32 y)`,
-  `Instance__destroy(inst)`, `BusRouter__destroy(router)`.
+  `Instance_injectInput(inst, u32 type, f32 x, f32 y)` (0x414c0 -> 0x249c0
+  -> 0x296f0: copies `{type, x, y}` unchanged into every pending
+  `on_input_event` future at instance object `+0x210` and fulfils them, so
+  the module gets what `ui.input()` gives it here: 0 press, 2 move, 1
+  release, normalized, y up, host-abi.md; with no future pending, the
+  event is dropped), `Instance_requestFrame(inst)` (a `jmp` to 0x24bb0,
+  which fulfils the `on_present_request` futures at `+0x1f8`: the game
+  calls it for the screens it draws), `Instance__destroy(inst)`,
+  `BusRouter__destroy(router)`.
 - Handles are `{ctx, refcount, object}`: a router handle's `+0x10` is the
   router core (**verified**: it is the router the send hooks get); a socket
   object's `+0x08` is its router core and `+0x18` its peer, `u64` tag (low)
@@ -113,7 +120,8 @@ does not build the DLL).
   `ExecutionEngine_createModule` (module handle -> name: the path's file name
   without `.wasm`), `ExecutionEnvironment_instantiate` / `Instance__destroy`
   (instance ids for `input`, announced with module and environment),
-  `ExecutionEnvironment_run` (runs queued commands on the game
+  `Instance_requestFrame` (notes which instance got the latest frame, for
+  `input <module>`), `ExecutionEnvironment_run` (runs queued commands on the game
   thread before the original, and empties our sockets' queues).
 - **Router hooks.** From each send export: its first call (the locked
   dispatch), in that the call into the socket wrapper (`sub rsp,0x38`,
@@ -164,7 +172,7 @@ the runtime from it, on the game thread inside the `LoadLibrary` that loads
 it, so before the game's first export call (Mono calls a DllImport right
 after binding it; the earlier 20 ms poll lost that race and the first
 channels came out as `?0x...`). Hooking takes its exports with
-`GetProcAddress`, installs the three router hooks as above and detours the 8
+`GetProcAddress`, installs the three router hooks as above and detours the 9
 implemented exports the same way (their trampolines replace the slots our
 bodies call, so the bodies are unchanged; `ExecutionEnvironment_run` starts
 with a `jmp`, whose target is the original). Then the server starts as in
@@ -235,9 +243,33 @@ Commands: one per line, queued, run on the game thread in the next `run()`:
 | `join <channel> <tag>` | our socket on that channel (tag: 4 chars or `0x` hex); others see a join |
 | `send <channel> <index\|tag\|all> <hex>` | `sendTo` / `broadcastTid` / `broadcast` from our socket |
 | `leave <channel>` | drop our socket (others see a leave) |
-| `input <instance> <type> <x> <y>` | `Instance_injectInput` |
+| `input <instance\|module> <type> <x> <y>` | `Instance_injectInput`: type 0 press, 2 move, 1 release; x, y normalized over the module's display, y up (the DMI: `x = px / 640`, `y = 1 - py / 480`). A module name (`dmi`) picks its instance with the latest `requestFrame` (below) and logs the pick |
 
-Errors go to the log. Our sockets' queues are emptied one event per `run()`;
+Errors go to the log.
+
+**Which instance is the active cab's.** The Impuls has two `dmi` instances
+(one per cab end) on one `evc_dmi` and one environment, so neither the
+environment nor the channel tells them apart. The game draws only the
+occupied cab's screens: the passive DMI never sends, not even the
+`ackButtonLight` its frame loop sends (protocol-etcs.md, capture
+`20261203-135454`), and frames are what `Instance_requestFrame` hands out.
+So the DLL counts `requestFrame` calls (one counter for all instances) and
+stores, per instance, the count at its latest one; `input dmi ...` takes
+the `dmi` instance with the highest, and logs `input dmi 0 0.3 0.3 ->
+instance 3 (frames ago: 2: none, 3: 0)` (per instance of that module:
+`requestFrame` calls of any instance since its latest; `none` = never
+drawn). After a cab change the other DMI gets the frames, so the next tap
+follows it. Not verified in the game: if the game drew both DMIs every
+frame, both would show small ages and the pick would be arbitrary; the log
+line shows it. Rejected: the DMI_ socket that sent last (the active DMI
+sends only on input, 24 times in 346 s of `135454`, so nothing to go on
+until the driver touches it, and an instance's socket isn't known to the
+DLL); creation order (both DMIs are made at cab load).
+
+Every `input` is one event, and an event with no listener pending is
+dropped; the module registers its next listener only when it runs again,
+so a press and a release in the same `run()` can lose the release (RE, not
+seen). Send the release in a later command (the browser waits 150 ms). Our sockets' queues are emptied one event per `run()`;
 on a channel that broadcasts faster than that, `leave` when done.
 `tools/hook_client.mjs` prints the stream and sends commands
 ([tools.md](tools.md)).
@@ -261,7 +293,8 @@ without leaves: a new one with the same tag shows up) takes its records
 with it. `/feed/live/loaded` lists the named
 instances with their environment's channels, active ones first (the
 picker shows only those). `--inject` forwards `POST /hook/cmd` lines
-as commands. Checked offline: against `tools/fake_hook.mjs` (capture
+as commands, and the view then sends its DMI taps there as `input dmi`
+press and release ([browser-view.md](browser-view.md#from-the-proxy-dll---hook)). Checked offline: against `tools/fake_hook.mjs` (capture
 replayed as hook records; DMI and `36wed:main` render), and against this
 DLL in the harness (relay connects, lists channel `test`, counts a message
 sent through `/hook/cmd` `join`/`send`, sees the disconnect at exit).
@@ -271,7 +304,11 @@ What the relay would need from the DLL (not built):
 - **Instance to socket.** Instance records name the module and environment,
   so an instance's channels are those of its environment, but not which
   socket on a shared channel is its own: two DMIs on one `evc_dmi` are told
-  apart only by index.
+  apart only by index. (For input the DLL needs no socket: it picks the
+  drawn instance, "Stream and commands".) RE lead: during a guest call the
+  runtime's TLS block (index at RVA 0x672e0, `gs:[0x58]`) holds at `+0x10`
+  the running instance's context, whose first field's `+0x150` is its
+  socket map; the join hook could read it to map a socket to its instance.
 
 ## Install and restore
 
@@ -322,6 +359,41 @@ With the real runtime and `wasmtime.dll` copied out of the game
   runtime loads, which the harness then loads and makes `early` on at once,
   as Unity does): `early` is named, with its environment in the open record.
   The old 20 ms poll gave `?0x...` there (rerun 2026-12-15).
+- `input` (2026-12-15, proxy and injected `--early`): `Instance_requestFrame`
+  is implemented (9 of 89 exports) and detoured (its `jmp`); with no
+  instance offline, `input 0 ...` logs "no such instance", `input dmi 0 0.5
+  0.5` "no instance of that module got a frame", `input dmi x ...` "type".
+  The pick and `Instance_injectInput` itself need a live instance: game only.
+- Browser to DLL: `tools/fake_hook.mjs` (`150934` DMI block, `--instance
+  dmi:2`) and `server/main.mjs --hook --inject`; a headless-Edge tap at DMI
+  pixel (194, 325) on `view.html?screens=dmi:dmi` reached the hook as
+  `input dmi 0 0.3031 0.3229`, then `input dmi 1 0.3031 0.3229`.
+
+### Input in the game: test plan (not run yet)
+
+1. Start `simrail-cabview.exe --inject` (or from source `node server/main.mjs
+   --hook --inject` with `simrail-hook.exe inject --wait`) before SimRail;
+   load the Impuls 2 (36WEd) and activate a cab. Open `/` and swipe to the
+   DMI.
+2. Tap a DMI button that the EVC answers, e.g. *Settings* (F-area) or, in
+   the Driver ID window, a key then *Yes*.
+3. Success: the in-game DMI reacts like a finger tap; `%TEMP%\simrail-hook.log`
+   has `input dmi 0 ... -> instance N (frames ago: N: 0, M: none)` and the
+   same for `1`; on the stream (`node tools/hook_client.mjs`) a `DMI_:<i>`
+   send on `evc_dmi` follows (e.g. `navButton(settings)`), and the browser's
+   DMI changes too, since it mirrors the EVC.
+4. Switch cab ends and tap again: the log should name the other `dmi`
+   instance with age 0, and the first with a growing age.
+5. Failure modes and what they mean: "no instance of that module got a
+   frame" (attached after the cab loaded, or the game doesn't call
+   `requestFrame` for DMIs; reload the cab); both DMIs with age 0 (the game
+   draws both: the pick is arbitrary, needs the socket map, "Relay to the
+   browser"); a log line but no reaction (coordinates or event codes differ
+   from the ABI; try `input <id> 0 0.5 0.5` by hand).
+6. Back out: close the server window (no more taps; nothing persists), or
+   restart it without `--inject` (then `/hook/cmd` answers 403 and the page
+   sends nothing). The DLL stays loaded until SimRail quits; it only acts on
+   commands.
 
 ## In the game
 
@@ -375,7 +447,7 @@ SimRail; driving, cab end switched, cab deactivated and reactivated:
   relay; not rerun in the game yet).
 
 Not verified yet: proxy (file) mode in the game, `input` and the injection
-commands in the game, other trains, and long sessions under the game's
+commands in the game (test plan above), other trains, and long sessions under the game's
 threads.
 
 ## Fallback if the router hooks prove brittle

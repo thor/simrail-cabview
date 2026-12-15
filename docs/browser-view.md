@@ -319,7 +319,9 @@ and `--hook` exclude each other. Code: `server/hook-stream.mjs`.
   to the DLL as they are. Only from this computer unless `--lan`; the
   request needs an `X-Cabview` header (a cross-site page can't send one
   without a preflight, which the server doesn't answer). 202 queued, 400
-  not a command, 403 not allowed, 503 not connected.
+  not a command, 403 not allowed, 503 not connected. `/feed/default` says
+  `inject: true` then, and the view sends taps on a live DMI as `input dmi`
+  press and release (input.md "Into the game").
 
   ```powershell
   curl.exe -X POST -H "X-Cabview: 1" --data-binary "send evc_dmi EVC_ 6869" http://127.0.0.1:8080/hook/cmd

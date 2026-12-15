@@ -30,7 +30,7 @@ extern "system" {
 // ---- pass-through ----
 
 // The original's export addresses, in NAMES order; the thunks jump through it.
-// Injected mode: the 8 implemented exports' slots hold their trampolines.
+// Injected mode: the 9 implemented exports' slots hold their trampolines.
 static mut ORIG: [usize; NAMES.len()] = [0; NAMES.len()];
 static mut ORIG_MODULE: usize = 0;
 static mut INJECTED: bool = false;
@@ -136,8 +136,10 @@ macro_rules! call {
 // open record's peer. buses: router handle -> env, from createBus.
 struct Channel { name: String, core: usize, handle: usize, ours: usize, env: usize }
 // An instance: its handle (0 once destroyed), module name ("?" if its module
-// was made before we attached) and ExecutionEnvironment.
-struct Instance { handle: usize, module: String, env: usize }
+// was made before we attached) and ExecutionEnvironment; frame: FRAMES at its
+// latest Instance_requestFrame (0: none yet).
+struct Instance { handle: usize, module: String, env: usize, frame: u64 }
+static FRAMES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 // modules: module handle -> name, from createModule.
 struct State { channels: Vec<Channel>, instances: Vec<Instance>, buses: Vec<(usize, usize)>, modules: Vec<(usize, String)> }
 static STATE: Mutex<State> = Mutex::new(State { channels: Vec::new(), instances: Vec::new(), buses: Vec::new(), modules: Vec::new() });
@@ -413,10 +415,11 @@ unsafe fn detour(target: usize, hook: usize, slot: *mut usize) -> bool {
     true
 }
 
-// Injected mode: Unity calls the runtime's exports directly, so detour the 8
+// Injected mode: Unity calls the runtime's exports directly, so detour the 9
 // we implement; our bodies call the originals through their trampolines.
 unsafe fn hook_exports() {
-    let ours: [(&str, usize); 8] = [
+    let ours: [(&str, usize); 9] = [
+        ("Instance_requestFrame", SimrailWasmRuntime_Instance_requestFrame as *const () as usize),
         ("ExecutionEngine_createModule", SimrailWasmRuntime_ExecutionEngine_createModule as *const () as usize),
         ("ExecutionEnvironment_createBus", SimrailWasmRuntime_ExecutionEnvironment_createBus as *const () as usize),
         ("BusNamespace_add", SimrailWasmRuntime_BusNamespace_add as *const () as usize),
@@ -634,7 +637,7 @@ extern "system" fn SimrailWasmRuntime_ExecutionEnvironment_instantiate(env: P, m
     observe(|| {
         let mut st = STATE.lock().unwrap();
         let name = st.modules.iter().find(|x| x.0 == module as usize).map_or("?".into(), |x| x.1.clone());
-        let i = Instance { handle: inst as usize, module: name, env: env as usize };
+        let i = Instance { handle: inst as usize, module: name, env: env as usize, frame: 0 };
         let r = instance_record(st.instances.len(), &i);
         log(&format!("instance {} = {inst:?}: module {}, env {env:?}", st.instances.len(), i.module));
         st.instances.push(i);
@@ -656,6 +659,19 @@ extern "system" fn SimrailWasmRuntime_Instance__destroy(inst: P) {
         }
     });
     call!("Instance__destroy", fn(P))(inst)
+}
+
+// RE: requestFrame fulfils the instance's on_present_request futures, so the
+// game calls it for the screens it draws: the active cab's, not the other
+// cab end's (whose DMI never sends, protocol-etcs.md). `input <module>` picks
+// the instance of that module with the latest frame.
+#[no_mangle]
+extern "system" fn SimrailWasmRuntime_Instance_requestFrame(inst: P) -> usize {
+    observe(|| {
+        let n = FRAMES.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+        if let Some(i) = STATE.lock().unwrap().instances.iter_mut().find(|x| x.handle == inst as usize) { i.frame = n; }
+    });
+    call!("Instance_requestFrame", fn(P) -> usize)(inst)
 }
 
 // The game thread's drain point: queued commands run before the original.
@@ -708,7 +724,9 @@ fn hex(s: &str) -> Result<Vec<u8>, String> {
 //   join <channel> <tag>                  our socket on that channel
 //   send <channel> <index|tag|all> <hex>  sendTo / broadcastTid / broadcast
 //   leave <channel>                       drop our socket (BusSocket__destroy)
-//   input <instance> <type> <x> <y>       Instance_injectInput
+//   input <instance|module> <type> <x> <y>  Instance_injectInput (RE: passes
+//     type and x, y unchanged to the module's on_input_event: 0 press, 2 move,
+//     1 release, normalized, y up)
 fn command(line: &str) -> Result<(), String> {
     let w: Vec<&str> = line.split_whitespace().collect();
     match w[..] {
@@ -750,9 +768,22 @@ fn command(line: &str) -> Result<(), String> {
             Ok(())
         }
         ["input", id, kind, x, y] => {
-            let id: usize = id.parse().map_err(|_| "instance id")?;
-            let inst = STATE.lock().unwrap().instances.get(id).map(|x| x.handle).filter(|&h| h != 0).ok_or("no such instance")?;
             let (kind, x, y) = (kind.parse::<u32>().map_err(|_| "type")?, x.parse::<f32>().map_err(|_| "x")?, y.parse::<f32>().map_err(|_| "y")?);
+            let inst = {
+                let st = STATE.lock().unwrap();
+                let live = st.instances.iter().enumerate().filter(|(_, i)| i.handle != 0);
+                if let Ok(n) = id.parse::<usize>() {
+                    live.filter(|&(k, _)| k == n).map(|(_, i)| i.handle).next().ok_or("no such instance")?
+                } else {
+                    // A module name: its instance with the latest frame (the active cab's screen).
+                    let all: Vec<(usize, &Instance)> = live.filter(|(_, i)| i.module == id).collect();
+                    let (n, i) = all.iter().filter(|(_, i)| i.frame != 0).max_by_key(|(_, i)| i.frame).ok_or("no instance of that module got a frame")?;
+                    let now = FRAMES.load(std::sync::atomic::Ordering::Relaxed);
+                    let ages: Vec<String> = all.iter().map(|(k, i)| format!("{k}: {}", if i.frame == 0 { "none".into() } else { (now - i.frame).to_string() })).collect();
+                    log(&format!("input {id} {kind} {x} {y} -> instance {n} (frames ago: {})", ages.join(", ")));
+                    i.handle
+                }
+            };
             call!("Instance_injectInput", fn(usize, u32, f32, f32))(inst, kind, x, y);
             Ok(())
         }
