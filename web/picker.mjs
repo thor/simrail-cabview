@@ -4,7 +4,8 @@
 // one WebGL canvas, a few times a second; each thumbnail is a crop of that.
 //
 // On a live feed it lists the modules the game loaded (/feed/live/loaded),
-// active ones first; otherwise, or when the relay doesn't know, DEFAULT_MODULES.
+// active ones first, and reloads when that set of modules changes; otherwise,
+// or when the relay doesn't know, DEFAULT_MODULES.
 // Headings and cards carry data-module, and with a known list data-loaded and
 // data-active ("true" / "false": the other cab end's screens are idle); cards
 // with estimated regions data-estimate.
@@ -20,7 +21,7 @@ import { step } from '../src/host/loop.mjs';
 import { WebGLRenderer } from './renderer.mjs';
 import { startGuest } from './guest.mjs';
 import { defaultFeed, isLiveFeed } from './feed.mjs';
-import { SCREENS, MODULE_LABELS, DEFAULT_MODULES, feedUrlFor, parseSelection } from './screens.mjs';
+import { SCREENS, MODULE_LABELS, DEFAULT_MODULES, feedUrlFor, parseSelection, fetchLoaded } from './screens.mjs';
 import { svg } from './icons.mjs';
 import { feedState, combineStates, plainError, setPill, setNotice } from './chrome.mjs';
 
@@ -32,16 +33,13 @@ const q = new URLSearchParams(location.search);
 const fallbackFeed = await defaultFeed();
 
 // module -> active, for the loaded modules that have screens (empty: not known).
-async function loadedScreens() {
-  const loaded = new Map();
-  if (q.get('modules') || (q.get('feed') ?? fallbackFeed) !== 'live') return loaded;
-  try {
-    const l = await (await fetch('/feed/live/loaded', { cache: 'no-store' })).json();
-    for (const m of l.known ? l.modules : []) if (SCREENS[m.module]) loaded.set(m.module, !!loaded.get(m.module) || m.active);
-  } catch { /* older server: not known */ }
-  return loaded;
-}
-const loaded = await loadedScreens();
+const follow = !q.get('modules') && (q.get('feed') ?? fallbackFeed) === 'live';
+const moduleNames = l => (l?.known ? [...new Set(l.modules.map(m => m.module))].sort().join() : '');
+const first = follow ? await fetchLoaded() : null; // null: older server, not known
+const loaded = new Map();
+for (const m of first?.known ? first.modules : []) if (SCREENS[m.module]) loaded.set(m.module, !!loaded.get(m.module) || m.active);
+// Another train (or the first cab) loaded: list its screens.
+if (follow) setInterval(async () => { const l = await fetchLoaded(); if (l && moduleNames(l) !== moduleNames(first)) location.reload(); }, 2000);
 const names = q.get('modules')?.split(',').filter(n => SCREENS[n])
   ?? (loaded.size ? [...loaded.keys()].sort((a, b) => loaded.get(b) - loaded.get(a)) : DEFAULT_MODULES);
 const live = q.get('preview') !== '0';
@@ -105,6 +103,13 @@ for (const name of names) {
   }
 }
 $('go').addEventListener('click', () => { location.href = viewUrl(selected); });
+if (follow && first?.hook !== false) {
+  // The view without screens follows the game's current train.
+  const p = new URLSearchParams(q);
+  for (const k of ['preview', 'selected']) p.delete(k);
+  $('train').href = `view.html?${p}`;
+  $('train').hidden = false;
+}
 $('clear').addEventListener('click', () => { selected = []; refresh(); });
 refresh();
 

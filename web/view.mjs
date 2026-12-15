@@ -4,8 +4,9 @@
 // per context) and only the shown screen's module draws.
 //
 // URL parameters:
-//   screens  module:id,... (web/screens.mjs; id may be full or x;y;w;h),
-//            default <module>:<region> as in web/index.html
+//   screens  module:id,... (web/screens.mjs; id may be full or x;y;w;h);
+//            without it (and module): on a live feed the current train's
+//            screens, else the picker; module/region as in web/index.html
 //   at       index of the first screen shown (default 0)
 //   feed, block, from, to, speed, loop   feed of every module, each also as
 //            <module>.<param> (e.g. dmi.block=1ac); feed as in web/index.html
@@ -15,17 +16,50 @@ import { step } from '../src/host/loop.mjs';
 import { WebGLRenderer } from './renderer.mjs';
 import { startGuest, guestStatus } from './guest.mjs';
 import { defaultFeed, isLiveFeed } from './feed.mjs';
-import { DEFAULT_MODULE, feedUrlFor, parseSelection, selectionText } from './screens.mjs';
+import { DEFAULT_MODULE, feedUrlFor, parseSelection, selectionText, trainScreens, fetchLoaded } from './screens.mjs';
+import { hydrateIcons } from './icons.mjs';
 import { attachGestures, clientToRegion } from './swipe.mjs';
 import { fixedScale, deviceSize, frameFor } from './fit.mjs';
 import { attachChrome, attachFullscreen, attachWakeLock, feedState, isOk, setPill, setNotice } from './chrome.mjs';
 
 const q = new URLSearchParams(location.search);
 const scale = fixedScale(q);
-const selection = parseSelection(q.get('screens') ?? `${q.get('module') ?? DEFAULT_MODULE}:${q.get('region') ?? 'full'}`);
+const $ = id => document.getElementById(id);
+const fallbackFeed = await defaultFeed();
+attachFullscreen($('fs'));
+attachWakeLock($('wake'));
+
+// Without screens on a live feed: the current train's screens (trainScreens()),
+// waiting for a cab first, and reloading when another train is loaded. Without
+// screens otherwise (a capture, modules=..., memtap's relay): the picker.
+const toPicker = () => { location.replace(`picker.html${location.search}`); return new Promise(() => {}); };
+const auto = !q.get('screens') && !q.get('module') && !q.get('modules') && (q.get('feed') ?? fallbackFeed) === 'live';
+if (!auto && !q.get('screens') && !q.get('module')) await toPicker();
+let train = '';
+if (auto) {
+  hydrateIcons();
+  for (;;) {
+    const l = await fetchLoaded();
+    if (l?.hook === false) await toPicker(); // no hook relay: nothing names the train
+    if ((train = trainScreens(l))) break;
+    const st = feedState({ live: true, started: true, error: !l ? 'Failed to fetch' : l.connected ? 'waiting for game: no channel' : 'waiting for game' });
+    setPill($('conn'), st);
+    setNotice($('notice'), st);
+    await new Promise(r => setTimeout(r, 2000));
+  }
+  let next = train;
+  // Two polls in a row (2-4 s) so a cab end going briefly quiet doesn't reload.
+  setInterval(async () => {
+    const l = await fetchLoaded();
+    if (!l) return;
+    const now = trainScreens(l);
+    if (now !== train && now === next) { const u = new URL(location.href); u.searchParams.delete('at'); location.replace(u); }
+    next = now;
+  }, 2000);
+}
+const selection = parseSelection(train || (q.get('screens') ?? `${q.get('module') ?? DEFAULT_MODULE}:${q.get('region') ?? 'full'}`));
 let at = Math.min(Math.max(0, Number(q.get('at') ?? 0) | 0), selection.length - 1);
 
-const $ = id => document.getElementById(id);
 const stage = $('stage');
 const show = text => { $('status').textContent = text; };
 {
@@ -115,8 +149,6 @@ addEventListener('keydown', e => {
 // Controls hide while the screen is shown; a tap outside the picture or a
 // vertical swipe brings them back (web/chrome.mjs).
 const chrome = attachChrome({ inside: (cx, cy) => !!regionPoint(cx, cy) });
-attachFullscreen($('fs'));
-attachWakeLock($('wake'));
 
 const clock = new ManualClock();
 const taps = [];
@@ -129,7 +161,6 @@ window.cabview = {
 
 select(at);
 show(`loading ${[...modules.keys()].join(', ')}...`);
-const fallbackFeed = await defaultFeed();
 for (const [name, m] of modules) {
   const feedUrl = feedUrlFor(name, q, fallbackFeed);
   m.live = isLiveFeed(feedUrl);

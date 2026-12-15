@@ -92,7 +92,7 @@ async function handle(req, res) {
   if (path === '/feed/live/loaded') {
     // Modules the game loaded (hook only); known = the DLL named at least one.
     const modules = relay ? loadedModules(relay) : [];
-    return send(res, 200, JSON.stringify({ connected: !!relay?.connected, known: modules.length > 0, modules }), 'application/json');
+    return send(res, 200, JSON.stringify({ hook: !!relay, connected: !!relay?.connected, known: modules.length > 0, modules }), 'application/json');
   }
   if (relay && (path === '/feed/live' || path === '/feed/live/blocks')) {
     const module = url.searchParams.get('module') ?? undefined, block = url.searchParams.get('block') ?? undefined;
@@ -164,7 +164,7 @@ async function hookCommand(req, res) {
 
 const server = createServer((req, res) => {
   const root = req.url.match(/^\/(\?.*)?$/);
-  if (root) { res.writeHead(302, { Location: `/web/picker.html${root[1] ?? ''}` }); return res.end(); }
+  if (root) { res.writeHead(302, { Location: `/web/view.html${root[1] ?? ''}` }); return res.end(); }
   handle(req, res).catch(e => {
     console.error(req.url, e);
     if (!res.headersSent) send(res, 500, 'internal error'); else res.destroy();

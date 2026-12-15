@@ -114,6 +114,15 @@ backlog.
   `web/screens.mjs` has all screen modules, the unconfirmed ones as
   `estimate: true` ([bus-hook.md](bus-hook.md#stream-and-commands),
   [browser-view.md](browser-view.md)).
+- **The current train's screens without picking** (offline): `/` opens the
+  view, which on the hook relay shows every screen of the modules with an
+  active instance (`trainScreens()`; idle cab ends and `evc` left out),
+  "Waiting for a cab" before one, and reloads to the new set when another
+  train loads (polls `/feed/live/loaded` every 2 s); the picker reloads when
+  the loaded modules change and links back with *Current train*.
+  `tools/fake_hook.mjs --switch` changes trains mid-run. Checked in
+  headless Edge: waiting, then 36wed + DMI, then the Koliber radio
+  ([browser-view.md](browser-view.md#screens-picker-and-multi-screen-view)).
 
 ## Tooling
 

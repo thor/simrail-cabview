@@ -15,7 +15,9 @@ node server/main.mjs --capture captures\<session>
 ```
 
 `--screens` defaults to `SIMRAIL_SCREENS` or the E: Steam library path.
-Stop the server with Ctrl+C. `/` redirects to the screen picker.
+Stop the server with Ctrl+C. `/` redirects to `web/view.html` (query kept):
+with the hook relay, the current train's screens ("Current train" below);
+otherwise it passes on to the screen picker.
 
 **Which feed a page uses:** its `feed` parameter (`live`, `capture` or a
 record stream URL); without one, the server's default (`/feed/default`):
@@ -53,7 +55,26 @@ Per train (display sizes from rendering each module with `src/probe.mjs`):
 The pyscreen data doesn't say which train it is (the E186 and the 36WEd
 schemas both have 173 bool, 51 int, 142 double and 3 string fields), so the
 live relay feeds every pyscreen module the newest `DIS_` block: on the Impuls,
-pick the `36wed` screens (`/?modules=36wed,dmi`), not the E186's.
+pick the `36wed` screens (`/?modules=36wed,dmi`), not the E186's. The hook
+relay knows the train from the DLL's instance records instead.
+
+**Current train** (`web/view.html` without `screens`, `module` or
+`modules`, on a live feed; what `/` opens): the view asks
+`/feed/live/loaded` and shows `trainScreens()` (`web/screens.mjs`): every
+screen of the modules with an active instance, or of all loaded ones when
+none is active, in the relay's order, without `evc` (no display). On the
+Impuls that is `36wed:main`, `dmi:dmi`. A module without a table gets its
+whole display (`<module>:full`, labelled "<train> whole display"); one with
+`estimate: true` regions gets its estimated screens and then its whole
+display, in case an estimate is off. Before the relay names a module the
+page shows *Waiting for a cab* (*Waiting for the game* while the relay has
+no hook, *Connection lost* without the server) and asks every 2 s. After
+that it keeps asking every 2 s and, when two answers in a row give another
+set (another train, a cab unloaded, the active cab end's modules changed),
+reloads (dropping `at`), so the guests start on the new train's channels.
+With memtap's relay (`/feed/live/loaded` says `hook: false`), a capture
+feed or `modules=`, it goes to the picker instead. Needs a DLL with instance
+records; an older one leaves it waiting.
 
 **Picker** (`web/picker.html`): a card per screen with a live thumbnail; tap
 cards to select (the badge shows the order), then *Show* (bottom bar), or the
@@ -63,8 +84,10 @@ the connection state (see "UI" below). Previews run one guest per module, render
 thumbnail from that. **Which modules:** on a live feed it asks
 `/feed/live/loaded` and lists the screens of the modules the current cab
 loaded, active ones first; with a capture feed, a server without `--hook`,
-or nothing known yet (older DLL, no cab), `DEFAULT_MODULES`. The list is
-taken once at page load (reload after changing trains). For styling,
+or nothing known yet (older DLL, no cab), `DEFAULT_MODULES`. It asks again
+every 2 s and reloads when the set of loaded modules changes (another train,
+the first cab). On a live feed with the hook relay the footer's *Current
+train* opens the view without `screens` (above). For styling,
 headings, grids and cards carry `data-module`, with a known list also
 `data-loaded="true"` and `data-active="true|false"` (`false`: idle, e.g.
 the other cab end), and cards with estimated regions `data-estimate="true"`.
@@ -80,7 +103,7 @@ Parameters: `modules=a,b` (overrides the list), `preview=0` (no guests),
 
 | Parameter | Meaning |
 |---|---|
-| `screens` | `module:id,...`; an id may also be `full` or `x;y;w;h` (default `<module>:<region>`) |
+| `screens` | `module:id,...`; an id may also be `full` or `x;y;w;h`; with `module` instead, `<module>:<region>`; with neither, the current train (above) or the picker |
 | `at` | index of the screen shown (kept in the URL) |
 | `feed`, `block`, `from`, `to`, `speed`, `loop` | as below, for every module; `<module>.<param>` overrides one module's (e.g. `dmi.block=1ac`) |
 | `scale`, `maxtex`, `status=0` | as below; `status=0` hides all controls |
@@ -257,8 +280,8 @@ and `--hook` exclude each other. Code: `server/hook-stream.mjs`.
   `evc_dmi`). `/feed/live/blocks` lists the channels (id, name, `unnamed`
   original name, `env`, open order, message count, `active` = messages in
   the last 5-10 s, history bytes) and the pick.
-- **Loaded modules:** `/feed/live/loaded` answers `{ connected, known,
-  modules }`, one entry per instance whose module the DLL named (instance
+- **Loaded modules:** `/feed/live/loaded` answers `{ hook, connected, known,
+  modules }` (`hook`: the server runs with `--hook`), one entry per instance whose module the DLL named (instance
   records, [bus-hook.md](bus-hook.md#stream-and-commands)): `instance`,
   `module`, `env`, `channels` (those of its environment, else the ones the
   channel choice above gives it; `id`, `name`, `active`) and `active` (any
@@ -296,7 +319,9 @@ and `--hook` exclude each other. Code: `server/hook-stream.mjs`.
 - **Testing without the game:** `tools/fake_hook.mjs` serves capture blocks
   as hook records (`--silent <name>`: an extra channel without traffic,
   opened last; `--unnamed <name>`: announce it as `?0x<id>`; `--instance
-  <module>:<env>`: an instance record). Checked
+  <module>:<env>`: an instance record; `--switch <s>=<module>:<env>,...`:
+  after s seconds the instances are destroyed and these announced, another
+  train loaded, empty = no cab). Checked
   (2026-12-15, headless Edge): the DMI and `36wed:main` render live and
   after a late join from
 
@@ -310,6 +335,9 @@ and `--hook` exclude each other. Code: `server/hook-stream.mjs`.
   # (env 2) active, 36wed (256) and koliber (257) idle; the picker shows
   # 36wed, dmi, then koliber (data-active="false"), no E186
   node tools/fake_hook.mjs ...same... --silent pyscreen --silent pyscreen --instance 36wed:1 --instance dmi:2 --instance 36wed:256 --instance koliber:257 --port 8777
+  # current train (2026-12-15): / waits for a cab, shows 36wed:main + dmi:dmi
+  # after the first switch, then koliber:radio + koliber:full; the picker reloads too
+  node tools/fake_hook.mjs ...same... --silent pyscreen --switch 20=36wed:1,dmi:2 --switch 50=koliber:256 --port 8777
   ```
 
   and the relay against the real DLL in the offline harness (bus-hook.md).
@@ -356,7 +384,7 @@ refuses anything outside its root; module names must match `[a-z0-9_]+`.
 | `POST /hook/cmd` | with `--hook --inject`: command lines for the DLL |
 | `/feed/default` | JSON `{ feed, live, capture }`: the feed of pages without `feed` (`live` unless only `--capture`), and which feeds the server has |
 | `/web/...`, `/src/...` | the pages and the shared host code |
-| `/` | redirect to `/web/picker.html` (query kept: `/?feed=capture`) |
+| `/` | redirect to `/web/view.html` (query kept): the current train, else the picker |
 
 The page (`web/main.mjs`) preloads the manifest because `read_file` is
 synchronous (anything else falls back to a synchronous XHR), compiles the
