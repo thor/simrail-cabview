@@ -56,8 +56,9 @@ live relay feeds every pyscreen module the newest `DIS_` block: on the Impuls,
 pick the `36wed` screens (`/?modules=36wed,dmi`), not the E186's.
 
 **Picker** (`web/picker.html`): a card per screen with a live thumbnail; tap
-cards to select (the badge shows the order), then *Show*, or *open* for one
-screen. Previews run one guest per module, render its whole display at most
+cards to select (the badge shows the order), then *Show* (bottom bar), or the
+open icon on a card for that screen alone. The header pill and a notice show
+the connection state (see "UI" below). Previews run one guest per module, render its whole display at most
 768 px and every 300 ms into an offscreen WebGL canvas, and crop each
 thumbnail from that. **Which modules:** on a live feed it asks
 `/feed/live/loaded` and lists the screens of the modules the current cab
@@ -67,6 +68,10 @@ taken once at page load (reload after changing trains). For styling,
 headings, grids and cards carry `data-module`, with a known list also
 `data-loaded="true"` and `data-active="true|false"` (`false`: idle, e.g.
 the other cab end), and cards with estimated regions `data-estimate="true"`.
+`web/picker.html` styles them: active cards and headings get a green
+*active* mark, idle ones (`data-active="false"`, `data-loaded="false"`) a
+dimmed, grey thumbnail but stay selectable, estimated ones an "estimated
+area" note under the name.
 Parameters: `modules=a,b` (overrides the list), `preview=0` (no guests),
 `selected=module:id,...`; everything else (feed parameters below, `scale`,
 `status`) is used for the previews' feeds and passed on to the view.
@@ -78,7 +83,7 @@ Parameters: `modules=a,b` (overrides the list), `preview=0` (no guests),
 | `screens` | `module:id,...`; an id may also be `full` or `x;y;w;h` (default `<module>:<region>`) |
 | `at` | index of the screen shown (kept in the URL) |
 | `feed`, `block`, `from`, `to`, `speed`, `loop` | as below, for every module; `<module>.<param>` overrides one module's (e.g. `dmi.block=1ac`) |
-| `scale`, `maxtex`, `status=0` | as below; `status=0` also hides the back link |
+| `scale`, `maxtex`, `status=0` | as below; `status=0` hides all controls |
 
 It runs one guest per module however many of its screens are selected, each
 module in its own WebGL canvas (textures belong to a context); only the shown
@@ -88,7 +93,36 @@ screen's module draws, all of them step on one clock. Navigation is local
 too. A press that moves less than 12 px is a tap and goes to
 `cabview.onTap(x, y, screen)` in the module's display coordinates (y down;
 the default records it in `cabview.taps`), which is the place to route tablet
-input to `ui.input` later. Vertical or short drags do nothing.
+input to `ui.input` later. A vertical swipe only brings back the controls;
+short drags do nothing.
+
+### UI
+
+Shared pieces: `web/ui.css` (dark theme, 48 px touch targets, state colours),
+`web/icons.mjs` (inline stroke SVG icons, `<span data-icon="name">`) and
+`web/chrome.mjs` (states, auto-hiding controls, fullscreen, wake lock).
+
+- **Controls** (view, single view, cohost): back to the picker, connection
+  pill, keep-screen-on and fullscreen at the top, the detail status line at
+  the bottom, page dots and swipe hints in the view. They hide 3.5 s after
+  the screen is shown and at once on a tap on the picture (the tap still
+  goes to the screen); a tap outside the picture (letterbox), a vertical
+  swipe or mouse movement shows them again. They stay up while a notice is
+  shown. `status=0` hides controls and notices.
+- **States** (`feedState()`): *Loading*, *Catching up* (live history behind
+  a black screen), *Live* / *Replay*, *Waiting for the game* (the relay
+  answers `waiting for game: hook ... not reachable`, or memtap has no
+  block: "Start SimRail and load a cab"), *Waiting for a cab* (`no channel
+  for <module> yet`: "Load a cab"), *Reconnecting* (live feed lost or
+  ended; the page reloads once the relay has a pick), *Replay ended*, and
+  errors without URL or HTTP status. Every state but Live/Replay shows a
+  notice in the middle of the page; the picker shows waiting, reconnecting
+  and errors as a banner.
+- **Keep screen on** uses the Screen Wake Lock API, which browsers offer only
+  on secure pages (https, or 127.0.0.1 on the PC itself); over
+  `http://<pc-ip>` from a tablet the button is hidden. **Fullscreen** is
+  hidden where the browser has none (iPhone Safari).
+- `prefers-reduced-motion` turns off the fades and the swipe snap.
 
 ```powershell
 node server/main.mjs --capture captures\20261203-033154
@@ -115,7 +149,7 @@ URL parameters of `web/index.html`:
 | `from`, `to` | capture ms; records before `from` are sent at once (minus pyscreen snapshots); `to` stops there and disables looping |
 | `speed` | playback rate (default 1) |
 | `loop=0` | don't loop (default loops) |
-| `status=0` | hide the status line |
+| `status=0` | hide the status line, controls and notices |
 | `feed` | `live` (`/feed/live`), `capture` (`/feed/capture`) or a record stream URL; default: the server's, see "Which feed a page uses" |
 | `maxtex` | pretend `MAX_TEXTURE_SIZE` is lower (tests atlas downsampling) |
 | `input` | `1` forwards touches to the module, `tap` ignores swipes (see [input.md](input.md)); off by default |

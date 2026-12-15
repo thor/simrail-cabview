@@ -2,38 +2,78 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0c0e0f">
 <title>cab view: screens</title>
+<link rel="stylesheet" href="ui.css">
 <style>
-  html, body { margin: 0; background: #111; color: #ccc; font: 14px system-ui, sans-serif; }
-  header { position: sticky; top: 0; z-index: 1; display: flex; gap: 12px; align-items: center; padding: 10px 16px; background: #1b1b1b; border-bottom: 1px solid #333; }
-  header h1 { flex: 1; margin: 0; font-size: 16px; font-weight: 600; color: #eee; }
-  button { font: inherit; padding: 8px 14px; border-radius: 6px; border: 1px solid #555; background: #2a2a2a; color: #eee; }
-  button.go { background: #2d5d9f; border-color: #3b74c4; }
-  button:disabled { opacity: 0.4; }
-  main { padding: 8px 16px 24px; }
-  h2 { font-size: 13px; font-weight: 600; color: #888; margin: 18px 0 8px; text-transform: uppercase; letter-spacing: 0.05em; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; align-items: start; }
-  .card { position: relative; border: 2px solid #333; border-radius: 8px; background: #000; overflow: hidden; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-  .card.on { border-color: #3b74c4; }
-  .card canvas { display: block; width: 100%; height: auto; background: #000; }
-  .card .info { display: flex; align-items: center; gap: 8px; padding: 6px 8px; background: #1b1b1b; }
-  .card .name { flex: 1; }
-  .card .order { min-width: 20px; height: 20px; border-radius: 50%; border: 1px solid #555; text-align: center; line-height: 20px; font-size: 12px; }
-  .card.on .order { background: #3b74c4; border-color: #3b74c4; color: #fff; }
-  .card .only { font-size: 12px; color: #8ab4f8; text-decoration: none; padding: 2px 4px; }
-  .card .state { position: absolute; left: 8px; top: 6px; font-size: 11px; color: #777; }
-  #status { color: #777; font-size: 12px; }
+  html, body { margin: 0; min-height: 100%; background: var(--page); color: var(--text); }
+  body { display: flex; flex-direction: column; min-height: 100vh; -webkit-tap-highlight-color: transparent; }
+  header { position: sticky; top: 0; z-index: 2; display: flex; gap: 12px; align-items: center;
+    padding: max(10px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 10px max(16px, env(safe-area-inset-left));
+    background: rgba(12, 14, 15, 0.94); border-bottom: 1px solid var(--line); }
+  header h1 { flex: 1; margin: 0; font-size: 18px; font-weight: 650; }
+  main { flex: 1; padding: 4px max(16px, env(safe-area-inset-right)) 24px max(16px, env(safe-area-inset-left)); }
+  .notice.inline { position: static; transform: none; width: auto; max-width: 640px; margin: 16px 0 4px; pointer-events: auto; }
+  #list h2 { font-size: 13px; font-weight: 600; color: var(--muted); margin: 20px 0 10px; text-transform: uppercase; letter-spacing: 0.06em; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr)); gap: 14px; align-items: start; }
+
+  /* A card: live thumbnail, order badge, name, "open alone". */
+  .card { position: relative; border-radius: 12px; background: var(--surface); outline: 1px solid var(--line); outline-offset: -1px;
+    overflow: hidden; cursor: pointer; transition: opacity var(--fade); }
+  .card .thumb { position: relative; background: #000; }
+  .card canvas { display: block; width: 100%; height: auto; }
+  .card .info { display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 2px 2px 2px 14px; }
+  .card .name { flex: 1; font-size: 16px; font-weight: 600; line-height: 1.25; }
+  .card .only { color: var(--muted); }
+  .card .only:hover { color: var(--text); }
+  .card .order { position: absolute; left: 10px; top: 10px; width: 32px; height: 32px; box-sizing: border-box; border-radius: 50%;
+    display: grid; place-items: center; font-size: 17px; font-weight: 700;
+    border: 2px solid rgba(255, 255, 255, 0.55); background: rgba(0, 0, 0, 0.45); }
+  .card .state { position: absolute; inset: 0; display: grid; place-items: center; padding: 12px; text-align: center;
+    color: var(--muted); font-size: 14px; pointer-events: none; }
+  .card .state:empty { display: none; }
+  .card.on { outline: 3px solid var(--accent); outline-offset: -3px; }
+  .card.on .order { background: var(--accent); border-color: var(--accent); color: #04101f; }
+
+  /* Screen state from the picker's data (data-active / data-loaded, or
+     the classes active / inactive): active ones get a mark, inactive and
+     not loaded ones are dimmed but stay selectable. */
+  .card .mark { position: absolute; right: 10px; top: 10px; display: none; align-items: center; gap: 6px; height: 26px; padding: 0 10px;
+    border-radius: 13px; background: rgba(0, 0, 0, 0.6); font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+  .card .mark::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+  .card:is([data-active]:not([data-active="false"], [data-active="0"]), .active) .mark { display: inline-flex; }
+  .card:is([data-active="false"], [data-active="0"], [data-loaded="false"], [data-loaded="0"], .inactive) canvas { opacity: 0.35; filter: grayscale(1); }
+  .card:is([data-active="false"], [data-active="0"], [data-loaded="false"], [data-loaded="0"], .inactive) .name { color: var(--muted); }
+  #list h2[data-active="false"] { opacity: 0.6; }
+  #list h2[data-active="true"]::after { content: "  active"; color: var(--ok); }
+  /* Regions not yet checked against the game: a quiet note under the name. */
+  .card[data-estimate="true"] .name::after { content: "estimated area"; display: block; margin-top: 2px; color: var(--muted); font-size: 12px; font-weight: 400; }
+
+  footer { position: sticky; bottom: 0; z-index: 2; display: flex; gap: 10px; align-items: center;
+    padding: 10px max(16px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+    background: rgba(12, 14, 15, 0.94); border-top: 1px solid var(--line); }
+  footer .hint { flex: 1; color: var(--muted); font-size: 14px; }
+  #go { min-width: 150px; padding: 0 20px; }
+  #status { margin: 28px 0 0; color: #5d656b; font-size: 12px; word-break: break-word; }
+  @media (max-width: 480px) { footer .hint { display: none; } #go { flex: 1; } }
 </style>
 </head>
 <body>
 <header>
-  <h1>Screens</h1>
-  <span id="status"></span>
-  <button id="clear">Clear</button>
-  <button id="go" class="go" disabled>Show</button>
+  <h1>Cab screens</h1>
+  <span id="conn" class="pill" hidden><i class="dot"></i><span class="text">Starting</span></span>
 </header>
-<main id="list"></main>
+<main>
+  <div id="notice" class="notice inline" hidden></div>
+  <div id="list"></div>
+  <p id="status"></p>
+</main>
+<footer>
+  <span id="hint" class="hint"></span>
+  <button id="clear" class="btn">Clear</button>
+  <button id="go" class="btn primary" disabled>Show</button>
+</footer>
 <script type="module" src="picker.mjs"></script>
 </body>
 </html>

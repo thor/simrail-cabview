@@ -15,11 +15,24 @@ import { HttpFileSource } from './files.mjs';
 import { WebGLRenderer } from './renderer.mjs';
 import { attachInput } from './input.mjs';
 import { fixedScale, deviceSize, frameFor } from './fit.mjs';
+import { clientToRegion } from './swipe.mjs';
+import { attachChrome, attachFullscreen, attachWakeLock, feedState, setNotice } from './chrome.mjs';
 
 const q = new URLSearchParams(location.search);
 const scale = fixedScale(q);
 const status = document.getElementById('status');
 const show = text => { status.textContent = text; };
+const notice = document.getElementById('notice');
+// Controls hide once the DMI draws; a tap outside it or a vertical swipe
+// brings them back (web/chrome.mjs).
+const chrome = attachChrome({
+  inside: (cx, cy) => {
+    const d = window.cabview?.lastDraw;
+    return !!(d && clientToRegion(document.getElementById('screen'), [...d.displayPos, ...d.displaySize], cx, cy));
+  },
+});
+attachFullscreen(document.getElementById('fs'));
+attachWakeLock(document.getElementById('wake'));
 
 async function load(name, opts) {
   const files = new HttpFileSource(name);
@@ -46,6 +59,7 @@ async function main() {
   const size = deviceSize(canvas, render);
 
   show('loading evc + dmi...');
+  setNotice(notice, feedState({ name: 'evc + dmi' }));
   const clock = new ManualClock(), bus = new Bus();
   const evc = await load('evc', { clock, bus });
   const dmi = await load('dmi', {
@@ -81,10 +95,11 @@ async function main() {
   const tick = now => {
     step(clock, screens, Math.min(Math.max(0, now - last), 250), { beforeFrame: () => { runSim(); input.flush(); } });
     last = now;
+    if (frames && !notice.hidden) { setNotice(notice, { state: 'replay' }); chrome.pin(false); }
     show(`evc + dmi | ${(clock.now() / 1000).toFixed(0)} s | frames ${frames} | touches ${input.delivered}` + (renderer.error ? ` | ${renderer.error}` : ''));
     requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
 }
 
-main().catch(e => { console.error(e); show(`error: ${e.message}`); });
+main().catch(e => { console.error(e); show(`error: ${e.message}`); setNotice(notice, feedState({ loadError: e, name: 'ETCS sandbox' })); });

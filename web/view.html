@@ -2,32 +2,52 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
 <title>cab view</title>
+<link rel="stylesheet" href="ui.css">
 <style>
-  html, body { margin: 0; height: 100%; background: #000; color: #aaa; font: 12px system-ui, sans-serif; overflow: hidden;
-    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; }
   #stage { position: fixed; inset: 0; }
   #stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: none; }
   #stage canvas.on { display: block; }
   #stage.snap canvas { transition: transform 0.15s ease-out; }
-  #status { position: fixed; left: 4px; bottom: 2px; opacity: 0.7; pointer-events: none; }
-  #dots { position: fixed; left: 0; right: 0; bottom: 6px; text-align: center; pointer-events: none; }
-  #dots span { display: inline-block; width: 8px; height: 8px; margin: 0 4px; border-radius: 50%; background: #555; }
-  #dots span.on { background: #ddd; }
-  #label { position: fixed; left: 0; right: 0; top: 8px; text-align: center; font-size: 16px; color: #ddd;
-    pointer-events: none; transition: opacity 0.6s; opacity: 0; }
-  #label.show { opacity: 0.85; transition: none; }
-  #back { position: fixed; left: 6px; top: 4px; color: #888; text-decoration: none; font-size: 14px; opacity: 0.5; }
-  body.clean #status, body.clean #back { display: none; }
+  @media (prefers-reduced-motion: reduce) { #stage.snap canvas { transition: none; } }
+  /* Page dots and the swipe hints show with the controls, and briefly
+     after a screen switch (body.peek). */
+  #dots { position: fixed; left: 0; right: 0; bottom: max(10px, env(safe-area-inset-bottom)); z-index: 2; display: flex; justify-content: center; gap: 10px;
+    pointer-events: none; opacity: 0; transition: opacity var(--fade); }
+  #dots span { width: 8px; height: 8px; border-radius: 50%; background: rgba(255, 255, 255, 0.3); }
+  #dots span.on { background: var(--text); }
+  .hint { position: fixed; top: 50%; z-index: 2; margin-top: -16px; color: rgba(255, 255, 255, 0.45); pointer-events: none; opacity: 0; transition: opacity var(--fade); }
+  .hint.prev { left: 4px; } .hint.next { right: 4px; }
+  body[data-chrome="shown"] #dots, body.peek #dots, body[data-chrome="shown"] .hint { opacity: 1; }
+  body.single .hint { display: none; }
+  #label { position: fixed; left: 50%; top: max(72px, calc(env(safe-area-inset-top) + 64px)); z-index: 2; transform: translateX(-50%); padding: 10px 18px; border-radius: 12px;
+    background: rgba(12, 14, 15, 0.85); color: var(--text); font-size: 20px; font-weight: 600; white-space: nowrap;
+    pointer-events: none; opacity: 0; transition: opacity 0.6s; }
+  #label.show { opacity: 1; transition: none; }
+  @media (prefers-reduced-motion: reduce) { #label { transition: none; } }
+  .chrome .bottom { padding-bottom: max(26px, env(safe-area-inset-bottom)); }
 </style>
 </head>
-<body>
+<body class="screen-page">
 <div id="stage"></div>
+<div id="chrome" class="chrome">
+  <div class="bar top">
+    <a id="back" class="btn icon-only chrome-ui" href="picker.html" aria-label="Screens" title="Screens"><span data-icon="grid"></span></a>
+    <span id="title" class="title"></span>
+    <span class="spacer"></span>
+    <span id="conn" class="pill"><i class="dot"></i><span class="text">Starting</span></span>
+    <button id="wake" class="btn icon-only chrome-ui" aria-label="Keep screen on"></button>
+    <button id="fs" class="btn icon-only chrome-ui" aria-label="Fullscreen"></button>
+  </div>
+  <div class="bar bottom"><div id="status" class="status">starting...</div></div>
+</div>
+<span class="hint prev" data-icon="back"></span>
+<span class="hint next" data-icon="next"></span>
 <div id="dots"></div>
 <div id="label"></div>
-<a id="back" href="picker.html">&#9776; screens</a>
-<div id="status">starting...</div>
+<div id="notice" class="notice" hidden></div>
 <script>if (new URLSearchParams(location.search).get('status') === '0') document.body.classList.add('clean');</script>
 <script type="module" src="view.mjs"></script>
 </body>
