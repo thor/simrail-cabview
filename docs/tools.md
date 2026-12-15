@@ -10,6 +10,34 @@ Module files are read from `res/` (cab screens) or `etcs/` first (dmi, evc);
 the game install is never written to. `npm install` provides `wabt` for the
 module-rewriting tools.
 
+## mise tasks
+
+Short wrappers over the tools below: `mise tasks` lists them, `mise run <task>
+--help` shows each one's arguments. They are PowerShell file tasks in
+`mise-tasks/` (a folder is a `:` namespace; `#MISE` / `#USAGE` headers hold
+the description and arguments, read in the script as `$env:usage_<name>`).
+`install` stays in `mise.toml`. A `<session>` is a name in the main checkout's
+`captures\` (found from worktrees too, `tools/capture-path.ps1`) or a path.
+
+| Task | What | Args |
+|---|---|---|
+| `install` | `npm ci` when `package*.json` changed | |
+| `test` | `npm test` | |
+| `serve` | `server/main.mjs` | `[--capture <session>] [--live \| --live-from <session>] [--port 8080] [--lan] [--screens <dir>]` |
+| `capture:check` | `read_tap --summary`, then `check_capture` (its exit code) | `<session> [--block <addr>]` |
+| `decode:text` | `decode_text.mjs` | `<session or traffic.tsv> [regex] [--block] [--full] [--changes]` |
+| `decode:pyscreen` | `decode_pyscreen.mjs` | `<session> [--block] [--field a,b] [--schema] [--last] [--changes]` |
+| `decode:rbc` | `decode_rbc.mjs` | `<session> [--block] [--rbc \| --balise] [--brief] [--only <ids>]` |
+| `probe` | `src/probe.mjs`, env vars as flags (quiet unless `--verbose`) | `<module path or name in screens> [--png build/probe.png] [--png-scale 0.5] [--frames 5] [--frame-ms 50] [--replay <session>] [--replay-n] [--replay-every] [--replay-from] [--replay-block] [--simulate]` |
+| `cohost` | `src/cohost.mjs` | `[--seconds 20] [--out build/cohost] [--png-every-ms 1000] [--sim] [--input] [--drive] [--rbc] [--balise] [--clock] [--verbose]` |
+| `mirror` | `src/mirror.mjs` | `<session> [module] [--block] [--at] [--every-ms] [--from] [--to] [--out build/mirror]` |
+| `memtap:selftest` | `memtap_selftest.ps1` | `[--seconds 15] [--rate 4096] [--overrun-rate 65536]` |
+| `hook:build` | `cargo build --release` and `--examples` in `native/runtime-proxy` | |
+| `hook:test` | after `hook:build`: copies the game's runtime (the `_orig` one if the proxy is installed) and `wasmtime.dll` into `build/hook-harness` with the proxy, runs `harness.exe` there; reads the game install only | `[--plugins <dir>]` (env `SIMRAIL_PLUGINS`) |
+| `hook:install` / `hook:restore` | `swap-runtime.ps1` / `-Restore` (**modifies the game install**; restore is safe to repeat) | `[--proxy <dll>] [--plugins <dir>]` |
+| `hook:client` | `hook_client.mjs`, arguments unchanged | `[regex] [--port] [--raw <file>] [--cmd <command>]... [--once]` |
+| `live`, `live:lan`, `live:restore` (alias `restore`) | `tools/live.ps1` (`-Lan`, `-Restore`); extra arguments go to it: `mise run live -- -Port 8081` | |
+
 ## Hosts (`src/`)
 
 ### `src/probe.mjs <module.wasm>`
