@@ -68,7 +68,8 @@ whole display (`<module>:full`, labelled "<train> whole display"); one with
 `estimate: true` regions gets its estimated screens and then its whole
 display, in case an estimate is off. Before the relay names a module the
 page shows *Waiting for a cab* (*Waiting for the game* while the relay has
-no hook, *Connection lost* without the server) and asks every 2 s. After
+no hook, *Connection lost* without the server, *Reload the cab* when
+`late`: the hook got in after the cab loaded) and asks every 2 s. After
 that it keeps asking every 2 s and, when two answers in a row give another
 set (another train, a cab unloaded, the active cab end's modules changed),
 reloads (dropping `at`), so the guests start on the new train's channels.
@@ -86,7 +87,7 @@ thumbnail from that. **Which modules:** on a live feed it asks
 loaded, active ones first; with a capture feed, a server without `--hook`,
 or nothing known yet (older DLL, no cab), `DEFAULT_MODULES`. It asks again
 every 2 s and reloads when the set of loaded modules changes (another train,
-the first cab). On a live feed with the hook relay the footer's *Current
+the first cab); while `late` its notice says *Reload the cab*. On a live feed with the hook relay the footer's *Current
 train* opens the view without `screens` (above). For styling,
 headings, grids and cards carry `data-module`, with a known list also
 `data-loaded="true"` and `data-active="true|false"` (`false`: idle, e.g.
@@ -289,7 +290,11 @@ and `--hook` exclude each other. Code: `server/hook-stream.mjs`.
   `module`, `env`, `channels` (those of its environment, else the ones the
   channel choice above gives it; `id`, `name`, `active`) and `active` (any
   of them had traffic in the last 5-10 s), active ones first. `known` is
-  false without `--hook`, before a cab, and with an older DLL.
+  false without `--hook`, before a cab, and with an older DLL. `late` is
+  true while nothing is known and the DLL attached after the game had loaded
+  its runtime (hello `hook late`) without seeing a named instance since
+  (`HookRelay.late`; a cab reload clears it): the cab's start-up messages
+  and module names were missed and nothing can replay them.
 - **Unnamed channels:** a channel named before the hook attached comes as
   `?0x<core>`. The relay keeps its history like the others and names it at
   the first message whose sender tag or broadcast_tid target says what it

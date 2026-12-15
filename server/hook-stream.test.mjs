@@ -240,6 +240,18 @@ test('instances: module and environment per instance, loaded list active first, 
   assert.equal(ids(pickChannels(r.channels, '36wed', undefined, clock.t, r.envsOf('36wed'))), '5,6');
 });
 
+test('late: set by the hello `hook late`, kept by instances made before the hook, cleared by a named one', () => {
+  const r = new HookRelay({ log: () => {} });
+  r.add(inst(0, 'hook'));
+  assert.equal(r.late, false);
+  r.add(inst(0, 'hook late'));
+  r.add(inst(1, 'instance ? 0xb'));
+  assert.equal(r.late, true);
+  r.add(inst(1, '', 2));
+  r.add(inst(2, 'instance 36wed 0xc')); // cab reloaded
+  assert.equal(r.late, false);
+});
+
 test('hook stream: switches when its channel goes quiet and another is busy, not before', async () => {
   const { r, clock } = clocked();
   r.add(send(2, 7, [SRC, 1], DIS, 'x'));
