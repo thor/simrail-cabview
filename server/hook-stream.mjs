@@ -85,23 +85,45 @@ export function pickChannels(channels, module, block) {
 // isn't running), and per channel: name, seq (open order), raw send records:
 // `head` (the first headBytes, like memtap's prologue: schema, join burst)
 // and `tail` (the last tailBytes). Channel ids belong to one connection: a
-// reconnect starts from the DLL's snapshot again.
+// reconnect starts from the DLL's snapshot again. `resolve()`, if given,
+// picks { host, port } anew for every attempt (the game may restart on
+// another port). Connected means the peer's first bytes were SRTP records
+// (the DLL greets with one); anything else is dropped after `verify` ms.
 export class HookRelay {
   channels = new Map();
   connected = false;
   #seq = 0;
   #subs = new Set();
   #socket;
+  #rejected;
 
-  constructor({ host = '127.0.0.1', port = 8765, retry = 2000, headBytes = 256 << 10, tailBytes = 32 << 20, log = console.log } = {}) {
-    Object.assign(this, { host, port, retry, headBytes, tailBytes, log });
+  constructor({ host = '127.0.0.1', port = 8765, resolve, retry = 2000, verify = 5000, headBytes = 256 << 10, tailBytes = 32 << 20, log = console.log } = {}) {
+    Object.assign(this, { host, port, resolve, retry, verify, headBytes, tailBytes, log });
   }
 
   start() {
+    if (this.resolve) Object.assign(this, this.resolve());
     const parser = new TapStreamParser();
+    const at = `${this.host}:${this.port}`;
     const s = this.#socket = connect(this.port, this.host);
-    s.on('connect', () => { this.connected = true; this.log(`hook: connected to ${this.host}:${this.port}`); });
-    s.on('data', chunk => { for (const r of parser.push(chunk)) this.add(r); });
+    const reject = why => {
+      if (this.#rejected !== at) this.log(`hook: ${at} is not the hook (${why}); retrying`);
+      this.#rejected = at;
+      s.destroy();
+    };
+    s.on('connect', () => s.setTimeout(this.verify, () => reject('no records')));
+    s.on('data', chunk => {
+      const recs = parser.push(chunk);
+      if (!this.connected) {
+        if (parser.skipped) return reject('not SRTP');
+        if (!recs.length) return;
+        this.connected = true;
+        this.#rejected = undefined;
+        s.setTimeout(0);
+        this.log(`hook: connected to ${at}`);
+      }
+      for (const r of recs) this.add(r);
+    });
     s.on('error', () => {});
     s.on('close', () => {
       if (this.connected) this.log('hook: connection closed; waiting for the game');

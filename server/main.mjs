@@ -5,13 +5,15 @@
 // usage: node server/main.mjs [--capture <captures/session>] [--live <captures or session> | --hook [host:port]]
 //        [--inject] [--port 8080] [--lan] [--screens <...\StreamingAssets\screens>]
 //
-// --hook feeds /feed/live from the proxy runtime DLL's stream (default
-// 127.0.0.1:8765) instead of memtap's files; --inject also accepts commands
-// for it on POST /hook/cmd.
+// --hook feeds /feed/live from the proxy runtime DLL's stream instead of
+// memtap's files: without an address, the live hook it published
+// (src/node/hook_discovery.mjs), looked up again on every reconnect;
+// --inject also accepts commands for it on POST /hook/cmd.
 //
 // Binds to 127.0.0.1. --lan binds to all interfaces so a tablet on the same
 // network can open http://<pc-ip>:<port>/ — there is no authentication, so
-// only use it on a trusted network.
+// only use it on a trusted network. A busy --port: the next ones, then any
+// free port; `listening` (exported) resolves to the port it got.
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -23,11 +25,12 @@ import { GameAssets } from './assets.mjs';
 import { captureReplayStream, writeTapStream } from './capture-stream.mjs';
 import { liveSession, liveBlocks, pickLiveBlock, liveTapStream } from './live-stream.mjs';
 import { HookRelay, pickChannels, hookTapStream } from './hook-stream.mjs';
+import { findHook, preferredHookPort, listenFrom } from '../src/node/hook_discovery.mjs';
 
-// `--hook` without a value means the default address.
+// `--hook` without a value: find the hook.
 const argv = process.argv.slice(2);
 const hookAt = argv.indexOf('--hook');
-if (hookAt >= 0 && (!argv[hookAt + 1] || argv[hookAt + 1].startsWith('--'))) argv.splice(hookAt + 1, 0, '127.0.0.1:8765');
+if (hookAt >= 0 && (!argv[hookAt + 1] || argv[hookAt + 1].startsWith('--'))) argv.splice(hookAt + 1, 0, 'auto');
 const { values: args } = parseArgs({
   args: argv,
   options: {
@@ -41,7 +44,8 @@ const { values: args } = parseArgs({
   },
 });
 if (args.live && args.hook) throw new Error('--live and --hook both feed /feed/live: give one');
-const relay = args.hook && new HookRelay({ host: args.hook.split(':')[0], port: Number(args.hook.split(':')[1] ?? 8765) }).start();
+const relay = args.hook && new HookRelay(args.hook === 'auto' ? { resolve: findHook }
+  : { host: args.hook.split(':')[0], port: Number(args.hook.split(':')[1] ?? preferredHookPort()) }).start();
 const live = args.live || args.hook;
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -90,9 +94,9 @@ async function handle(req, res) {
     const pick = relay.connected && pickChannels(relay.channels, module, block);
     if (path.endsWith('/blocks')) {
       const channels = [...relay.channels.values()].map(({ id, name, seq, count, headBytes, tailBytes }) => ({ id, name, seq, count, bytes: headBytes + tailBytes }));
-      return send(res, 200, JSON.stringify({ hook: args.hook, connected: relay.connected, pick: pick ? [...pick.socks.keys()].join(',') : null, channels }), 'application/json');
+      return send(res, 200, JSON.stringify({ hook: `${relay.host}:${relay.port}`, connected: relay.connected, pick: pick ? [...pick.socks.keys()].join(',') : null, channels }), 'application/json');
     }
-    if (!pick) return send(res, 404, relay.connected ? `waiting for game: no channel for ${module} yet` : `waiting for game: hook ${args.hook} not reachable`);
+    if (!pick) return send(res, 404, relay.connected ? `waiting for game: no channel for ${module} yet` : `waiting for game: hook ${relay.host}:${relay.port} not reachable`);
     const ac = new AbortController();
     res.on('close', () => ac.abort());
     return writeTapStream(req, res, hookTapStream(relay, pick, { module, block, signal: ac.signal }));
@@ -162,6 +166,7 @@ const server = createServer((req, res) => {
   });
 });
 const host = args.lan ? '0.0.0.0' : '127.0.0.1';
-server.listen(Number(args.port), host, () => {
-  console.log(`cab view: http://${args.lan ? '<this-pc-ip>' : '127.0.0.1'}:${args.port}/  (screens: ${args.screens}, capture: ${args.capture ?? 'none'}, live: ${args.live ?? (args.hook ? `hook ${args.hook}${args.inject ? ' +inject' : ''}` : 'none')}, default feed: ${DEFAULT_FEED})`);
+export const listening = listenFrom(server, Number(args.port), host).then(port => {
+  console.log(`cab view: http://${args.lan ? '<this-pc-ip>' : '127.0.0.1'}:${port}/  (screens: ${args.screens}, capture: ${args.capture ?? 'none'}, live: ${args.live ?? (args.hook ? `hook ${args.hook}${args.inject ? ' +inject' : ''}` : 'none')}, default feed: ${DEFAULT_FEED})`);
+  return port;
 });

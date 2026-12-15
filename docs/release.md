@@ -29,7 +29,7 @@ and no second toolchain for the launcher.
 
 | Command | Does |
 |---|---|
-| (double-click, no args) | find SimRail, serve (`--hook`), open `http://127.0.0.1:8080/`, then inject into every SimRail run (`injectLoop()` in `release/hook.mjs`: `simrail-hook.exe inject --wait`, wait for the game to exit, repeat); skipped when the hook is installed as a file |
+| (double-click, no args) | find SimRail, serve (`--hook`), open `http://127.0.0.1:8080/` (or the port the server got if 8080 is busy: `listening` from `server/main.mjs`), then inject into every SimRail run (`injectLoop()` in `release/hook.mjs`: `simrail-hook.exe inject --wait`, wait for the game to exit, repeat); skipped when the hook is installed as a file |
 | `install` / `uninstall` | alternative: swap the DLL in as a file / put the original back (as `tools/swap-runtime.ps1`); refused while SimRail runs |
 | `serve [args]` | `server/main.mjs` with `--screens <install>\SimRail_Data\StreamingAssets\screens` and, without `--hook`/`--live`/`--capture`, `--hook` added; every other arg passes through (`--lan`, `--port`, `--inject`) |
 | `--version` | the package version |

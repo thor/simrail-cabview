@@ -166,12 +166,20 @@ node server/main.mjs --live captures               # follows the newest session
 
 ### From the proxy DLL (`--hook`)
 
-`node server/main.mjs --hook [host:port] [--inject]` (default
-`127.0.0.1:8765`) feeds `/feed/live` from the proxy runtime DLL's stream
+`node server/main.mjs --hook [host:port] [--inject]` feeds `/feed/live`
+from the proxy runtime DLL's stream
 ([bus-hook.md](bus-hook.md)) instead of memtap's files: no instrumented
 module, no memtap. Pages are unchanged (`feed=live`, the default). `--live`
 and `--hook` exclude each other. Code: `server/hook-stream.mjs`.
 
+- **Address:** `--hook host:port` is used as given. Without one, every
+  connection attempt looks up the port the DLL published
+  (`findHook()`, [bus-hook.md](bus-hook.md#stream-and-commands)), so a
+  restarted game on another port is followed; with none published, the
+  preferred port (`SIMRAIL_HOOK_PORT`, 8765). A listener whose first bytes
+  aren't SRTP records, or that sends nothing for 5 s, is dropped and
+  retried (logged once per address). `/feed/live/blocks` shows the current
+  address in `hook`.
 - **Connection:** the relay connects at start and retries every 2 s while
   the DLL isn't up (game not started) and after it goes away; until then
   `/feed/live` answers 404 `waiting for game: ...`, which the page shows in
@@ -227,6 +235,10 @@ and `--hook` exclude each other. Code: `server/hook-stream.mjs`.
   ```
 
   and the relay against the real DLL in the offline harness (bus-hook.md).
+  Port choice (2026-12-15, harness, proxy and injected mode): with a silent
+  listener on the preferred port 18765 the DLL took 18766 and published
+  it; `--hook` rejected 18765 ("no records"), found 18766, followed the
+  second harness run (new pid) and deleted the dead one's file.
 - **Not solved:** several instances of one module are told apart only by
   channel id and index (`block`), the DLL doesn't say which instance owns
   which channel; two pyscreen screens on one `pyscreen` channel would both
@@ -234,7 +246,10 @@ and `--hook` exclude each other. Code: `server/hook-stream.mjs`.
 
 ## Network and safety
 
-The server binds to **127.0.0.1**. `--lan` binds to all interfaces so a
+`--port` (8080) is a preference: if it is taken the server tries the next 9,
+then any free port, and prints the URL it got (`listening`, exported by
+`server/main.mjs`, resolves to that port; release/cli.mjs prints and opens
+it). The server binds to **127.0.0.1**. `--lan` binds to all interfaces so a
 tablet on the same network can open `http://<pc-ip>:<port>/`; there is no
 authentication, so use it only on a trusted network. Windows Firewall allow
 rules are per node.exe path; if the tablet can't connect, allow the port on the

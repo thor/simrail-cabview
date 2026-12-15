@@ -13,7 +13,8 @@ Files (keep them together in one folder)
 Start
   1. Unzip into one folder.
   2. Double-click simrail-cabview.exe. It finds SimRail in your Steam
-     libraries, starts the server and opens http://127.0.0.1:8080/.
+     libraries, starts the server and opens http://127.0.0.1:8080/ (if that
+     port is busy, another one: the window shows the address).
   3. Start SimRail (or have it running) and load a cab. The hook attaches to
      SimRail whenever it runs; no game file is changed.
   4. Leave the window open while you use it; close it to stop.
