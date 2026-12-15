@@ -67,7 +67,7 @@ E. **One tap for every display, with injection: proxy
    send functions would see all traffic of all modules (no per-module
    instrumentation, no memtap) and inject through the bus exports and
    `Instance_injectInput`. First step: a forward-only proxy that loads in
-   single player and logs `BusNamespace_add` channel names; then the router
+   the game and logs `BusNamespace_add` channel names; then the router
    hooks; then the relay reading its stream. Would replace items C, D's
    memtap side, 6 and 10's DMI part.
 
