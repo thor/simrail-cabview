@@ -62,7 +62,51 @@ backlog.
   fully interactive evc + dmi page (`web/cohost.html`); see
   [input.md](input.md).
 
+## Hook, relay and release (2026-12-15)
+
+- **Research: one tap for every display**: the runtime DLL's exports carry
+  only Unity's side of the bus; all traffic meets in three router-core send
+  functions (RVAs 0x18460 / 0x18b20 / 0x18ea0). Inventory of all 11 screen
+  modules (trains, channels, sheet sizes, regions) in
+  [bus-hook.md](bus-hook.md); summary in the README and
+  [status.md](status.md).
+- **Hook DLL** (`native/runtime-proxy`, Rust, no crates): pass-through for
+  every export, detours on the three cores, a localhost stream of SRTP
+  records and commands (`join`, `send`, `leave`, `input`). Offline harness
+  drives the real runtime's bus without the game.
+- **No game file replaced**: `simrail-hook.exe inject [--wait]` loads the DLL
+  into the running SimRail; it hooks the runtime when it loads
+  (`LdrRegisterDllNotification`), so channels created at once keep their
+  names. Proxy (file) mode stays as the alternative
+  (`tools/swap-runtime.ps1`). Other routes (a DLL planted beside
+  `SimRail.exe`, Unity/SimRail plugin folders) in
+  [bus-hook.md](bus-hook.md).
+- **Browser view from the hook**: `server/main.mjs --hook` translates the one
+  stream into each module's received records; picks the busiest channel,
+  pairs `io` by environment, names unnamed channels by their tags;
+  `/hook/cmd` (with `--inject`); `tools/fake_hook.mjs` replays a capture as
+  hook traffic ([browser-view.md](browser-view.md)).
+- **Dynamic ports**: the DLL tries 8765..8774 then any port, publishes it in
+  `%TEMP%\simrail-hook-<pid>.json` and sends a hello record; `--hook` finds
+  it (preferring `SimRail.exe`) and drops non-hook listeners; the HTTP port
+  falls back the same way. Found when a stray test process held 8765 in the
+  first in-game run.
+- **First working in-game run** (Impuls 2, injected): main display and DMI
+  live in the browser with no pinning; details in
+  [bus-hook.md](bus-hook.md#in-the-game).
+- **Release 0.1.0** (first, experimental): `simrail-cabview.exe` (Node SEA:
+  serve, inject into every SimRail run, open the browser; `install` /
+  `uninstall` as the file alternative), the Windows zip on GitHub Releases,
+  release-please and CI ([release.md](release.md)).
+- **Starting SimRail for tests**: no launch option picks a scenario or train
+  (only `-skipsplashscreen` and `-scene`); the fastest path is the
+  "Vehicles tests" tutorial ([game-launch.md](game-launch.md)).
+
 ## Tooling
 
 - **Capture check and unit tests**: `tools/check_capture.mjs` and `npm test`
-  (`node --test src/ web/ server/`).
+  (`node --test src/ web/ server/ release/`).
+- **mise file tasks** (`mise-tasks/`, `#USAGE` arguments): `test`, `serve`,
+  `capture:check`, `decode:*`, `probe`, `cohost`, `mirror`,
+  `memtap:selftest`, `hook:*`, `live*`; list with `mise tasks`
+  ([tools.md](tools.md)).
