@@ -16,7 +16,7 @@ import { step } from '../src/host/loop.mjs';
 import { WebGLRenderer } from './renderer.mjs';
 import { startGuest, guestStatus } from './guest.mjs';
 import { serverFeeds, isLiveFeed } from './feed.mjs';
-import { gameTap, sendGameTap } from './input.mjs';
+import { gameTap, sendGameTap, tapPoint, flushInput, PRESS, RELEASE } from './input.mjs';
 import { DEFAULT_MODULE, feedUrlFor, parseSelection, selectionText, followTrain, trainScreens, fetchLoaded } from './screens.mjs';
 import { hydrateIcons } from './icons.mjs';
 import { attachGestures, clientToRegion } from './swipe.mjs';
@@ -83,7 +83,7 @@ for (const name of new Set(selection.map(s => s.module))) {
   stage.append(canvas);
   const renderer = new WebGLRenderer(canvas, { maxTexture: Number(q.get('maxtex') ?? Infinity) });
   canvas.addEventListener('webglcontextrestored', () => location.reload());
-  const m = { canvas, renderer, guest: null, lastDraw: null, error: null };
+  const m = { canvas, renderer, guest: null, lastDraw: null, error: null, input: [] };
   m.size = deviceSize(canvas, () => render(m));
   modules.set(name, m);
 }
@@ -128,7 +128,8 @@ function select(i) {
 // Swipes and arrow keys navigate locally and never reach the module. A tap
 // is reported to cabview.onTap(x, y, screen) in display coordinates of the
 // screen's module (y down); with --inject, a live DMI's taps also go to the
-// game's DMI. The page's own module gets no input (ui.input).
+// game's DMI and, the same tap, to the page's DMI (ui.input); otherwise the
+// page's module gets no input.
 const shown = () => modules.get(current().module).canvas;
 // Display coordinates of a client point on the shown screen, null outside it.
 const regionPoint = (cx, cy) => {
@@ -170,6 +171,10 @@ window.cabview = {
     const m = modules.get(s.module);
     if (server.inject && GAME_INPUT.has(s.module) && m.live && m.lastDraw) {
       sendGameTap(gameTap(s.module, x, y, m.lastDraw)).catch(e => console.warn(`tap into the game: ${e.message}`));
+      // The same tap on the page's module, so its own UI state (keypad
+      // digits, menus) follows; its bus sends go nowhere (local Bus).
+      const [mx, my] = tapPoint(x, y, m.lastDraw);
+      m.input.push([PRESS, mx, my], [RELEASE, mx, my]);
     }
   },
 };
@@ -189,7 +194,9 @@ let last = performance.now();
 const tick = now => {
   const guests = [...modules.values()].filter(m => m.guest).map(m => m.guest);
   // Clamped: after a hidden tab, don't replay every periodic timer tick.
-  step(clock, guests.map(g => g.screen), Math.min(Math.max(0, now - last), 250));
+  step(clock, guests.map(g => g.screen), Math.min(Math.max(0, now - last), 250), {
+    beforeFrame: () => { for (const m of modules.values()) if (m.guest && m.input.length) flushInput(m.input, m.guest.screen); },
+  });
   for (const g of guests) g.stepped();
   last = now;
   const m = modules.get(current().module), g = m.guest;

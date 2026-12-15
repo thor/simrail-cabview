@@ -329,13 +329,14 @@ and `--hook` exclude each other. Code: `server/hook-stream.mjs`.
   then reconnects to the new pick. A channel with traffic is never left, so
   two busy ones don't flap.
 - **Commands:** `POST /hook/cmd` with `--inject`: the body is one or more
-  command lines (`join`, `send`, `leave`, `input`, bus-hook.md), forwarded
-  to the DLL as they are. Only from this computer unless `--lan`; the
+  command lines (`join`, `send`, `leave`, `input`, `tap`, bus-hook.md),
+  forwarded to the DLL as they are and logged (`hook cmd: ...`, one line
+  per POST). Only from this computer unless `--lan`; the
   request needs an `X-Cabview` header (a cross-site page can't send one
   without a preflight, which the server doesn't answer). 202 queued, 400
   not a command, 403 not allowed, 503 not connected. `/feed/default` says
-  `inject: true` then, and the view sends taps on a live DMI as `input dmi`
-  press and release (input.md "Into the game").
+  `inject: true` then, and the view sends taps on a live DMI as `tap dmi x
+  y` and gives the page's DMI the same tap (input.md "Into the game").
 
   ```powershell
   curl.exe -X POST -H "X-Cabview: 1" --data-binary "send evc_dmi EVC_ 6869" http://127.0.0.1:8080/hook/cmd
