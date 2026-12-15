@@ -87,6 +87,7 @@ row for each new doc.
 | Browser view | `node server/main.mjs --capture <session>` |
 | Live in the game: instrument + swap + relay + memtap, restore at the end | `mise run live` / `live:lan`; `mise run live:restore` |
 | Is a capture block trustworthy? | `tools/check_capture.mjs` |
+| Proxy runtime DLL: tap all bus traffic + inject (build `native/runtime-proxy`, offline `harness`, install `tools/swap-runtime.ps1`, client `tools/hook_client.mjs`) | [docs/bus-hook.md](docs/bus-hook.md) |
 | Unit tests | `npm test` (`node --test src/ web/ server/`) |
 
 Game modules come from `SIMRAIL_SCREENS` (default

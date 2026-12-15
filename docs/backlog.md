@@ -62,14 +62,13 @@ D. **Find why the 36wed (Impuls 2) display stops getting records for minutes
    fields changed), and what the cab was doing then. The live view freezes
    during these gaps.
 E. **One tap for every display, with injection: proxy
-   `libsimrailwasmruntime.dll`** ([bus-hook.md](bus-hook.md)). Researched,
-   not built. A proxy with forwarded exports plus hooks on the router's three
-   send functions would see all traffic of all modules (no per-module
-   instrumentation, no memtap) and inject through the bus exports and
-   `Instance_injectInput`. First step: a forward-only proxy that loads in
-   the game and logs `BusNamespace_add` channel names; then the router
-   hooks; then the relay reading its stream. Would replace items C, D's
-   memtap side, 6 and 10's DMI part.
+   `libsimrailwasmruntime.dll`** ([bus-hook.md](bus-hook.md)). Built and
+   verified offline (`native/runtime-proxy`, its harness drives the real bus);
+   not yet run in the game. Next: install with `tools/swap-runtime.ps1`, load
+   a cab, check the log and `tools/hook_client.mjs` (channel names, module
+   traffic, an injected message, `input` on a real instance); then the relay
+   reading its stream. Would replace items C, D's memtap side, 6 and 10's DMI
+   part.
 
 ## Next steps
 

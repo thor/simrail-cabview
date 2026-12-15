@@ -1,10 +1,16 @@
 # Tapping and injecting bus traffic in the running game
 
-Research (2026-12-15) on how to see everything going to and from every cab
-screen while SimRail runs, inject our own messages, and let a user pick any
-display. Nothing here is built yet; see [backlog.md](backlog.md) item E.
-Status of each claim: **verified** = rerun by us; **RE** = read from the
-disassembly (capstone), not yet tried in the game.
+How to see everything going to and from every cab screen while SimRail runs,
+inject our own messages, and let a user pick any display. Research
+(2026-12-15), then built as `native/runtime-proxy` (see "The proxy DLL"
+below); not yet run in the game, see [backlog.md](backlog.md) item E.
+Status of each claim: **verified** = rerun by us (offline harness against the
+real runtime); **RE** = read from the disassembly (capstone), not yet tried in
+the game.
+
+Tap and inject work in any session, multiplayer included: they only mirror
+and drive the cab's own displays, the same inputs the driver could make in
+the cab.
 
 ## Options compared
 
@@ -14,7 +20,7 @@ disassembly (capstone), not yet tried in the game.
 | Per-module work | instrument + swap each module | none: one file covers all modules |
 | Inject | per module, through an inbox ring written with `WriteProcessMemory` | as a new bus participant via the DLL's own exports, plus `Instance_injectInput` for touch |
 | Survives game updates | needs debug names in the wasm (present today) | internal router addresses move; find them from the exports at runtime |
-| Language | WAT (in `instrument.mjs`) + C# (MemTap) | C++ (MinHook) |
+| Language | WAT (in `instrument.mjs`) + C# (MemTap) | Rust, no crates (own 19-byte detour) |
 | Effort (estimate) | 3-4 days | 3-5 days, plus ~0.5 day to map sender ids to `{tag, index}` |
 
 **Recommendation: the proxy DLL.** One swapped file taps every display of any
@@ -23,7 +29,7 @@ official injection path (the same exports Unity uses). It answers "select
 all and any displays" directly: the DLL knows every channel by name
 (`BusNamespace_add`) and every module instance (`instantiate`). The
 instrumented-module route stays as the fallback, and memtap stays the
-read-only route for multiplayer sessions.
+read-only route that needs no game file swapped.
 
 ## The runtime DLL (RE, export list verified)
 
@@ -42,11 +48,27 @@ read-only route for multiplayer sessions.
   (`ExecutionEngine_*`, `ExecutionEnvironment_instantiate/run/setTimeScale`,
   `Instance_*` incl. `injectInput`, `requestFrame`, `getSurface`), renderers
   (DX11/DX12/Unity), audio, `OverlayFilesystem_*`, `InstanceOptions_*`.
-- Signatures (x64): `BusSocket_broadcast(sock, data, len)`,
-  `broadcastTid(sock, u32 tag, data, len)`, `sendTo(sock, u32 index, data, len)`,
-  `BusRouter_createSocket(router, u32 tag) -> sock`,
-  `BusNamespace_add(ns, name_ptr, name_len, router)` (one router per channel,
-  registered by name), `BusSocket_receive(sock, fn, ?, ctx)`.
+- Signatures (x64; **verified** = called by the harness): `ExecutionEnvironment__new() -> env`,
+  `createBus(env) -> router`, `createBusNamespace(env) -> ns`,
+  `BusNamespace_add(ns, name_ptr, name_len, router)` (one router per
+  channel, registered by name), `BusRouter_createSocket(router, u32 tag) -> sock`,
+  `BusSocket_broadcast(sock, data, len)`, `broadcastTid(sock, u32 tag, data, len)`,
+  `sendTo(sock, u32 index, data, len)`, `BusSocket__destroy(sock)` (others
+  see a leave), `ExecutionEnvironment_run(env) -> u64`: all **verified**.
+  `BusSocket_receive(sock, on_event, on_other, ctx)` (**verified**):
+  `on_event(ctx, u32 kind, u32 tag, u32 index, data, len)`, kind 1 join, 2
+  leave, 3 message; it hands over **at most one** queued event per call and
+  per `run()` (a second call in the same frame delivers nothing; with nothing
+  queued it leaves a waiter that a later event completes). A socket sees a
+  join for every peer already on the channel. `on_other(ctx)` was never
+  called. RE only: `instantiate(env, module, exports, options, ns?) -> instance`
+  (five handles; the first two share a context, the last two belong to
+  `env`), `Instance_injectInput(inst, u32 type, f32 x, f32 y)`,
+  `Instance__destroy(inst)`, `BusRouter__destroy(router)`.
+- Handles are `{ctx, refcount, object}`: a router handle's `+0x10` is the
+  router core (**verified**: it is the router the send hooks get); a socket
+  object's `+0x08` is its router core and `+0x18` its peer, `u64` tag (low)
+  and index (high), the same layout as the SRTP `peer` field.
 - **Module traffic does not pass the exports.** A module's `socket_send_to`
   import (handler at RVA 0x34940, found from the `"socket_send_to"` string)
   bounds-checks the guest pointer, looks the socket up in a hash map and makes
@@ -56,34 +78,115 @@ read-only route for multiplayer sessions.
   -> 0x19c90). Both end in three router-core functions: **0x18460**
   (broadcast), **0x18b20** (broadcastTid), **0x18ea0** (sendTo). Each message
   has exactly one send, so hooking these three taps everything.
-  RVAs are for the current build; locate them at runtime by following the
-  call chain from the exports.
+  Core signatures: `broadcast(router, u64 sender, span*)`,
+  `broadcastTid(router, u64 sender, u32 tag, span*)`,
+  `sendTo(router, u64 sender, u32 index, span*)`, `span = {data, len}`,
+  sender = the socket's peer (**verified** for Unity-side sockets; module
+  sockets take the same wrappers, RE).
 
-## Design sketch (proxy DLL)
+## The proxy DLL (`native/runtime-proxy`)
 
-- Rename the original to `libsimrailwasmruntime.orig.dll`, forward all
-  exports; install and restore like `swap-module.ps1` (single player while
-  injecting; always restore).
-- Intercept `createBus`/`BusNamespace_add` (channel name -> router),
-  `createSocket` (Unity's tags), `instantiate` (instance handles, for
-  `Instance_injectInput`).
-- MinHook the three router-core functions; log
-  `{t_ms, channel, sender, op, tag|index, bytes}`. Mapping the sender to
-  `{tag, index}` needs a little more RE of the router, or watching joins.
-- Inject: `BusRouter_createSocket(router, ourTag)` then the exported
-  `sendTo`/`broadcast`/`broadcastTid`; touch via `Instance_injectInput`.
-  Queue commands and drain them in a hooked `ExecutionEnvironment_run`, so
-  they run on the game thread (the send path takes a mutex and a TLS
-  context).
-- IPC: localhost TCP or a named pipe from the DLL, streaming SRTP-shaped
-  records (`src/tap.mjs`, plus the channel name) and taking
-  `join(channel, tag)`, `send(channel, index|tag|all, bytes)`,
-  `input(instance, type, x, y)`. The relay (`server/live-stream.mjs`) reads
-  this instead of memtap files; the browser view is unchanged.
-- Fallback if the router hooks prove brittle: a proxy `wasmtime.dll`
-  wrapping `wasmtime_linker_define_func_unchecked` for the socket imports
-  (all modules, but misses Unity's own sends and injection is awkward).
+Rust, no crates. Build: `cargo build --release` in `native/runtime-proxy`
+(MSVC toolchain; `link.exe` must be reachable, e.g. from the VS Build Tools
+dev shell). Output `target/release/libsimrailwasmruntime.dll`.
 
+- **Pass-through.** The original is renamed `libsimrailwasmruntime_orig.dll`
+  (an underscore: `link.exe` 14.4x rejects `name=dll.name` forwarders, and a
+  dotted name would break forwarder parsing anyway). Every export in
+  `exports.txt` (`python -I tools/pe_exports.py`, refresh after a game update)
+  is a `jmp [slot]` thunk; `DllMain` loads the original from the proxy's own
+  directory (`LOAD_WITH_ALTERED_SEARCH_PATH`, so its `wasmtime.dll` resolves
+  there too) and fills the slots with `GetProcAddress`. If the original is
+  missing, the proxy fails to load (the game then fails as without the DLL).
+- **Implemented exports** (call the original, then observe; every body is
+  behind `catch_unwind`): `ExecutionEnvironment_createBus` (first call: open
+  the log, install the hooks, start the server), `BusNamespace_add` (channel
+  name -> router core), `BusRouter__destroy` (forget the handle),
+  `BusRouter_createSocket` (log Unity's tag and index),
+  `ExecutionEnvironment_instantiate` / `Instance__destroy` (instance ids for
+  `input`), `ExecutionEnvironment_run` (runs queued commands on the game
+  thread before the original, and empties our sockets' queues).
+- **Router hooks.** From each send export: its first call (the locked
+  dispatch), in that the call into the socket wrapper (`sub rsp,0x38`,
+  `mov rax,[rcx+8]`, `mov rdx,[rcx+0x18]`), in that the call whose target
+  starts with the core prologue (eight pushes + `sub rsp, imm32`). If any
+  step fails or the three cores aren't distinct, the log says so and the
+  proxy stays pass-through. The detour copies those 19 position-independent
+  bytes into a trampoline and patches `jmp [rip]; dq hook`. The hooks are
+  installed on the first `createBus`, before any bus traffic exists.
+- **Log:** `SIMRAIL_HOOK_LOG` or `%TEMP%\simrail-hook.log` (hook RVAs,
+  channels, Unity sockets, instances, clients, command errors).
+
+## Stream and commands
+
+TCP on `127.0.0.1` only, port `SIMRAIL_HOOK_PORT` (default 8765), any number
+of clients. Records are SRTP records (`src/tap.mjs`, `TapStreamParser` reads
+them unchanged), timer = ms since the proxy started:
+
+| kind | sock | peer | data |
+|---|---|---|---|
+| 8 open | channel id | 0 | channel name |
+| 5 send_to, 6 broadcast, 7 broadcast_tid | channel id | sender `{tag, index}` | u32 target (index for 5, tag for 7, 0 for 6), then the payload |
+| 8 / 2 on sock 255 | 255 | instance id | `instance` / empty: instance created / destroyed |
+
+A new client first gets the open records of all channels and the live
+instances. Every message is recorded once, at its send; who receives it
+follows from the target. The game thread never waits for a client: records
+go through a 64k-record queue and are dropped while it is full.
+
+Commands: one per line, queued, run on the game thread in the next `run()`:
+
+| Command | Does |
+|---|---|
+| `join <channel> <tag>` | our socket on that channel (tag: 4 chars or `0x` hex); others see a join |
+| `send <channel> <index\|tag\|all> <hex>` | `sendTo` / `broadcastTid` / `broadcast` from our socket |
+| `leave <channel>` | drop our socket (others see a leave) |
+| `input <instance> <type> <x> <y>` | `Instance_injectInput` |
+
+Errors go to the log. Our sockets' queues are emptied one event per `run()`;
+on a channel that broadcasts faster than that, `leave` when done.
+`tools/hook_client.mjs` prints the stream and sends commands
+([tools.md](tools.md)).
+
+## Install and restore
+
+`tools/swap-runtime.ps1` renames the original to
+`libsimrailwasmruntime_orig.dll` and copies the proxy in;
+`tools/swap-runtime.ps1 -Restore` puts the original back. It refuses while
+SimRail runs (the game holds the DLL). After a game update the file in place
+is a new original, and installing again replaces the old backup with it.
+
+## What is verified (offline, 2026-12-15)
+
+With the real runtime and `wasmtime.dll` copied out of the game
+(`target\release\examples\harness.exe <dir>`):
+
+- The proxy loads from a directory not on the search path; all 89 exports
+  resolve, 82 jump to the original's export, 7 are implemented; export list
+  identical to the original's (`pe_exports.py`).
+- The hook locator finds 0x18460 / 0x18b20 / 0x18ea0 from the exports.
+- A bus driven through the exports: Unity-style sockets `AAAA`, `BBBB` join,
+  broadcast, broadcastTid and sendTo arrive at the receivers as before, and
+  each send shows up once in the stream with the right channel name, sender,
+  target and payload.
+- Commands from a client (`harness` itself and `hook_client.mjs`): `join`,
+  `send` to an index, a tag and `all`, `leave` are seen by the other sockets
+  and in the stream; bad commands are logged, nothing breaks.
+- `swap-runtime.ps1`: install, reinstall, restore (byte-identical original),
+  restore again, on a copy of the Plugins files outside the game.
+
+Not verified, needs the game: module traffic through the hooks (modules call
+the same wrappers, RE), `instantiate` and `input` (instantiating a module
+offline failed at `ExecutionEngine_createModule`, which returned null for the
+raw `dmi.wasm`: the format or engine setup Unity uses is not known), that
+Unity finds the proxy and its `_orig` under its plugin search rules, and the
+detour under the game's threads.
+
+## Fallback if the router hooks prove brittle
+
+A proxy `wasmtime.dll` wrapping `wasmtime_linker_define_func_unchecked` for
+the socket imports (all modules, but misses Unity's own sends and injection
+is awkward).
 ## Fallback: inbox in instrumented modules (RE of our own builds)
 
 `node tools/instrument.mjs` runs unchanged on all 11 modules (verified by the
@@ -120,5 +223,6 @@ ETCS serie keys in `screens/etcs/config.json`: `SimRail/36WEd`, `E186`,
 `F160`, `ED250`, `E6ACTad` (plus `37WEa`, `EN57AL` not in the vehicle list).
 No vehicle asset names the modules directly (bundles are LZ4-compressed), so
 the train mapping above is circumstantial except where a `res/` folder or
-Lua name matches. With the proxy DLL the live mapping comes for free: the
-DLL sees which modules a cab instantiates.
+Lua name matches. The proxy DLL sees every instance a cab creates and every
+channel name; naming the module of an instance would need one more hook
+(`createModule` or `InstanceOptions_setFilePath`), not built.
