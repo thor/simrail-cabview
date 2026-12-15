@@ -138,11 +138,14 @@ export function loadedModules(relay, now = relay.now()) {
 
 // The connection to the DLL, kept up (retries every `retry` ms while the game
 // isn't running), and per channel: name, seq (open order), env, activity, raw
-// send records: `head` (the first headBytes, like memtap's prologue: schema,
-// join burst) and `tail` (the last tailBytes); kept for unnamed channels too
-// until their traffic names them. The DLL's history for a new client (its
-// first sends and current joins per channel, see docs/bus-hook.md) lands in
-// these too, without counting as activity. Channel ids belong to one connection: a
+// records: `heads` (per sending socket, its join and the first headBytes of
+// its sends: schema, start-up commands; dropped at its leave, or, from a DLL
+// without join/leave records, when a new socket with the same tag shows up:
+// the EVC's new socket per cab activation) and `tail` (the rest, the last
+// tailBytes); kept for unnamed channels too until their traffic names them.
+// The DLL's history for a new client (the same per socket, see
+// docs/bus-hook.md) lands in these too, without counting as activity.
+// Channel ids belong to one connection: a
 // reconnect starts from the DLL's snapshot again. `resolve()`, if given,
 // picks { host, port } anew for every attempt (the game may restart on
 // another port). Connected means the peer's first bytes were SRTP records
@@ -153,12 +156,13 @@ export class HookRelay {
   instances = new Map(); // id -> { id, module (undefined: older DLL or unknown), env }
   connected = false;
   replaying = false; // between the DLL's `history` and `live` records
+  members = false; // the DLL sends joins and leaves
   #seq = 0;
   #subs = new Set();
   #socket;
   #rejected;
 
-  constructor({ host = '127.0.0.1', port = 8765, resolve, retry = 2000, verify = 5000, headBytes = 256 << 10, tailBytes = 32 << 20, log = console.log, now = Date.now } = {}) {
+  constructor({ host = '127.0.0.1', port = 8765, resolve, retry = 2000, verify = 5000, headBytes = 128 << 10, tailBytes = 32 << 20, log = console.log, now = Date.now } = {}) {
     Object.assign(this, { host, port, resolve, retry, verify, headBytes, tailBytes, log, now });
   }
 
@@ -188,7 +192,7 @@ export class HookRelay {
     s.on('error', () => {});
     s.on('close', () => {
       if (this.connected) this.log('hook: connection closed; waiting for the game');
-      this.connected = this.replaying = false;
+      this.connected = this.replaying = this.members = false;
       this.channels.clear();
       this.instances.clear();
       for (const f of this.#subs) f(null);
@@ -222,7 +226,7 @@ export class HookRelay {
     if (r.kind === 8) {
       // A new channel, or a new router at a reused id: its history starts over.
       const name = new TextDecoder().decode(r.data);
-      this.channels.set(r.sock, { id: r.sock, name, env: r.peer, seq: ++this.#seq, head: [], headBytes: 0, tail: [], tailBytes: 0, count: 0, last: 0, t0: 0, n: 0, prev: 0 });
+      this.channels.set(r.sock, { id: r.sock, name, env: r.peer, seq: ++this.#seq, heads: new Map(), tail: [], tailBytes: 0, count: 0, last: 0, t0: 0, n: 0, prev: 0 });
     } else {
       const c = this.channels.get(r.sock);
       if (!c) return;
@@ -240,21 +244,47 @@ export class HookRelay {
         if (guess) {
           this.log(`hook: channel ${c.id} ${c.name} is ${guess[0]} (by its tags)`);
           [c.unnamed, c.name] = [c.name, guess[0]];
-          if (!HISTORY_CHANNELS.has(c.name)) Object.assign(c, { head: [], headBytes: 0, tail: [], tailBytes: 0 });
+          if (!HISTORY_CHANNELS.has(c.name)) Object.assign(c, { heads: new Map(), tail: [], tailBytes: 0 });
         }
       }
-      if (HISTORY_CHANNELS.has(c.name) || c.name.startsWith('?')) {
-        if (c.headBytes + r.data.length <= this.headBytes) { c.head.push(r); c.headBytes += r.data.length; } else {
-          c.tail.push(r);
-          c.tailBytes += r.data.length;
-          let drop = 0;
-          while (c.tailBytes > this.tailBytes) c.tailBytes -= c.tail[drop++].data.length;
-          if (drop) c.tail.splice(0, drop);
-        }
-      }
+      if (HISTORY_CHANNELS.has(c.name) || c.name.startsWith('?')) this.#keep(c, r);
     }
     for (const f of this.#subs) f(r);
   }
+
+  #keep(c, r) {
+    // A socket that left (or was replaced) takes its records with it: a late page starts with the current ones.
+    const gone = p => {
+      c.heads.delete(p);
+      c.tail = c.tail.filter(x => x.peer !== p);
+      c.tailBytes = c.tail.reduce((n, x) => n + x.data.length, 0);
+    };
+    if (r.kind === JOINED || r.kind === LEFT) this.members = true;
+    if (r.kind === LEFT) return gone(r.peer);
+    let h = c.heads.get(r.peer);
+    if (!h && (r.kind === JOINED || SENDS.has(r.kind))) {
+      if (!this.members) {
+        const { tag } = peerParts(r.peer);
+        for (const p of c.heads.keys()) if (peerParts(p).tag === tag) gone(p);
+      }
+      c.heads.set(r.peer, h = { recs: [], bytes: 0 });
+    }
+    if (h && h.bytes + r.data.length <= this.headBytes) { h.recs.push(r); h.bytes += r.data.length; return; }
+    c.tail.push(r);
+    c.tailBytes += r.data.length;
+    let drop = 0;
+    while (c.tailBytes > this.tailBytes) c.tailBytes -= c.tail[drop++].data.length;
+    if (drop) c.tail.splice(0, drop);
+  }
+
+  // A channel's kept records: the heads, then the tail (sort by timer).
+  history(id) {
+    const c = this.channels.get(id);
+    return [...[...c.heads.values()].flatMap(h => h.recs), ...c.tail];
+  }
+
+  // Bytes kept for a channel.
+  kept(c) { return [...c.heads.values()].reduce((n, h) => n + h.bytes, c.tailBytes); }
 
   // Environments of the module's instances (for pickChannels).
   envsOf(module) { return new Set([...this.instances.values()].filter(i => i.module === module && i.env).map(i => i.env)); }
@@ -282,7 +312,7 @@ export async function* hookTapStream(relay, pick, { module, block, signal, idle 
   const onAbort = () => { ended = true; wake(); };
   signal?.addEventListener('abort', onAbort);
   try {
-    const raw = [...socks.keys()].flatMap(id => { const c = relay.channels.get(id); return [...c.head, ...c.tail]; })
+    const raw = [...socks.keys()].flatMap(id => relay.history(id))
       .sort((a, b) => (a.timer < b.timer ? -1 : a.timer > b.timer ? 1 : 0));
     const past = raw.flatMap(r => t.push(r));
     const lastSnapshot = new Map();

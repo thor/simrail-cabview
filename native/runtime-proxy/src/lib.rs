@@ -150,9 +150,10 @@ static START: OnceLock<Instant> = OnceLock::new();
 const INSTANCES: u8 = 255; // record socket id for instance announcements
 const JOINED: u8 = 10; // a socket joined a channel (peer = its {tag, index})
 const LEFT: u8 = 11;
-// Send records kept per channel for late clients (schema, start-up commands);
-// at most 255 channel ids, so 16 MiB in all.
-const HEAD: usize = 64 << 10;
+// Send records kept per sending socket for late clients (schema, start-up
+// commands): 36wed's io schema alone is a 64 KiB message, its snapshots 8 KiB.
+const SOCKET_HEAD: usize = 128 << 10;
+const HISTORY: usize = 32 << 20; // all sockets together
 
 fn ms() -> i64 { START.get_or_init(Instant::now).elapsed().as_millis() as i64 }
 
@@ -245,32 +246,49 @@ fn serve() {
 }
 
 // Sends every record to every client, and keeps per channel what a late
-// client missed: the first HEAD bytes of its sends and the join records of
-// the sockets on it now. A new client gets the snapshot, then that history
-// between `history` and `live` markers (original timers), then live records;
-// being on this thread, nothing is missed or sent twice in between.
+// client missed: the join records of the sockets on it now and the first
+// SOCKET_HEAD bytes of each sending socket's sends (also of one whose join
+// came before we attached), dropped at its leave, in arrival order. A new
+// client gets the snapshot, then that history between `history` and `live`
+// markers (original timers), then live records; being on this thread,
+// nothing is missed or sent twice in between.
 fn write_loop(rx: Receiver<Out>) {
     let mut clients: Vec<TcpStream> = Vec::new();
-    let mut head = vec![Vec::<u8>::new(); 255];
-    let mut members = vec![Vec::<Vec<u8>>::new(); 255];
+    let mut hist = vec![Vec::<(u64, Vec<u8>)>::new(); 255]; // (peer, record)
+    let mut kept = std::collections::HashMap::<(usize, u64), usize>::new(); // send bytes per socket
+    let mut total = 0;
     for m in rx {
         match m {
             Out::Client(mut s) => {
                 let mut out = snapshot();
                 out.extend(record(INSTANCES, 8, 0, b"history"));
-                for (j, h) in members.iter().zip(&head) { out.extend(j.concat()); out.extend(h); }
+                for (_, r) in hist.iter().flatten() { out.extend(r); }
                 out.extend(record(INSTANCES, 8, 0, b"live"));
                 if s.write_all(&out).is_ok() { clients.push(s); log("server: client connected"); }
             }
             Out::Rec(r) => {
                 let ch = r[4] as usize;
+                let peer = u64::from_le_bytes(r[16..24].try_into().unwrap());
                 if ch < 255 {
                     match r[5] {
-                        // A new router at a reused id starts over; members leave on their own.
-                        8 => head[ch].clear(),
-                        5..=7 if head[ch].len() + r.len() <= HEAD => head[ch].extend(&r),
-                        JOINED => members[ch].push(r.clone()),
-                        LEFT => members[ch].retain(|j| j[16..24] != r[16..24]),
+                        // A new router at a reused id: sends start over; members leave on their own.
+                        8 => {
+                            hist[ch].retain(|(_, j)| j[5] == JOINED);
+                            kept.retain(|k, n| if k.0 == ch { total -= *n; false } else { true });
+                        }
+                        5..=7 => {
+                            let n = kept.entry((ch, peer)).or_default();
+                            if *n + r.len() <= SOCKET_HEAD && total + r.len() <= HISTORY {
+                                *n += r.len();
+                                total += r.len();
+                                hist[ch].push((peer, r.clone()));
+                            }
+                        }
+                        JOINED => hist[ch].push((peer, r.clone())),
+                        LEFT => {
+                            hist[ch].retain(|(p, _)| *p != peer);
+                            total -= kept.remove(&(ch, peer)).unwrap_or(0);
+                        }
                         _ => {}
                     }
                 }

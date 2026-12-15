@@ -132,6 +132,21 @@ backlog.
   passes them on and synthesizes joins only for an older DLL. Harness
   (proxy and injected `--early`): a late client gets `AAAA`/`BBBB`'s joins
   and the three sends as history ([bus-hook.md](bus-hook.md#stream-and-commands)).
+- **History per sending socket** (offline; was backlog F again): the game
+  showed per channel was the wrong unit (a new EVC socket per cab
+  activation repeats `setSerie` long after the channel's first 64 KiB). The
+  DLL now keeps, per socket, its join and the first 128 KiB of its sends
+  (36wed's `io` schema alone is a 64 KiB message), 32 MiB in all, dropped
+  at its leave; the relay keeps the same per peer (128 KiB) next to its
+  32 MiB tail, and a socket that left, or (DLL without joins) was replaced
+  by one with the same tag, takes its records with it. Harness: a client
+  after `CCCC`'s join, sends and leave gets none of them, but `AAAA`'s
+  burst. The second run's 4-minute recording through the relay: the DMI
+  page's history starts with `EVC_:6`'s join, `imperial`, `language`,
+  `setSerie(SimRail/36WEd)` (411 records); the old relay with a tail of
+  128 KiB had no `setSerie` and started with `EVC_:5`. The recording starts
+  mid-session, so it holds no `pyscreen` schema to check
+  ([bus-hook.md](bus-hook.md#stream-and-commands)).
 
 ## Tooling
 
