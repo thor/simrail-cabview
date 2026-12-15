@@ -214,11 +214,14 @@ reads them unchanged), timer = ms since the proxy started:
 A new client first gets the hello, the open records of all channels and the
 live instances (the relay drops a listener whose first bytes aren't SRTP,
 or that sends nothing for 5 s), then its history between `history` and
-`live`: per channel, the joined records of the sockets on it now and its
-first 64 KiB of send records (whole records; at most 255
-channel ids, so 16 MiB in all; a channel's sends start over when its id is
-reopened), all with their original timers, so the pyscreen schema and the
-EVC's start-up commands reach a client that connects after the cab loaded.
+`live`: per channel, in arrival order, the joined records of the sockets on
+it now and the first 128 KiB of each sending socket's send records (whole
+records; also of a socket whose join came before the hook attached; 32 MiB
+for all sockets together), dropped when the socket leaves (sends start over
+when a channel id is reopened), all with their original timers, so the
+pyscreen schema (36wed's `io` schema alone is 64 KiB) and the start-up
+commands of the current EVC socket (a new one per cab activation) reach a
+client that connects after the cab loaded.
 Then live records; one writer thread keeps the history and serves clients,
 so a record is neither missed nor sent twice around a connect. Every
 message is recorded once, at its send; who receives it follows from the
@@ -251,8 +254,11 @@ pins one; it names a `?0x...` channel from its traffic (`DMI_` = `evc_dmi`,
 `SRV_` = `evc_sim`, `DIS_`/`SRC_` = `pyscreen`, `PNL_` = `io`). It turns each send the module would receive into a received record
 on the socket handle the fresh guest has, passes on the DLL's joins and
 leaves of the other peers (synthesizes a join at a sender's first message
-when none came: older DLLs), and keeps the first 256 KiB and last 32 MiB per `pyscreen` / `io` /
-`evc_dmi` channel, the DLL's history included, for late joins. `/feed/live/loaded` lists the named
+when none came: older DLLs), and keeps per `pyscreen` / `io` / `evc_dmi`
+channel each sending socket's first 128 KiB and the channel's last 32 MiB,
+the DLL's history included, for late joins; a socket that leaves (DLLs
+without leaves: a new one with the same tag shows up) takes its records
+with it. `/feed/live/loaded` lists the named
 instances with their environment's channels, active ones first (the
 picker shows only those). `--inject` forwards `POST /hook/cmd` lines
 as commands. Checked offline: against `tools/fake_hook.mjs` (capture
@@ -296,7 +302,9 @@ With the real runtime and `wasmtime.dll` copied out of the game
   the open record, then between `history` and `live` the joins of `AAAA`
   and `BBBB` and the three sends with their original timers, then live
   records like the first client. The joins made before the server bound its
-  port are kept (the queue exists before the hooks).
+  port are kept (the queue exists before the hooks). A client after `CCCC`
+  joined, sent and left (`later`, rerun 2026-12-15) gets none of `CCCC`'s
+  records but `AAAA`'s later burst: history is per socket.
 - Commands from a client (`harness` itself and `hook_client.mjs`): `join`,
   `send` to an index, a tag and `all`, `leave` are seen by the other sockets
   and in the stream; bad commands are logged, nothing breaks.
@@ -361,9 +369,10 @@ SimRail; driving, cab end switched, cab deactivated and reactivated:
   going quiet; cause open (backlog D).
 - A server started after the cab gets no status screen (the `pyscreen`
   schema was sent once, at cab load, and not again on reactivation) and no
-  DMI until the next cab activation. The DLL's history is per channel (the
-  first 64 KiB): after a cab change that is the old EVC's start-up. It has
-  to be per sending socket (backlog F).
+  DMI until the next cab activation. The DLL's history was per channel (the
+  first 64 KiB): after a cab change that is the old EVC's start-up. Now per
+  sending socket (offline: harness, and this run's recording through the
+  relay; not rerun in the game yet).
 
 Not verified yet: proxy (file) mode in the game, `input` and the injection
 commands in the game, other trains, and long sessions under the game's

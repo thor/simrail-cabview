@@ -183,6 +183,11 @@ unsafe fn drive(proxy: P, mut client: Option<std::net::TcpStream>) {
             receive(b, on_event, on_other, 2 as P);
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
+        // History is per socket: CCCC (joined, sent, left) is gone from it,
+        // AAAA's burst is in it.
+        println!("later client:");
+        let _later = connect("later");
+        std::thread::sleep(std::time::Duration::from_millis(200));
         println!("done");
     }
 }

@@ -78,16 +78,6 @@ E. **Input into the game through the hook** (the hook can inject; nothing
    send it. Check what the game does with both before exposing them to
    users; keep `/hook/cmd` off by default (`--inject`).
 
-F. **Late joiners: history per sending socket, not per channel.** The DLL
-   keeps each channel's first 64 KiB; in the game that misses what a late
-   client needs ([bus-hook.md](bus-hook.md#in-the-game), second run): after a
-   cab change, the current EVC's start-up (`setSerie`, sent when its new
-   socket joins) is long past the channel's first 64 KiB, and the `pyscreen`
-   schema comes once at cab load. Keep the first N KiB of each socket's sends
-   while it is a member (dropped at its leave), serve those with the joins.
-   The relay's own `head` (first 256 KiB per channel) has the same gap once
-   its 32 MiB tail has rolled past the current EVC's join.
-
 ## Next steps
 
 1. **RBC decoder, field level**: decode packets 3, 44, 68, 88 and the rest of
