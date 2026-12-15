@@ -52,7 +52,7 @@ dist\simrail-cabview.exe install --game <a copy or fake SimRail folder>
 ```
 
 `dist/` is gitignored. Needs the Node version CI uses (26; SEA `useVfs`).
-The exe is unsigned, so SmartScreen warns on first run.
+The exe is unsigned, so SmartScreen warns on first run ([Code signing](#code-signing)).
 
 ## Releasing
 
@@ -75,3 +75,29 @@ build on pushes and pull requests.
   changelog; both are ignored after the first release.
 - The repository setting "Allow GitHub Actions to create and approve pull
   requests" (Settings > Actions > General) must be on for the release PR.
+
+## Code signing
+
+Nothing is signed: there is no certificate. Windows then shows "Windows
+protected your PC" on a downloaded exe until the user picks "Run anyway", and
+every new version starts with no reputation. Smart App Control (Windows 11)
+can block unsigned files outright.
+([SmartScreen reputation](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation))
+
+Options (facts as of 2026-12; check before buying):
+
+| Option | Cost | Catch |
+|---|---|---|
+| OV certificate from a CA (EV adds nothing for SmartScreen any more) | roughly a few hundred USD a year, key on a hardware token or the CA's cloud HSM | identity check; still warns until reputation builds |
+| [Azure Artifact Signing](https://learn.microsoft.com/en-us/azure/artifact-signing/quickstart) (formerly Trusted Signing) | from 9.99 USD a month ([pricing](https://azure.microsoft.com/pricing/details/artifact-signing/)), paid Azure subscription | identity validation; individuals only in the US and Canada, organisations also in the EU, UK, Norway and a few more |
+| [SignPath Foundation](https://signpath.org/terms) | free for open source | OSI licence, public repository built from source, manual approval per release, and a "no tools that circumvent security measures" rule an injector would have to clear; this repo is private |
+
+What signing would change: SmartScreen shows the publisher's name, and
+reputation then builds per certificate instead of per file, so later versions
+warn less or not at all. What it wouldn't: Defender judges files and
+behaviour, not only the signature. `simrail-hook.exe` opens another process
+and loads a DLL into it, which is what malware does, so a heuristic flag stays
+possible; a signature makes a false-positive report
+([submission](https://www.microsoft.com/wdsi/filesubmission)) easier to
+resolve and lets reputation stick across releases. Signing would cover all
+three files (`simrail-cabview.exe`, `simrail-hook.exe`, `simrail_hook.dll`).
