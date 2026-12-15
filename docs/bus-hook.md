@@ -335,14 +335,39 @@ Injected mode, Impuls 2 (36WEd), 2026-12-15, `simrail-cabview.exe` from
   gave up its port and dropped everything, and the relay connected to the
   stray. Fixed by dynamic ports and the hello record.
 
-Not verified yet: proxy (file) mode in the game, `instantiate` and `input`
-(no module instantiates offline: see `createModule` above), injection
+Second run, Impuls 2, 2026-12-15, the exe from `4bd2154` started before
+SimRail; driving, cab end switched, cab deactivated and reactivated:
+
+- Instance records confirmed: `createModule` paths end in the wasm file
+  (`SimRail_Data/StreamingAssets/screens/36wed.wasm`), and `instantiate`'s
+  environment is `createBus`'s. Instances: `36wed` per cab end, each in its
+  `pyscreen` + `io` environment (the second at 675 s, when that cab end was
+  activated); `koliber` (radio) per cab end, in a `pyscreen`-only
+  environment; one `evc` and two `dmi` (one per cab end) together in the
+  environment of `evc_dmi`, `evc_sim` and `rbc_<phone>`.
+- The EVC opens a new `evc_dmi` socket each time a cab is activated
+  (`EVC_:4` in the first cab, `EVC_:5` after the switch, `EVC_:6` after a
+  reactivation), and the new one repeats its start-up (`imperial`,
+  `language`, `setSerie`), so both DMIs see a new EVC. The hook (no leave
+  records in that build) never said the old one left, so the page's DMI kept
+  the first EVC and its last state. The relay now lets a new peer with the
+  same foreign tag replace the last (`HookTranslator`); checked live on a
+  second server: after a reactivation its DMI followed, with train data.
+- `ackButton(1)`/`(0)` from the EVC follow the driver's acks on the in-game
+  DMI.
+- The active cab's `pyscreen` and `io` carry about 100 messages/s each,
+  steadily for minutes (a 4-minute recording, no gaps). A stale status page
+  seen in the first cab (power wrong for minutes) is therefore not the game
+  going quiet; cause open (backlog D).
+- A server started after the cab gets no status screen (the `pyscreen`
+  schema was sent once, at cab load, and not again on reactivation) and no
+  DMI until the next cab activation. The DLL's history is per channel (the
+  first 64 KiB): after a cab change that is the old EVC's start-up. It has
+  to be per sending socket (backlog F).
+
+Not verified yet: proxy (file) mode in the game, `input` and the injection
 commands in the game, other trains, and long sessions under the game's
-threads. Module names on instance records (built after this run) need the
-game to confirm: that the game's `createModule` path ends in the wasm file
-name, that `instantiate`'s environment equals the one `createBus` got (then
-a cab-end instance shares its environment with its `pyscreen`), and in which
-environment the `dmi` and `evc` instances live.
+threads.
 
 ## Fallback if the router hooks prove brittle
 
