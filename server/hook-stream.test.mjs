@@ -284,3 +284,66 @@ test('unnamed channels: named by their tags, history kept, served to a dmi page'
   }
   assert.deepEqual(show(seen.filter(x => x.kind !== LIVE_EDGE)), ['1 join EVC_5', '1 EVC_5: json(a)']);
 });
+
+// 36wed's io: a schema naming the error_code field, states with one f32 per name.
+const SIM = tag('SIM_'), PNL = tag('PNL_');
+const ioMsg = (bytes, timer) => {
+  const data = new Uint8Array(4 + bytes.length);
+  new DataView(data.buffer).setUint32(0, PNL, true);
+  data.set(bytes, 4);
+  return { sock: 1, kind: 7, timer: BigInt(timer), peer: peerOf(SIM, 1), data };
+};
+const ioSchema = (names, timer) => {
+  const text = new TextEncoder().encode(names.map(n => n + '\0').join(''));
+  const body = new Uint8Array(16 + 4 * (names.length + 1) + text.length), dv = new DataView(body.buffer);
+  dv.setUint32(0, 16, true);
+  let o = 16 + 4 * (names.length + 1);
+  body.set(text, o);
+  names.forEach((n, i) => { dv.setUint32(16 + 4 * i, o, true); o += n.length + 1; });
+  return ioMsg(new Uint8Array([1, 0, 0, 0, ...body]), timer);
+};
+const ioState = (code, timer) => {
+  const m = new Uint8Array(4 + 4 * 3), dv = new DataView(m.buffer);
+  dv.setUint32(0, 2, true);
+  dv.setFloat32(4 + 4 * 1, code, true);
+  dv.setFloat32(4 + 4 * 2, timer, true);
+  return ioMsg(m, timer);
+};
+const ioCatchUp = async r => {
+  const seen = [];
+  for await (const batch of hookTapStream(r, pickChannels(r.channels, '36wed'), { module: '36wed' })) {
+    seen.push(...batch);
+    if (batch.at(-1).kind === LIVE_EDGE) r.add(open(1, 'io'));
+  }
+  return seen.filter(x => x.kind === 3).map(x => {
+    if (x.sock === 1) return 'pyscreen';
+    const dv = new DataView(x.data.buffer, x.data.byteOffset, x.data.length);
+    return dv.getUint32(0, true) === 1 ? 'schema' : `${dv.getFloat32(8, true)}@${dv.getFloat32(12, true)}`;
+  });
+};
+
+test('hook stream: io messages that raise or remove a cab message reach a late page, past the tail, in order', async () => {
+  const r = new HookRelay({ headBytes: 80, tailBytes: 100, log: () => {} });
+  r.add(open(0, 'pyscreen'));
+  r.add(open(1, 'io'));
+  r.add(ioSchema(['a', 'Physics_Output_General@error_code', 'b'], 1));
+  const states = [[65, 2], [65, 3], [0, 4], [105, 5], [0, 6], [67, 7], [0, 8]];
+  for (let t = 9; t < 50; t++) states.push([0, t]);
+  states.push([-105, 50], [0, 51]);
+  for (let t = 52; t < 90; t++) states.push([0, t]);
+  for (const [code, t] of states) r.add(ioState(code, t));
+  r.add(send(0, 7, [tag('SRC_'), 1], tag('DIS_'), '\x02\0\0\0', 95)); // a pyscreen snapshot, the newest record
+  assert.ok(!r.history(1).some(x => x.timer < 50n && x.timer > 1n), 'the raises are gone from the tail');
+  // 65 and 67 raised (one message kept each), 105 raised then removed: only the removal.
+  // All after the pyscreen state (36wed ignores io codes until it has one).
+  assert.deepEqual(await ioCatchUp(r), ['schema', 'pyscreen', '65@3', '67@7', '-105@50', '0@89']);
+});
+
+test('hook stream: io without the error_code name keeps only the last state', async () => {
+  const r = new HookRelay({ headBytes: 80, tailBytes: 100, log: () => {} });
+  r.add(open(0, 'pyscreen'));
+  r.add(open(1, 'io'));
+  r.add(ioSchema(['a', 'other', 'b'], 1));
+  for (let t = 2; t < 40; t++) r.add(ioState(t === 2 ? 65 : 0, t));
+  assert.deepEqual(await ioCatchUp(r), ['schema', '0@39']);
+});

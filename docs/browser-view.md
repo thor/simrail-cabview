@@ -315,14 +315,24 @@ and `--hook` exclude each other. Code: `server/hook-stream.mjs`.
   each sending socket's join and first 128 KiB of messages (schema, ETCS
   start-up, like memtap's prologue; dropped with everything else of it when
   the socket leaves or a new one with its tag replaces it) and the last
-  32 MiB. A client gets them translated in time
-  order with only the last pyscreen snapshot per socket, then the live edge
-  (kind 9), then live records. The DLL gives a connecting relay the same per
+  32 MiB (`io` runs ~800 KiB/s, so ~40 s of it). On `io` it also keeps,
+  apart from that, the last message per 36wed cab message id
+  (`Physics_Output_General@error_code` non-zero, found by name in the io
+  schema; at most 256, dropped with the sender or the channel): the
+  message list is built from short pulses that the tail soon loses
+  ([protocol-pyscreen.md](protocol-pyscreen.md#io-36wed)). A client gets
+  them translated in time order with only the last snapshot (type 2) per
+  socket, the snapshots last and by socket (pyscreen first: 36wed ignores
+  io codes until it has a pyscreen state) and the kept `io` code messages
+  in time order just before the last `io` state, then the live edge (kind
+  9), then live records. The DLL gives a connecting relay the same per
   socket: its current members' joins and first 128 KiB of sends (between `history`
   and `live` records, original timers; not counted as activity), so the
   schema and the EVC's on-join commands are there when the server starts
   after the cab. With an older DLL the history starts when the relay
-  connects.
+  connects. The DLL keeps no cab message codes past those 128 KiB, so a
+  relay that connects after the cab load misses the messages raised before
+  (at cab load: within the first 128 KiB, so usually there).
 - **Takeover:** a stream ends when one of its channels is reopened (the DLL
   reuses an id for a new router), or when its own has been quiet for 3 s and
   another would be picked (cab reloaded, driver changed cab end); the page
