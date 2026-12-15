@@ -103,6 +103,40 @@ test('hook stream: the DLL\'s history for a late relay is served, not counted as
   assert.deepEqual(show(seen.filter(x => x.kind !== LIVE_EDGE)), ['1 join EVC_5', '1 EVC_5: setSerie(x)']);
 });
 
+// A dmi page's history after the tail rolled past the current EVC's start-up.
+const dmiHistory = async r => {
+  const seen = [];
+  for await (const batch of hookTapStream(r, pickChannels(r.channels, 'dmi', '0'), { module: 'dmi' })) {
+    seen.push(...batch);
+    if (batch.at(-1).kind === LIVE_EDGE) r.add(open(0, 'evc_dmi'));
+  }
+  return showAll(seen.filter(x => x.kind !== LIVE_EDGE));
+};
+
+test('hook stream: history per sending socket, dropped at its leave, kept past the tail', async () => {
+  const r = new HookRelay({ headBytes: 20, tailBytes: 30, log: () => {} });
+  r.add(open(0, 'evc_dmi'));
+  r.add(member(0, 10, [EVC, 5], 1));
+  r.add(send(0, 5, [EVC, 5], 3, 'setSerie(a)', 2));
+  for (let i = 0; i < 10; i++) r.add(send(0, 7, [EVC, 5], DMI, `json(${i})`, 3 + i));
+  r.add(member(0, 11, [EVC, 5], 20));
+  r.add(member(0, 10, [EVC, 6], 21));
+  r.add(send(0, 5, [EVC, 6], 3, 'setSerie(b)', 22));
+  for (let i = 0; i < 10; i++) r.add(send(0, 7, [EVC, 6], DMI, `json(${i})`, 23 + i));
+  assert.deepEqual(await dmiHistory(r), ['1 join EVC_6', '1 EVC_6: setSerie(b)', '1 EVC_6: json(8)', '1 EVC_6: json(9)']);
+});
+
+test('hook stream: from a DLL without joins, a new socket with the same tag replaces the last one\'s history', async () => {
+  const r = new HookRelay({ headBytes: 20, tailBytes: 30, log: () => {} });
+  r.add(open(0, 'evc_dmi'));
+  r.add(send(0, 5, [EVC, 5], 3, 'setSerie(a)', 2));
+  r.add(send(0, 7, [DMI, 3], EVC, 'ack', 3));
+  r.add(send(0, 5, [EVC, 6], 3, 'setSerie(b)', 22));
+  for (let i = 0; i < 10; i++) r.add(send(0, 7, [EVC, 6], DMI, `json(${i})`, 23 + i));
+  assert.deepEqual([...r.channels.get(0).heads.keys()].map(p => tagName(peerParts(p).tag) + peerParts(p).index), ['DMI_3', 'EVC_6']);
+  assert.deepEqual(await dmiHistory(r), ['1 join EVC_6', '1 EVC_6: setSerie(b)', '1 EVC_6: json(8)', '1 EVC_6: json(9)']);
+});
+
 test('pickChannels: socket order, newest channel, io after its pyscreen, block pin', () => {
   const r = new HookRelay();
   for (const [id, name] of [[0, 'pyscreen'], [1, 'io'], [2, 'evc_dmi'], [3, 'pyscreen'], [4, 'io'], [5, 'evc_dmi']]) r.add(open(id, name));
@@ -230,7 +264,7 @@ test('unnamed channels: named by their tags, history kept, served to a dmi page'
   r.add(send(1, 7, [EVC, 5], DMI, 'json(a)', 1));
   r.add(send(8, 7, [tag('SIM_'), 1], tag('SRV_'), 'statement', 1));
   r.add(send(9, 6, [tag('RBC_'), 1], 0, 'rbc', 1));
-  assert.deepEqual([...r.channels.values()].map(c => `${c.id}:${c.name}:${c.headBytes}`), ['1:evc_dmi:11', '8:evc_sim:0', '9:?0x1:7']);
+  assert.deepEqual([...r.channels.values()].map(c => `${c.id}:${c.name}:${r.kept(c)}`), ['1:evc_dmi:11', '8:evc_sim:0', '9:?0x1:7']);
   const seen = [];
   for await (const batch of hookTapStream(r, pickChannels(r.channels, 'dmi'), { module: 'dmi' })) {
     seen.push(...batch);

@@ -12,7 +12,7 @@
 // real time, all blocks aligned at their `from` (each module has its own
 // timer). The replay starts with the first client and goes to every client;
 // a client first gets the open records, like the DLL's snapshot, then, like
-// the DLL, the joins and the first 64 KiB of sends per channel sent so far
+// the DLL, the joins and the first 128 KiB of sends per sender sent so far
 // between `history` and `live` records. Command
 // lines from clients are printed. Open records carry an environment per
 // block (peer = block number + 1), as the DLL does.
@@ -98,8 +98,8 @@ const history = [], headBytes = new Map(); // what a later client gets first
 const write = recs => {
   if (!recs.length) return;
   for (const r of recs) {
-    const n = headBytes.get(r.sock) ?? 0;
-    if (r.kind === 10 || n + r.data.length <= 64 << 10) { history.push(r); headBytes.set(r.sock, n + (r.kind === 10 ? 0 : r.data.length)); }
+    const key = `${r.sock}:${r.peer}`, n = headBytes.get(key) ?? 0;
+    if (r.kind === 10 || n + r.data.length <= 128 << 10) { history.push(r); headBytes.set(key, n + (r.kind === 10 ? 0 : r.data.length)); }
   }
   const buf = Buffer.concat(recs.map(encodeRecord));
   for (const c of clients) c.write(buf);

@@ -98,7 +98,7 @@ async function handle(req, res) {
     const module = url.searchParams.get('module') ?? undefined, block = url.searchParams.get('block') ?? undefined;
     const pick = relay.connected && pickChannels(relay.channels, module, block, relay.now(), relay.envsOf(module));
     if (path.endsWith('/blocks')) {
-      const channels = [...relay.channels.values()].map(c => ({ id: c.id, name: c.name, unnamed: c.unnamed, env: c.env ? `0x${c.env.toString(16)}` : undefined, seq: c.seq, count: c.count, active: activity(c), bytes: c.headBytes + c.tailBytes }));
+      const channels = [...relay.channels.values()].map(c => ({ id: c.id, name: c.name, unnamed: c.unnamed, env: c.env ? `0x${c.env.toString(16)}` : undefined, seq: c.seq, count: c.count, active: activity(c), bytes: relay.kept(c) }));
       return send(res, 200, JSON.stringify({ hook: `${relay.host}:${relay.port}`, connected: relay.connected, pick: pick ? [...pick.socks.keys()].join(',') : null, channels }), 'application/json');
     }
     if (!pick) return send(res, 404, relay.connected ? `waiting for game: no channel for ${module} yet` : `waiting for game: hook ${relay.host}:${relay.port} not reachable`);

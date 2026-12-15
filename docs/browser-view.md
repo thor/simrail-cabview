@@ -298,11 +298,13 @@ and `--hook` exclude each other. Code: `server/hook-stream.mjs`.
   nothing; `evc_logging` and `rbc_*` stay unnamed). A late hook still misses
   the EVC's start-up messages: reload the cab if the DMI stays blank.
 - **Late join:** per `pyscreen`, `io` and `evc_dmi` channel the relay keeps
-  the first 256 KiB of messages (schema, ETCS join burst, like memtap's
-  prologue) and the last 32 MiB. A client gets them translated in time
+  each sending socket's join and first 128 KiB of messages (schema, ETCS
+  start-up, like memtap's prologue; dropped with everything else of it when
+  the socket leaves or a new one with its tag replaces it) and the last
+  32 MiB. A client gets them translated in time
   order with only the last pyscreen snapshot per socket, then the live edge
-  (kind 9), then live records. The DLL gives a connecting relay each
-  channel's first 64 KiB of sends and its current joins (between `history`
+  (kind 9), then live records. The DLL gives a connecting relay the same per
+  socket: its current members' joins and first 128 KiB of sends (between `history`
   and `live` records, original timers; not counted as activity), so the
   schema and the EVC's on-join commands are there when the server starts
   after the cab. With an older DLL the history starts when the relay
