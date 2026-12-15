@@ -127,6 +127,16 @@ does not build the DLL).
   rsp`, `mov` reg-reg and `mov reg,[rip+d32]`, rip-relative ones relocated)
   and jumps back. An unknown form is not hooked (logged). The hooks are
   installed on the first `createBus`, before any bus traffic exists.
+- **Join and leave hooks** (verified for Unity-style sockets with the harness; module sockets RE): every
+  socket, Unity's and the modules', joins through the router core's
+  **0x19370** `join(core, *socket out, u32 tag)` (index = ++`core+0x10`;
+  called by `BusRouter_createSocket`'s locked dispatch 0x23bc0 and by the
+  modules' socket import 0x17630) and leaves through **0x19940**
+  `leave(core, u64 peer)` (called by both socket destructors, 0x19b70 and
+  the virtual 0x19d50). Found from the exports: `createSocket` -> first call
+  -> the call with the core prologue; `BusSocket__destroy` -> first call ->
+  the callee with `mov rcx,[rcx+8]; mov rdx,[rsi+0x18]; call leave`. If not
+  found, the send hooks stay and there are no join/leave records (logged).
 - **Log:** `SIMRAIL_HOOK_LOG` or `%TEMP%\simrail-hook.log` (hook RVAs,
   channels, Unity sockets, instances, clients, command errors).
 
@@ -198,12 +208,22 @@ reads them unchanged), timer = ms since the proxy started:
 | 5 send_to, 6 broadcast, 7 broadcast_tid | channel id | sender `{tag, index}` | u32 target (index for 5, tag for 7, 0 for 6), then the payload |
 | 8 / 2 on sock 255 | 255 | instance id | `instance <module> 0x<env>` / empty: instance created / destroyed. `<module>` is the wasm file name without `.wasm` (`36wed`, `dmi`), `?` if its module was made before the hook attached; `<env>` the `instantiate` environment, the same value as the open records' peer. Older DLLs send just `instance` (the relay accepts both) |
 | 8 on sock 255 | 255 | the process id | `hook`: hello, the first record of every connection |
+| 10 joined, 11 left | channel id | the socket's `{tag, index}` | empty: a socket (Unity's or a module's) joined / left the channel |
+| 8 on sock 255 | 255 | 0 | `history` / `live`: the history for a new client starts / ends (older DLLs send neither) |
 
 A new client first gets the hello, the open records of all channels and the
 live instances (the relay drops a listener whose first bytes aren't SRTP,
-or that sends nothing for 5 s). Every message is recorded once, at its send; who receives it
-follows from the target. The game thread never waits for a client: records
-go through a 64k-record queue and are dropped while it is full.
+or that sends nothing for 5 s), then its history between `history` and
+`live`: per channel, the joined records of the sockets on it now and its
+first 64 KiB of send records (whole records; at most 255
+channel ids, so 16 MiB in all; a channel's sends start over when its id is
+reopened), all with their original timers, so the pyscreen schema and the
+EVC's start-up commands reach a client that connects after the cab loaded.
+Then live records; one writer thread keeps the history and serves clients,
+so a record is neither missed nor sent twice around a connect. Every
+message is recorded once, at its send; who receives it follows from the
+target. The game thread never waits for a client: records go through a
+64k-record queue and are dropped while it is full.
 
 Commands: one per line, queued, run on the game thread in the next `run()`:
 
@@ -229,9 +249,10 @@ traffic), among the environments of the module's instances if one has such
 a channel, `io` from the same environment (open record peer), `block=<id>`
 pins one; it names a `?0x...` channel from its traffic (`DMI_` = `evc_dmi`,
 `SRV_` = `evc_sim`, `DIS_`/`SRC_` = `pyscreen`, `PNL_` = `io`). It turns each send the module would receive into a received record
-on the socket handle the fresh guest has, synthesizes a join per new
-sender, and keeps the first 256 KiB and last 32 MiB per `pyscreen` / `io` /
-`evc_dmi` channel for late joins. `/feed/live/loaded` lists the named
+on the socket handle the fresh guest has, passes on the DLL's joins and
+leaves of the other peers (synthesizes a join at a sender's first message
+when none came: older DLLs), and keeps the first 256 KiB and last 32 MiB per `pyscreen` / `io` /
+`evc_dmi` channel, the DLL's history included, for late joins. `/feed/live/loaded` lists the named
 instances with their environment's channels, active ones first (the
 picker shows only those). `--inject` forwards `POST /hook/cmd` lines
 as commands. Checked offline: against `tools/fake_hook.mjs` (capture
@@ -241,16 +262,6 @@ sent through `/hook/cmd` `join`/`send`, sees the disconnect at exit).
 
 What the relay would need from the DLL (not built):
 
-- **History for late clients.** The relay's history starts when it
-  connects; the pyscreen schema and the EVC's on-join commands are sent
-  once. If the DLL kept the first messages per channel (like memtap's
-  prologue) and sent them after the open records, the server could start
-  any time.
-- **Joins and leaves.** The relay synthesizes a join at a sender's first
-  message; real join/leave records (a hook on the router's join, or the
-  socket create/destroy exports for module sockets) would give the right
-  order, peers that never send (Unity's `DMI_#1`), and the module's own
-  index before it sends.
 - **Instance to socket.** Instance records name the module and environment,
   so an instance's channels are those of its environment, but not which
   socket on a shared channel is its own: two DMIs on one `evc_dmi` are told
@@ -278,6 +289,14 @@ With the real runtime and `wasmtime.dll` copied out of the game
   broadcast, broadcastTid and sendTo arrive at the receivers as before, and
   each send shows up once in the stream with the right channel name, sender,
   target and payload.
+- Joins and leaves (rerun 2026-12-15, proxy and injected `--early`): the
+  join/leave cores found at 0x19370 / 0x19940; `AAAA`, `BBBB` and the
+  command socket `CCCC` come as joined records, `CCCC`'s `leave` as left. A
+  client connecting after the sends (the harness's `late`) gets the hello,
+  the open record, then between `history` and `live` the joins of `AAAA`
+  and `BBBB` and the three sends with their original timers, then live
+  records like the first client. The joins made before the server bound its
+  port are kept (the queue exists before the hooks).
 - Commands from a client (`harness` itself and `hook_client.mjs`): `join`,
   `send` to an index, a tag and `all`, `leave` are seen by the other sockets
   and in the stream; bad commands are logged, nothing breaks.

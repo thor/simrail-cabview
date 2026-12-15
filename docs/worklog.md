@@ -123,6 +123,15 @@ backlog.
   `tools/fake_hook.mjs --switch` changes trains mid-run. Checked in
   headless Edge: waiting, then 36wed + DMI, then the Koliber radio
   ([browser-view.md](browser-view.md#screens-picker-and-multi-screen-view)).
+- **Late joiners get the one-time messages** (offline; was backlog F): the
+  DLL keeps each channel's first 64 KiB of sends and its current joins and
+  sends them to a new client between `history` and `live` records, so a
+  server started after the cab gets the pyscreen schema and the EVC's
+  start-up. Joins and leaves of every socket come as kinds 10/11, from
+  hooks on the router core's join (0x19370) and leave (0x19940); the relay
+  passes them on and synthesizes joins only for an older DLL. Harness
+  (proxy and injected `--early`): a late client gets `AAAA`/`BBBB`'s joins
+  and the three sends as history ([bus-hook.md](bus-hook.md#stream-and-commands)).
 
 ## Tooling
 

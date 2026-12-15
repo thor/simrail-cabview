@@ -43,7 +43,7 @@ fn hook_port() -> Option<u16> {
 
 // Connects to the proxy's server (the port it published) and prints every
 // record from a reader thread. None if the proxy serves nothing.
-fn connect() -> Option<std::net::TcpStream> {
+fn connect(who: &'static str) -> Option<std::net::TcpStream> {
     for _ in 0..50 {
         if let Some(Ok(s)) = hook_port().map(|port| std::net::TcpStream::connect(("127.0.0.1", port))) {
             let mut r = s.try_clone().unwrap();
@@ -54,7 +54,7 @@ fn connect() -> Option<std::net::TcpStream> {
                     let mut data = vec![0u8; u32::from_le_bytes(h[24..28].try_into().unwrap()) as usize];
                     r.read_exact(&mut data).unwrap();
                     let peer = u64::from_le_bytes(h[16..24].try_into().unwrap());
-                    println!("  tap sock={} kind={} t={} peer={}:{} data={:?}", h[4], h[5], i64::from_le_bytes(h[8..16].try_into().unwrap()),
+                    println!("  {who} sock={} kind={} t={} peer={}:{} data={:?}", h[4], h[5], i64::from_le_bytes(h[8..16].try_into().unwrap()),
                         String::from_utf8_lossy(&(peer as u32).to_be_bytes()), peer >> 32, String::from_utf8_lossy(&data));
                 }
             });
@@ -95,7 +95,7 @@ fn main() {
             f!(proxy, "BusNamespace_add", fn(P, *const u8, usize, P))(ns, b"early".as_ptr(), 5, router);
             let e = f!(proxy, "BusRouter_createSocket", fn(P, u32) -> P)(router, tag(b"EEEE"));
             if !early { inject(&exe); }
-            let client = connect();
+            let client = connect("tap");
             // Late: a channel named before the hook shows up under its router core.
             f!(proxy, "BusSocket_broadcast", fn(P, *const u8, usize))(e, b"early bird".as_ptr(), 10);
             return drive(proxy, client);
@@ -140,7 +140,7 @@ unsafe fn drive(proxy: P, mut client: Option<std::net::TcpStream>) {
         let tid = f!(proxy, "BusSocket_broadcastTid", fn(P, u32, *const u8, usize));
         let send_to = f!(proxy, "BusSocket_sendTo", fn(P, u32, *const u8, usize));
         println!("run -> {}", run(env));
-        if client.is_none() { client = connect(); }
+        if client.is_none() { client = connect("tap"); }
         // HARNESS_MODULE=<path of a .wasm>: load it as the game does (by path;
         // the hook logs its name). Instantiating it fails offline: null with
         // createExports(engine, 0), an access violation with 2 or 4 (no renderer).
@@ -162,6 +162,10 @@ unsafe fn drive(proxy: P, mut client: Option<std::net::TcpStream>) {
         // receive() drains the socket's queue into the callbacks (Unity polls it).
         receive(a, on_event, on_other, 1 as P);
         receive(b, on_event, on_other, 2 as P);
+        // A client that connects after the sends: it gets AAAA's and BBBB's
+        // joins and the three sends as history, between `history` and `live`.
+        println!("late client:");
+        let _late = connect("late");
         if let Some(c) = client.as_mut() {
             use std::io::Write;
             let cmds = "join test CCCC\nsend test 1 66726f6d2043434343\nsend test all 616c6c\nsend test BBBB 746964\ninput 0 1 0.5 0.5\nbogus\nleave test\n";

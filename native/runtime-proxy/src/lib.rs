@@ -9,7 +9,7 @@ use std::ffi::c_void;
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::sync::mpsc::{sync_channel, SyncSender};
+use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
 use std::sync::{Mutex, Once, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -142,11 +142,17 @@ struct Instance { handle: usize, module: String, env: usize }
 struct State { channels: Vec<Channel>, instances: Vec<Instance>, buses: Vec<(usize, usize)>, modules: Vec<(usize, String)> }
 static STATE: Mutex<State> = Mutex::new(State { channels: Vec::new(), instances: Vec::new(), buses: Vec::new(), modules: Vec::new() });
 static CMDS: Mutex<Vec<String>> = Mutex::new(Vec::new());
-static CLIENTS: Mutex<Vec<TcpStream>> = Mutex::new(Vec::new());
-static TX: OnceLock<SyncSender<Vec<u8>>> = OnceLock::new();
+// To the writer thread: records in order, and new clients at their place among them.
+enum Out { Rec(Vec<u8>), Client(TcpStream) }
+static TX: OnceLock<SyncSender<Out>> = OnceLock::new();
 static LOG: Mutex<Option<std::fs::File>> = Mutex::new(None);
 static START: OnceLock<Instant> = OnceLock::new();
 const INSTANCES: u8 = 255; // record socket id for instance announcements
+const JOINED: u8 = 10; // a socket joined a channel (peer = its {tag, index})
+const LEFT: u8 = 11;
+// Send records kept per channel for late clients (schema, start-up commands);
+// at most 255 channel ids, so 16 MiB in all.
+const HEAD: usize = 64 << 10;
 
 fn ms() -> i64 { START.get_or_init(Instant::now).elapsed().as_millis() as i64 }
 
@@ -170,7 +176,7 @@ fn record(sock: u8, kind: u8, peer: u64, data: &[u8]) -> Vec<u8> {
 
 // Never blocks the caller: records are dropped while the queue is full.
 fn emit(r: Vec<u8>) {
-    if let Some(tx) = TX.get() { let _ = tx.try_send(r); }
+    if let Some(tx) = TX.get() { let _ = tx.try_send(Out::Rec(r)); }
 }
 
 fn channel_id(core: usize) -> u8 {
@@ -223,23 +229,12 @@ fn serve() {
     let file = format!("{}\\simrail-hook-{pid}.json", std::env::var("TEMP").unwrap_or(".".into()));
     let published = std::fs::write(&file, format!("{{\"pid\":{pid},\"port\":{port}}}"));
     log(&format!("server: listening on 127.0.0.1:{port}, {}", published.map_or_else(|e| format!("not published: {file}: {e}"), |_| format!("published in {file}"))));
-    let (tx, rx) = sync_channel::<Vec<u8>>(65536);
-    let _ = TX.set(tx);
-    std::thread::spawn(move || {
-        for r in rx {
-            CLIENTS.lock().unwrap_or_else(|e| e.into_inner()).retain_mut(|c| c.write_all(&r).is_ok());
-        }
-    });
+    let Some(tx) = TX.get() else { return };
     for stream in listener.incoming().flatten() {
         let _ = stream.set_nodelay(true);
         let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
         let Ok(reader) = stream.try_clone() else { continue };
-        let mut clients = CLIENTS.lock().unwrap_or_else(|e| e.into_inner());
-        let mut s = stream;
-        if s.write_all(&snapshot()).is_err() { continue; }
-        clients.push(s);
-        drop(clients);
-        log("server: client connected");
+        if tx.send(Out::Client(stream)).is_err() { break; }
         std::thread::spawn(move || {
             for line in BufReader::new(reader).lines().map_while(Result::ok) {
                 let mut q = CMDS.lock().unwrap_or_else(|e| e.into_inner());
@@ -249,11 +244,47 @@ fn serve() {
     }
 }
 
+// Sends every record to every client, and keeps per channel what a late
+// client missed: the first HEAD bytes of its sends and the join records of
+// the sockets on it now. A new client gets the snapshot, then that history
+// between `history` and `live` markers (original timers), then live records;
+// being on this thread, nothing is missed or sent twice in between.
+fn write_loop(rx: Receiver<Out>) {
+    let mut clients: Vec<TcpStream> = Vec::new();
+    let mut head = vec![Vec::<u8>::new(); 255];
+    let mut members = vec![Vec::<Vec<u8>>::new(); 255];
+    for m in rx {
+        match m {
+            Out::Client(mut s) => {
+                let mut out = snapshot();
+                out.extend(record(INSTANCES, 8, 0, b"history"));
+                for (j, h) in members.iter().zip(&head) { out.extend(j.concat()); out.extend(h); }
+                out.extend(record(INSTANCES, 8, 0, b"live"));
+                if s.write_all(&out).is_ok() { clients.push(s); log("server: client connected"); }
+            }
+            Out::Rec(r) => {
+                let ch = r[4] as usize;
+                if ch < 255 {
+                    match r[5] {
+                        // A new router at a reused id starts over; members leave on their own.
+                        8 => head[ch].clear(),
+                        5..=7 if head[ch].len() + r.len() <= HEAD => head[ch].extend(&r),
+                        JOINED => members[ch].push(r.clone()),
+                        LEFT => members[ch].retain(|j| j[16..24] != r[16..24]),
+                        _ => {}
+                    }
+                }
+                clients.retain_mut(|c| c.write_all(&r).is_ok());
+            }
+        }
+    }
+}
+
 // ---- router hooks ----
 
 const PROLOGUE: [u8; 15] = [0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x53, 0x48, 0x81, 0xec];
 
-static mut TRAMP: [usize; 3] = [0; 3]; // broadcast, broadcastTid, sendTo
+static mut TRAMP: [usize; 5] = [0; 5]; // broadcast, broadcastTid, sendTo, join, leave
 
 fn image() -> (usize, usize) {
     unsafe {
@@ -398,6 +429,28 @@ unsafe fn install_hooks() {
         if !detour(core, hook, std::ptr::addr_of_mut!(TRAMP[i])) { return log("hooks: patching failed"); }
     }
     log("hooks: installed");
+    // Joins and leaves of every socket, Unity's and the modules': the router
+    // core's join, from BusRouter_createSocket (its locked dispatch's call with
+    // the core prologue; the modules' socket import calls it too), and its
+    // leave, from BusSocket__destroy (release -> socket destructor, `mov
+    // rcx,[rcx+8]; mov rdx,[rsi+0x18]; call leave`; the virtual destructor too).
+    let join = calls(orig("BusRouter_createSocket"), 0x40).first()
+        .and_then(|&mid| calls(mid, 0x200).into_iter().find(|&t| bytes(t, PROLOGUE.len()) == Some(&PROLOGUE[..])));
+    let leave = calls(orig("BusSocket__destroy"), 0x40).first().and_then(|&rel| calls(rel, 0x80).into_iter().find_map(|t| {
+        let b = bytes(t, 0x30)?;
+        let i = b.windows(9).position(|w| w == [0x48, 0x8b, 0x49, 0x08, 0x48, 0x8b, 0x56, 0x18, 0xe8])?;
+        calls(t + i + 8, 1).first().copied()
+    }));
+    for (n, f) in [("join", join), ("leave", leave)] {
+        log(&format!("hooks: {n} core at {}", f.map_or("not found".into(), |a| format!("rva {:#x}", a - base))));
+    }
+    let (Some(j), Some(l)) = (join, leave) else { return log("hooks: no join/leave records") };
+    if [b, t, s].contains(&j) || [b, t, s].contains(&l) || j == l { return log("hooks: join/leave cores not distinct, no join/leave records"); }
+    if !detour(j, hook_join as *const () as usize, std::ptr::addr_of_mut!(TRAMP[3]))
+        || !detour(l, hook_leave as *const () as usize, std::ptr::addr_of_mut!(TRAMP[4])) {
+        return log("hooks: join/leave patching failed");
+    }
+    log("hooks: join/leave installed");
 }
 
 #[repr(C)]
@@ -428,6 +481,22 @@ unsafe extern "system" fn hook_send_to(router: usize, sender: u64, index: u32, s
     std::mem::transmute::<usize, unsafe extern "system" fn(usize, u64, u32, *const Span) -> usize>(TRAMP[2])(router, sender, index, span)
 }
 
+// One record per join / leave: sock = channel id, peer = the socket's {tag, index}, no data.
+fn member(kind: u8, router: usize, peer: u64) {
+    let _ = catch_unwind(|| if TX.get().is_some() { emit(record(channel_id(router), kind, peer, &[])) });
+}
+// RE: join(core, out: *socket, tag) gives the new socket (+0x18 = peer);
+// leave(core, peer). Extra registers are passed through unread.
+unsafe extern "system" fn hook_join(router: usize, out: *const usize, tag: u32, r9: usize) -> usize {
+    let r = std::mem::transmute::<usize, unsafe extern "system" fn(usize, *const usize, u32, usize) -> usize>(TRAMP[3])(router, out, tag, r9);
+    if !out.is_null() && *out != 0 { member(JOINED, router, *((*out + 0x18) as *const u64)); }
+    r
+}
+unsafe extern "system" fn hook_leave(router: usize, peer: u64, r8: usize, r9: usize) -> usize {
+    member(LEFT, router, peer);
+    std::mem::transmute::<usize, unsafe extern "system" fn(usize, u64, usize, usize) -> usize>(TRAMP[4])(router, peer, r8, r9)
+}
+
 // ---- implemented exports ----
 
 fn init() {
@@ -436,6 +505,11 @@ fn init() {
         let _ = catch_unwind(|| {
             open_log();
             log(if unsafe { INJECTED } { "injected: hooking" } else { "proxy: first bus call" });
+            // The queue exists before the hooks, so joins made while the
+            // server binds its port are kept for clients.
+            let (tx, rx) = sync_channel::<Out>(65536);
+            let _ = TX.set(tx);
+            std::thread::spawn(move || write_loop(rx));
             unsafe { install_hooks() };
             if unsafe { INJECTED } { unsafe { hook_exports() }; }
             std::thread::spawn(serve);

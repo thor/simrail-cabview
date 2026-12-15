@@ -47,6 +47,48 @@ test('translation: while the own index is unknown, send_to any index that is not
   assert.deepEqual(show(dmi({ index: 13 }).push(send(4, 5, [EVC, 5], 12, 'x'))), ['1 join EVC_5']);
 });
 
+const member = (sock, kind, from, timer = 0) => ({ sock, kind, timer: BigInt(timer), peer: peerOf(...from), data: new Uint8Array() });
+const showAll = recs => recs.map(r => (r.kind === 2 ? `${r.sock} leave ${tagName(peerParts(r.peer).tag)}${peerParts(r.peer).index}` : show([r])[0]));
+
+test('translation: the DLL\'s joins and leaves (kind 10/11), own-tag peers once the own index is known', () => {
+  const t = dmi();
+  const out = [
+    member(4, 10, [DMI, 1]),                  // Unity's DMI_: maybe us, not passed on yet
+    member(4, 10, [EVC, 5]),
+    member(4, 10, [DMI, 6]),                  // us
+    send(4, 5, [EVC, 5], 6, 'setSerie(x)'),   // no second join
+    send(4, 7, [DMI, 6], EVC, 'Start()'),     // learns 6
+    member(4, 10, [DMI, 7]),                  // another DMI: passed on
+    send(4, 5, [EVC, 5], 1, 'to Unity'),      // index 1 isn't ours
+    member(4, 11, [EVC, 5]),
+    member(4, 11, [EVC, 5]),                  // only once
+    member(4, 11, [DMI, 6]),                  // our own leave
+    member(9, 10, [EVC, 8]),                  // another channel
+  ].flatMap(r => t.push(r));
+  assert.deepEqual(showAll(out), ['1 join EVC_5', '1 EVC_5: setSerie(x)', '1 join DMI_7', '1 leave EVC_5']);
+});
+
+test('hook stream: the DLL\'s history for a late relay is served, not counted as activity', async () => {
+  const clock = { t: 100000 };
+  const r = new HookRelay({ now: () => clock.t, log: () => {} });
+  r.add(inst(0, 'hook'));
+  r.add(open(0, 'evc_dmi'));
+  r.add(open(1, 'evc_dmi'));
+  r.add(inst(0, 'history'));
+  r.add(member(0, 10, [EVC, 5], 3));
+  r.add(send(0, 5, [EVC, 5], 6, 'setSerie(x)', 4));
+  r.add(inst(0, 'live'));
+  assert.equal(r.channels.get(0).count, 0);
+  r.add(send(1, 6, [EVC, 9], 0, 'live elsewhere', 50));
+  assert.equal(ids(pickChannels(r.channels, 'dmi', undefined, clock.t)), '1');
+  const seen = [];
+  for await (const batch of hookTapStream(r, pickChannels(r.channels, 'dmi', '0'), { module: 'dmi' })) {
+    seen.push(...batch);
+    if (batch.at(-1).kind === LIVE_EDGE) r.add(open(0, 'evc_dmi'));
+  }
+  assert.deepEqual(show(seen.filter(x => x.kind !== LIVE_EDGE)), ['1 join EVC_5', '1 EVC_5: setSerie(x)']);
+});
+
 test('pickChannels: socket order, newest channel, io after its pyscreen, block pin', () => {
   const r = new HookRelay();
   for (const [id, name] of [[0, 'pyscreen'], [1, 'io'], [2, 'evc_dmi'], [3, 'pyscreen'], [4, 'io'], [5, 'evc_dmi']]) r.add(open(id, name));
