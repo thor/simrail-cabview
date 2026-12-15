@@ -34,7 +34,7 @@ in [backlog.md](backlog.md).
 - **Hook DLL runs in the game (injected)**: `native/runtime-proxy` taps every
   bus message; `simrail-hook.exe` injects it into the running SimRail (no
   game file replaced). First working in-game run 2026-12-15 (Impuls 2, release
-  build from `2924247`): hooked at runtime load, every channel named, and
+  build from `5e1b528`): hooked at runtime load, every channel named, and
   `server/main.mjs --hook` picked the live `pyscreen` + `io` for `36wed` and
   `evc_dmi` for `dmi` with no pinning ([bus-hook.md](bus-hook.md#in-the-game)).
   Not yet checked in the game: proxy (file) mode, injection commands
