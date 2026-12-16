@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SCREENS, MODULE_LABELS, DEFAULT_MODULES, feedUrlFor, parseSelection, regionOf, trainScreens, followTrain } from './screens.mjs';
+import { SCREENS, MODULE_LABELS, DEFAULT_MODULES, feedUrlFor, parseSelection, regionOf, trainScreens, followTrain, isEstimated, toggleWhole } from './screens.mjs';
 
 const BASE = 'http://pc:8080/web/view.html';
 const url = (search, fallback) => {
@@ -47,11 +47,24 @@ test('screens: ids unique per module, regions are x, y, w, h', () => {
   }
 });
 
-test('trainScreens: a module\'s screens; the whole display without a table or with estimated regions', () => {
+test('trainScreens: a module\'s screens, estimated ones too; the whole display without a table or when switched to it', () => {
   assert.equal(trainScreens([]), '');
-  assert.equal(trainScreens(['36wed', 'dmi', 'koliber', 'newtrain']), '36wed:main,dmi:dmi,koliber:full,newtrain:full');
+  assert.equal(trainScreens(['36wed', 'dmi', 'koliber', 'newtrain']), '36wed:main,dmi:dmi,koliber:radio,newtrain:full');
+  assert.equal(trainScreens(['en76_renderer', 'koliber'], ['en76_renderer']), 'en76_renderer:full,koliber:radio');
+  // Only estimated modules switch: a confirmed one keeps its screens.
+  assert.equal(trainScreens(['36wed', 'dragon2'], ['36wed', 'dragon2']), '36wed:main,dragon2:main,dragon2:tdd');
+  assert.ok(isEstimated('koliber') && !isEstimated('dragon2') && !isEstimated('newtrain'));
   assert.equal(parseSelection('newtrain:full')[0].label, 'newtrain whole display');
   assert.equal(parseSelection('koliber:full')[0].label, 'Koliber radio whole display');
+});
+
+test('toggleWhole: an estimated module switches between its screens and its whole display, in place', () => {
+  const text = '36wed:main,en76_renderer:status,en76_renderer:speedo,dmi:dmi';
+  const whole = toggleWhole(text, 'en76_renderer');
+  assert.equal(whole, '36wed:main,en76_renderer:full,dmi:dmi');
+  assert.equal(toggleWhole(whole, 'en76_renderer'), text);
+  assert.equal(toggleWhole(text, 'koliber'), text); // not selected: unchanged
+  assert.equal(toggleWhole('newtrain:full', 'newtrain'), 'newtrain:full'); // no table: stays whole
 });
 
 // /feed/live/loaded from [instance, module, active]; the view's polls as [seconds, instances].
@@ -81,7 +94,7 @@ test('followTrain: one cab load, one change; an idle radio stays; the old train\
     [394, [...first, radio, ...reload, radio2]], [396, [...first, radio, ...reload, radio2]], [400, [...first, radio, ...reload, radio2]],
     [402, [...first, radio, ...reload, [10, 'koliber', false]]],                 // the radio's burst is over
     [407, settledNew], [409, settledNew], [413, settledNew], [431, settledNew],  // old ones destroyed
-  ]), [[200, ''], [237, '36wed:main,dmi:dmi'], [400, '36wed:main,dmi:dmi,koliber:full']]);
+  ]), [[200, ''], [237, '36wed:main,dmi:dmi'], [400, '36wed:main,dmi:dmi,koliber:radio']]);
 });
 
 test('followTrain: another train replaces an idle one before the game destroys it; nothing at all after the cab', () => {
