@@ -75,7 +75,7 @@ try {
   for (const [at, fn] of events.sort((a, b) => a[0] - b[0])) { await until(at); await fn(); }
   await until(Number(o.wait));
   const info = await call('Runtime.evaluate', {
-    expression: `JSON.stringify({ title: document.title, feeds: performance.getEntriesByType('resource').filter(e => e.name.includes('/feed/')).length, navs: performance.getEntriesByType('navigation').map(n => n.type), status: document.getElementById('status')?.textContent,
+    expression: `JSON.stringify({ title: document.title, feeds: performance.getEntriesByType('resource').filter(e => e.name.includes('/feed/')).length, navs: performance.getEntriesByType('navigation').map(n => n.type), status: document.getElementById('status')?.textContent, taps: window.cabview?.taps,
       gl: (() => { const g = document.createElement('canvas').getContext('webgl'); const d = g?.getExtension('WEBGL_debug_renderer_info'); return g ? g.getParameter(d ? d.UNMASKED_RENDERER_WEBGL : g.RENDERER) : 'none'; })() })`,
   });
   console.log(info.result.result.value);

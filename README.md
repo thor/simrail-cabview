@@ -13,8 +13,8 @@ tablet is what the cab shows.
 - **Live mirror.** A small local server follows the running game and streams
   the screens to any browser on your network. It opens on the train you're
   driving and switches by itself when you change trains.
-- **Touch-friendly.** Pick the screens you want and swipe between them; tap the
-  DMI like you would in the cab.
+- **Touch-friendly.** Pick the screens you want and swipe between them, or
+  show several at once; tap the DMI like you would in the cab.
 - **ETCS sandbox.** Drive the real EVC and DMI with no game running, from start
   of mission up to Level 2 / Full Supervision, to learn or test.
 - **Nothing shipped from SimRail.** Modules and assets load from your own

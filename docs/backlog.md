@@ -114,11 +114,11 @@ E. **Taps into the game: long press and drags.** Taps work in the game
 5. **Multi-screen view follow-ups**: route taps from
    `cabview.onTap(x, y, screen)` to the page's own module without `--inject`
    (with it, DMI taps go to both, item E); merge `web/main.mjs` into the view (start-up is duplicated in
-   `web/guest.mjs`), and test on Safari. **Grid layouts** (user, 2026-12-16):
-   show several screens at once instead of one at a time, e.g. two side by
-   side, or two side by side plus one below; chosen in the view (or the
-   URL), kept per device, fitted to the window or tablet, taps still routed
-   to the screen under the finger.
+   `web/guest.mjs`), and test on Safari. Grid layout follow-ups (the grid
+   itself is done, worklog): test on a real tablet; choose the arrangement
+   (order, which screen is large) instead of the automatic grid; a numeric
+   `scale` is ignored in the grid; with many screens, pages of cells
+   instead of all in one.
 6. **Tablet polish**: test on a real tablet (fullscreen and wake lock buttons
    exist, browser-view.md "UI"; wake lock needs a secure page, so it is
    hidden over `http://<pc-ip>`), regions per device.
