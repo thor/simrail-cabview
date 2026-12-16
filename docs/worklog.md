@@ -324,8 +324,7 @@ backlog.
   of that day): in the game, with the browser alongside:
   - Taps: the ETCS DMI (Train data entry, after the 1-frame page hold),
     the Impuls 2 cab screen's menu pages (TEMPOMAT, ...): the game reacts,
-    browser and game stay in step. Long presses don't reach the game yet
-    (backlog E).
+    browser and game stay in step. Long presses: see below.
   - Screens: the E186's main display and speedometer after the
     `bitmapRects()` fix; Dragon2 `main` + `tdd`; the EN76 status display and
     speedometer (estimate confirmed); the Pendolino's two stacked displays
@@ -360,8 +359,9 @@ backlog.
   (`localTap(x, y, ms)`, a `[WAIT, ms]` queue entry on the host clock).
   Offline (cohost, 36WEd main menu): Shunting needs a 2000 ms hold (1900 ms:
   nothing, 2050 ms: `Shunting()` on release, SH); `KEY=sh HOLD=2100
-  tools/dmi_mirror_tap.mjs`: both DMIs end with the same picture. Not yet
-  checked in the game (backlog item E).
+  tools/dmi_mirror_tap.mjs`: both DMIs end with the same picture. Verified
+  in the game by the user (2026-12-16): long presses from the browser act
+  in the game.
 
 ## Tooling
 

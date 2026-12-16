@@ -25,9 +25,10 @@ in [backlog.md](backlog.md).
   interactive ETCS DMI with no capture. Taps on the live DMI into the
   running game (behind `--inject`): reach the game's active DMI (2026-12-15,
   Impuls 2), but the page-timed release made the keypad repeat; now the DLL
-  times it (`tap`), checked offline only, and the page's DMI gets the same
-  tap ([input.md](input.md), backlog E). Long presses (500 ms or more) are
-  held as long in both, e.g. 2 s on Shunting engages SH (offline only).
+  times it (`tap`), and the page's DMI gets the same tap
+  ([input.md](input.md), backlog E). Long presses (500 ms or more) are held
+  as long in both, e.g. 2 s on Shunting engages SH; verified in the game
+  (2026-12-16).
 - **ETCS Level 2 / FS offline**: `src/evc_replay.mjs` replays the Impuls 2
   capture into a fresh evc up to Level 2 / FS, and cohost reaches it with no
   capture, using a scripted RBC and balise group (`RBC`, `BALISE`, `DRIVE`).
@@ -68,7 +69,7 @@ in [backlog.md](backlog.md).
 | Impuls 2 (36WEd) | `evc` | none (ETCS logic) | `135454`, `150934` | `evc_replay` to Level 2 / FS at 801909; cohost offline | yes (feeds the dmi) |
 | E186 (Traxx) | `traxx_renderer` | `main`, `speedo`, `radio` on one 2048x2048 sheet | `032555`, `033154` (reference) | yes, Node PNG = browser (rendering fix 2026-12-16) | yes (hook, 2026-12-16) |
 | E186, EU43, likely BR285 (F160) | `traxx_renderer` | as E186 | E186 only | as E186 | no |
-| E186, F160 (likely BR285), ED250, E6ACTad (Dragon2) | `dmi` + `evc` | as Impuls 2 (ETCS serie keys in `screens/etcs/config.json`) | no | not tested with their data | no |
+| E186, F160 (likely BR285), ED250, E6ACTad (Dragon2) | `dmi` + `evc` | as Impuls 2 (ETCS serie keys in `screens/etcs/config.json`) | no | yes, the same `dmi` as the Impuls 2 | yes (user, 2026-12-16: the DMI works on every train that has it) |
 | Dragon2 (E6ACTa, E6ACTadb, ET25) | `dragon2` | `main` (0,0), `tdd` (0,768), each 1024x768, on a 1024x2304 sheet whose third slot is never drawn; no touch input in the module | no | both screens offline with a synthetic feed of its own fields (`probe.mjs` and the browser); regions confirmed live in the game (2026-12-16) | yes (hook) |
 | Pendolino ED250 | `pendolino` | `upper` (0,0,1024,786), `lower` (0,797,1024,776), `radio` (1287,15,469,289) on a 2048x2048 sheet; no touch input in the module, and its display keys are no MQTT inputs ([input.md](input.md)) | no | all three offline with a synthetic feed of its own fields (`probe.mjs`); regions confirmed live in the game (2026-12-16) | yes (hook) |
 | EN76 (Elf) | `en76_renderer` | status display, speedometer on a 2048x1024 sheet | no | yes; regions confirmed live in the game (2026-12-16) | yes (hook) |

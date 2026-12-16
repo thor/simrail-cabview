@@ -72,16 +72,12 @@ D. **Find why the 36wed (Impuls 2) display stops getting records for minutes
    during these gaps. The hook now tells the two apart: if `pyscreen` on the
    hook stream goes quiet as well, the game stops sending. The memtap-era
    dmi gaps (3 shared, largest 91 s, `150934`) belong here too.
-E. **Taps into the game: check long presses; drags.** Taps work in the game
-   (DMI, Train data entry, the Impuls 2 cab screen's menu pages; both
+E. **Taps into the game: leftovers.** Taps and long presses work in the
+   game (DMI, Train data entry, the Impuls 2 cab screen's menu pages; both
    screens stay in step, [worklog.md](worklog.md),
-   [input.md](input.md#into-the-game)). Long presses are sent since
-   2026-12-16 (`tap dmi x y <ms>`, held as long in the game and the page;
-   offline only): check in the game that holding Shunting 2 s engages SH and
-   holding C1 acknowledges SR, in both DMIs, and that the extra 2 s after
-   lifting the finger (the press is sent on release) is bearable. Also open:
-   drags; bus messages (`join` / `send` on `evc_dmi`); why the first run's
-   releases were held back (all came in one `run()` when the old train was
+   [input.md](input.md#into-the-game)); no screen needs drags. Open: bus
+   messages (`join` / `send` on `evc_dmi`); why the first run's releases
+   were held back (all came in one `run()` when the old train was
    unloaded; not reproduced offline, not seen since `tap`).
 
 ## Next steps
