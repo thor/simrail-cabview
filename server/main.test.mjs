@@ -30,7 +30,10 @@ test('a tap command reaches the hook and the server log; others are refused', as
   const post = body => fetch(`http://127.0.0.1:${port}/hook/cmd`, { method: 'POST', headers: { 'X-Cabview': '1' }, body });
 
   assert.equal((await post('tap dmi 0.8126 0.0769')).status, 202);
+  assert.equal((await post('tap dmi 0.4 0.5 2100')).status, 202); // a long press
   assert.equal((await post('bogus dmi 1')).status, 400);
-  await until(() => got.length === 1 && out.includes('hook cmd: tap dmi 0.8126 0.0769'));
-  assert.deepEqual(got, ['tap dmi 0.8126 0.0769']);
+  assert.equal((await post('tap dmi 0.4 0.5 5001')).status, 400); // longer than the cap
+  assert.equal((await post('tap dmi 0.4 0.5 x')).status, 400);
+  await until(() => got.length === 2 && out.includes('hook cmd: tap dmi 0.4 0.5 2100'));
+  assert.deepEqual(got, ['tap dmi 0.8126 0.0769', 'tap dmi 0.4 0.5 2100']);
 });

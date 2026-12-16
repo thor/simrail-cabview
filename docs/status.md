@@ -26,7 +26,8 @@ in [backlog.md](backlog.md).
   running game (behind `--inject`): reach the game's active DMI (2026-12-15,
   Impuls 2), but the page-timed release made the keypad repeat; now the DLL
   times it (`tap`), checked offline only, and the page's DMI gets the same
-  tap ([input.md](input.md), backlog E).
+  tap ([input.md](input.md), backlog E). Long presses (500 ms or more) are
+  held as long in both, e.g. 2 s on Shunting engages SH (offline only).
 - **ETCS Level 2 / FS offline**: `src/evc_replay.mjs` replays the Impuls 2
   capture into a fresh evc up to Level 2 / FS, and cohost reaches it with no
   capture, using a scripted RBC and balise group (`RBC`, `BALISE`, `DRIVE`).

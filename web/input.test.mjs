@@ -1,7 +1,7 @@
 // Coordinate mapping of web/input.mjs. Run: node --test web/
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { toModule, gameTap, tapPoint, flushInput, localTap, PRESS, RELEASE, MOVE } from './input.mjs';
+import { toModule, gameTap, tapPoint, flushInput, localTap, holdOf, LONG_PRESS, MAX_HOLD, PRESS, RELEASE, MOVE } from './input.mjs';
 import { clientToRegion } from './swipe.mjs';
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
@@ -78,6 +78,28 @@ test('localTap: press, then release in the next frame (before the relayed EVC an
   for (let f = 0; q.length; f++) if (flushInput(q, screen)) frames.push(f);
   assert.deepEqual(got, [[PRESS, 0.25, 0.75], [RELEASE, 0.25, 0.75]]);
   assert.deepEqual(frames, [0, 1]);
+});
+
+test('holdOf: short presses are plain taps, long ones keep their length up to the cap', () => {
+  assert.equal(holdOf(120), 0);
+  assert.equal(holdOf(LONG_PRESS - 1), 0);
+  assert.equal(holdOf(2104.6), 2105);
+  assert.equal(holdOf(9000), MAX_HOLD);
+});
+
+test('a long press on the game DMI: the hold as the tap command\'s 4th argument', () => {
+  const draw = { displayPos: [0, 0], displaySize: [640, 480] };
+  assert.equal(gameTap('dmi', 410, 220, draw, 2100), 'tap dmi 0.6406 0.5417 2100');
+  assert.equal(gameTap('dmi', 410, 220, draw, 0), 'tap dmi 0.6406 0.5417');
+});
+
+test('localTap with a hold: the release comes hold ms (host clock) after the press', () => {
+  const got = [];
+  const screen = { ui: { input: (type, x, y) => got.push([type, now]) } };
+  const q = localTap(0.25, 0.75, 2000);
+  let now = 1000;
+  for (; q.length; now += 16) flushInput(q, screen, now);
+  assert.deepEqual(got, [[PRESS, 1000], [RELEASE, 3016]]); // the wait starts the frame after the press
 });
 
 test('canvas sized for devicePixelRatio 2 (scale 2) maps the same display point', () => {

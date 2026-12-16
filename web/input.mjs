@@ -18,6 +18,8 @@
 // Only the first pointer is tracked; further fingers are ignored.
 
 export const PRESS = 0, RELEASE = 1, MOVE = 2;
+// Queue entry [WAIT, ms]: flushInput() holds the next events back ms.
+export const WAIT = 'wait';
 
 // Off-screen point for a cancelled press: the release lands outside every
 // button, so nothing is triggered.
@@ -58,15 +60,23 @@ export function toModule(clientX, clientY, { rect, canvas: [cw, ch], fit = 'cont
 // (normalized over the drawn display, y up), as ui.input() takes them.
 export const tapPoint = (x, y, draw) => [(x - draw.displayPos[0]) / draw.displaySize[0], 1 - (y - draw.displayPos[1]) / draw.displaySize[1]];
 
+// A press held at least LONG_PRESS ms is a long press: the game and the
+// page's module hold it as long as the finger did (the DMI's delay-type
+// buttons, Shunting and the SR acknowledgement, need 2 s), up to MAX_HOLD
+// (the DLL's cap). Shorter presses stay plain taps (the DLL's short hold;
+// longer holds make the DMI keypad auto-repeat).
+export const LONG_PRESS = 500, MAX_HOLD = 5000;
+export const holdOf = ms => ms < LONG_PRESS ? 0 : Math.min(Math.round(ms), MAX_HOLD);
+
 // A tap at display point (x, y) on the game's screen of `module`, as a hook
-// command (docs/bus-hook.md "Stream and commands"). The DLL picks the
-// module's instance that the game draws (the active cab's), injects the
-// press and, a few frames later, the release, one tap at a time;
-// Instance_injectInput hands the events to the module's on_input_event as
-// is, so module coordinates.
-export function gameTap(module, x, y, draw) {
+// command (docs/bus-hook.md "Stream and commands"); `hold` (holdOf()) ms, if
+// any, as its 4th argument. The DLL picks the module's instance that the
+// game draws (the active cab's), injects the press and, a few frames or
+// `hold` ms later, the release, one tap at a time; Instance_injectInput hands
+// the events to the module's on_input_event as is, so module coordinates.
+export function gameTap(module, x, y, draw, hold = 0) {
   const [nx, ny] = tapPoint(x, y, draw);
-  return `tap ${module} ${nx.toFixed(4)} ${ny.toFixed(4)}`;
+  return `tap ${module} ${nx.toFixed(4)} ${ny.toFixed(4)}${hold ? ` ${hold}` : ''}`;
 }
 
 // Send a gameTap() to the server (POST /hook/cmd, --inject).
@@ -83,17 +93,29 @@ const postHookCommand = async body => {
 // accepts on release and only moves on when the EVC answers, and a release
 // on a field that isn't selected selects it, so a page release after that
 // answer (a 6-frame hold) took the Train data window back to the tapped
-// field (tools/dmi_mirror_tap.mjs, docs/input.md).
-export const localTap = (x, y) => [[PRESS, x, y], [RELEASE, x, y]];
+// field (tools/dmi_mirror_tap.mjs, docs/input.md). A long press (`hold` ms)
+// is held as long as the game's: the DMI sends a delay-type button on
+// release, so the EVC's answer still comes after the page's release (the
+// page presses first, the game only once the command got there).
+export const localTap = (x, y, hold = 0) => hold
+  ? [[PRESS, x, y], [WAIT, hold], [RELEASE, x, y]]
+  : [[PRESS, x, y], [RELEASE, x, y]];
 
 // Deliver queued [type, x, y] events to the module while it has an input
 // listener; at most one press or release per call, so the module draws a
-// frame between a press and its release. Call from the host loop. Returns
-// how many were delivered.
-export function flushInput(queue, screen) {
+// frame between a press and its release. A [WAIT, ms] entry holds the rest
+// back until `now` (ms, the host clock) is ms past the call that reached it.
+// Call from the host loop. Returns how many were delivered.
+export function flushInput(queue, screen, now = performance.now()) {
   let n = 0;
   while (queue.length) {
     const [type, x, y] = queue[0];
+    if (type === WAIT) {
+      queue[0][2] ??= now + x; // the deadline, set when the wait begins
+      if (now < queue[0][2]) break;
+      queue.shift();
+      continue;
+    }
     if (!screen.ui.input(type, x, y)) break; // no listener yet: next frame
     queue.shift();
     n++;

@@ -72,8 +72,7 @@ also goes to the game: `gameTap()`
 the server logs each POST as `hook cmd: ...`). The DLL picks that module's
 instance the game draws, the active cab's, and injects the press and, 6
 `run()`s later, the release, one tap at a time
-([bus-hook.md](bus-hook.md#stream-and-commands)). Taps only: no long press
-(the 2 s SR acknowledgement) and no moves. The display point is in the
+([bus-hook.md](bus-hook.md#stream-and-commands)). No moves. The display point is in the
 module's whole-sheet coordinates (`clientToRegion()` adds the shown
 region's offset), so a tap on a cropped screen lands in its slot of the
 sheet (`web/input.test.mjs`).
@@ -117,6 +116,32 @@ that one of them misses (the page's DMI was still catching up, the game
 dropped it, a tap went to the other cab end's DMI) leaves them different
 until the EVC redraws the window. Reload the page to start over from the
 game's traffic.
+
+**Long press.** A press held at least 500 ms (`LONG_PRESS`, `holdOf()` in
+`web/input.mjs`; the gesture reports how long it lasted, `web/swipe.mjs`) is
+sent as `tap <module> x y <ms>`, the measured hold capped at 5000 ms (the
+server's command check and the DLL refuse more): the DLL presses at once and
+releases at the first `run()` `ms` after the press. The page's module gets
+the same hold (`localTap(x, y, ms)`: press, a `[WAIT, ms]` entry on the host
+clock, release). Shorter presses stay the plain tap above (a 300 to 400 ms
+hold made the keypad auto-repeat). The whole press is sent on release, so the
+game sees it after the finger lifted: hold 2 s on the tablet, the game holds
+another 2 s. One command per press keeps the DLL's timing (the two-request
+press/release of the first runs came late and interleaved, below).
+
+Which DMI buttons need it: the delay-type ones, validated on release only
+after a 2000 ms hold ([protocol-etcs.md](protocol-etcs.md), "Timing"). Offline
+with cohost (36WEd, Driver ID 12, Level 1, main menu, Shunting at DMI pixel
+410,220): a tap and a 1900 ms hold send nothing, 2050 and 2500 ms send
+`Shunting()` on release and the EVC answers `CurrentMode=4` (SH). The SR
+acknowledgement (C1) is the other one tested; per the ERA DMI spec Non
+Leading and Maintain Shunting are delay type too (not tested). The DMI sends
+on release, so the EVC's answer still comes after the page's release (the
+page presses first; the game only once the command got there).
+`KEY=sh HOLD=2100 node tools/dmi_mirror_tap.mjs`: the game DMI sends
+`Shunting()` at release, the page follows through the relay, and both DMIs
+end with the same picture; `HOLD=1500` sends nothing; `HOLD=800` on the
+Train data Length field moves both to Brake percentage, like a tap.
 
 First in-game runs (2026-12-15, Impuls 2) with the older two-request tap
 (`input dmi 0`, then `input dmi 1` 150 ms later from the page): taps
