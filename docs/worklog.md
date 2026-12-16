@@ -131,6 +131,19 @@ backlog.
   page comes from the sim (`menuposition`), so the game handles those keys
   itself; `tap dragon2` would reach nothing, and dragon2 is not in
   `GAME_INPUT` (input.md).
+- **Pendolino (ED250) screens measured** (2026-12-16): the estimate
+  (`main` 0,0,1024,1570) was one screen; the 2048x2048 sheet holds two
+  displays stacked, each with its own background rectangle: `pendolino:upper`
+  `0,0,1024,786` (consist diagram, status grid; its page follows
+  `menuposition1`) and `pendolino:lower` `0,797,1024,776` (traction, speed
+  dial; its page follows `menuposition`), plus `pendolino:radio`
+  `1287,15,469,289` (vertex extents of everything right of x 1100). No draw
+  outside these for `menuposition`/`menuposition1` 0..6, and nothing at all
+  without `eimp_c1_batt`. Synthetic pyscreen feed of the 26 field names in
+  the module's strings (`B#eimp_c1_batt`, `I#menuposition1`, `S#screenmode`,
+  ...; no ED250 capture). Input: the module opens only `pyscreen` (no `io`),
+  calls no `InvisibleButton`, and 780 taps over the drawn sheet (displays and radio) changed no
+  frame and sent nothing; so `tap pendolino` would reach nothing.
 - **Estimated screens in the current train** (2026-12-16): `trainScreens()`
   gave an estimated module's whole sheet, so the automatic view showed the
   stacked sheet while the picker listed the regions. Now both show the
