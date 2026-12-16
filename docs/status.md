@@ -54,7 +54,9 @@ in [backlog.md](backlog.md).
   The window is checked locally against a capture (start/stop, both toggles,
   close and a hard kill end the server, single instance); not yet in the game.
 - **Not yet:** input into the game (cab buttons; DMI touch untried there). See
-  [backlog.md](backlog.md).
+  [backlog.md](backlog.md). Of the keys around the cab screens only the
+  E186's are MQTT inputs; the ED250's and Dragon2's are not
+  ([input.md](input.md)).
 
 ## Tested trains and screens
 
@@ -67,7 +69,7 @@ in [backlog.md](backlog.md).
 | E186, EU43, likely BR285 (F160) | `traxx_renderer` | as E186 | E186 only | as E186 | no |
 | E186, F160 (likely BR285), ED250, E6ACTad (Dragon2) | `dmi` + `evc` | as Impuls 2 (ETCS serie keys in `screens/etcs/config.json`) | no | not tested with their data | no |
 | Dragon2 (E6ACTa, E6ACTadb, ET25) | `dragon2` | `main` (0,0), `tdd` (0,768), each 1024x768, on a 1024x2304 sheet whose third slot is never drawn; no touch input in the module | no | both screens offline with a synthetic feed of its own fields (`probe.mjs` and the browser); regions confirmed live in the game (2026-12-16) | yes (hook) |
-| Pendolino ED250 | `pendolino` | `upper` (0,0,1024,786), `lower` (0,797,1024,776), `radio` (1287,15,469,289) on a 2048x2048 sheet; no touch input in the module | no | all three offline with a synthetic feed of its own fields (`probe.mjs`) | no |
+| Pendolino ED250 | `pendolino` | `upper` (0,0,1024,786), `lower` (0,797,1024,776), `radio` (1287,15,469,289) on a 2048x2048 sheet; no touch input in the module, and its display keys are no MQTT inputs ([input.md](input.md)) | no | all three offline with a synthetic feed of its own fields (`probe.mjs`) | no |
 | EN76 (Elf) | `en76_renderer` | status display, speedometer on a 2048x1024 sheet | no | yes; regions confirmed live in the game (2026-12-16) | yes (hook) |
 | EN96 (Elf) | `en96_renderer` | the same layout as the EN76 | no | only with the Impuls's pyscreen data; in `web/screens.mjs` as estimates | not yet |
 | ČD 163 | `cd_163`, `radio_vo67` (radio, mapping medium) | one LCD each, 256x256 | no | not tested | no |

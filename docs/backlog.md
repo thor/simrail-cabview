@@ -145,10 +145,14 @@ E. **DMI taps into the game: check `tap` in the game.** First runs
    exist, browser-view.md "UI"; wake lock needs a secure page, so it is
    hidden over `http://<pc-ip>`), regions per device.
 7. **Tablet input** ([input.md](input.md)).
-   - Cab screens: buttons are game inputs
-     (`physics_input_traxx_e186/display1_F1`, ...). Next: verify them in
-     SimRail's built-in MQTT external input (`request_topics`), then a
-     server-side MQTT client with an allow-list (design in input.md).
+   - Hardware keys around the cab screens: only the E186's are MQTT topics
+     (`physics_input_traxx_e186/display1_F1`, ..., seen subscribed in the
+     game log); the ED250's `display1/2_F*` and all Dragon2 display keys
+     are not (input.md "Which display keys are MQTT inputs"). So the
+     server-side MQTT client with an allow-list (design in input.md) would
+     serve the E186 alone: on hold until a second train's keys become
+     topics. Touch on the module is no route for `traxx_renderer`,
+     `dragon2` or `pendolino` (they ignore it).
    - ETCS DMI in the game: taps through the hook's `input`, built (item E).
 8. **Code signing** (no certificate yet): CA certificate, Azure Artifact
    Signing or SignPath Foundation; see [release.md](release.md#code-signing).
