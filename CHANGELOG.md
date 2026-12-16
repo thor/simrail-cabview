@@ -1,5 +1,37 @@
 # Changelog
 
+## [0.2.0](https://github.com/thor/simrail-cabview/compare/v0.1.1...v0.2.0) (2026-12-16)
+
+
+### Features
+
+* **input:** long presses from the browser into the game ([9c54732](https://github.com/thor/simrail-cabview/commit/9c5473202062048d82b368cb4e6ea4496c03c42a))
+* **input:** taps on the browser's DMI reach the game's active DMI (--inject) ([ecebe0e](https://github.com/thor/simrail-cabview/commit/ecebe0ef164a3dfd96224e736e67be04c502dc4a))
+* **input:** taps on the Impuls 2 cab screen go to the game; the page holds a tap like the DLL ([a610bfe](https://github.com/thor/simrail-cabview/commit/a610bfe85930bcf290732d8461e1ba46f01181f2))
+* **release:** simrail-cabview.exe is a small app window ([336f935](https://github.com/thor/simrail-cabview/commit/336f935b933e62715969fe792aa50f0a31a1e794))
+* **web:** grid layout shows several screens at once ([71714fb](https://github.com/thor/simrail-cabview/commit/71714fb4671f30016b8e460c4e009d88a6e27dbe))
+* **web:** open on the current train's screens and follow train changes ([b361497](https://github.com/thor/simrail-cabview/commit/b3614971ce4762f6db2eb81e05b9998dc9fb83a7))
+* **web:** the current train shows estimated screens, marked, with a switch to the whole display ([34a2240](https://github.com/thor/simrail-cabview/commit/34a2240ef66cd040eddbd528a53143ccd4a3dee5))
+
+
+### Bug Fixes
+
+* **hook:** keep late clients' history per sending socket ([2ccc564](https://github.com/thor/simrail-cabview/commit/2ccc5647c67ae4871e6d8359e4b7ebcfbe0b824f))
+* **hook:** late clients get each channel's start-up history and joins ([78367bc](https://github.com/thor/simrail-cabview/commit/78367bc23a651ac8ee3ab87497e1a8631a76c9bc))
+* **hook:** say plainly when the hook got in after the cab loaded ([c31bc6a](https://github.com/thor/simrail-cabview/commit/c31bc6a8aca6422d5282671895388b5f39c95450))
+* **hook:** the injector starts an already loaded hook instead of skipping it ([0696fcf](https://github.com/thor/simrail-cabview/commit/0696fcf393bb06b26b8920174544f47924677ad8))
+* **host:** a guest frame between two io messages, so 36wed sees every cab event ([7c97eca](https://github.com/thor/simrail-cabview/commit/7c97eca6010801628a515954cda63e705702adbf))
+* **input:** one `tap` per DMI tap; the DLL times press and release ([b3aa5f9](https://github.com/thor/simrail-cabview/commit/b3aa5f913ea148ca470095470c0b65c30dc6d20d))
+* **input:** the page's copy of a tap releases in the next frame again ([6800cdd](https://github.com/thor/simrail-cabview/commit/6800cdd3799634eb3eae167e6516ea7982043793))
+* **relay:** a late page gets the 36wed cab messages raised before it joined ([12cb130](https://github.com/thor/simrail-cabview/commit/12cb130e31196f833fc9d9e5563b367fe9d8de57))
+* **relay:** a new EVC replaces the last on the DMI's channel ([296dade](https://github.com/thor/simrail-cabview/commit/296dadec1fc86264fbb7afcefea50bffffb34cc2))
+* **screens:** Dragon2 shows its main display and TDD as two screens ([3e542b4](https://github.com/thor/simrail-cabview/commit/3e542b4905e80f888de236435ed0747091daea87))
+* **screens:** the EN76 and Dragon2 regions are confirmed in the game ([02f38f5](https://github.com/thor/simrail-cabview/commit/02f38f5d135d91a13bf97b86c0ea9ad41bc8b884))
+* **screens:** the Pendolino shows its two stacked displays and the radio, measured ([27e5b24](https://github.com/thor/simrail-cabview/commit/27e5b248ff0f15272c149dd60269f25f531f9e38))
+* **web:** bitmap quads after a lone triangle no longer shear dials and text ([6b7ea67](https://github.com/thor/simrail-cabview/commit/6b7ea67a6af75aa670f9a72dcba6f1c302b372db))
+* **web:** current train view stays put through a train reload ([da6de7e](https://github.com/thor/simrail-cabview/commit/da6de7ebff864d16a962fa701723f7a0a4757b67))
+* **web:** the radio shows in the current train without its own traffic ([d1ad393](https://github.com/thor/simrail-cabview/commit/d1ad393b1fe4798358a5c5d03f6d27492ff22df8))
+
 ## [0.1.1](https://github.com/thor/simrail-cabview/compare/v0.1.0...v0.1.1) (2026-12-15)
 
 
