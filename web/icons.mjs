@@ -5,7 +5,9 @@ const PATHS = {
   back: 'M15 5l-7 7 7 7',
   next: 'M9 5l7 7-7 7',
   grid: 'M4 4h6.5v6.5H4z M13.5 4H20v6.5h-6.5z M4 13.5h6.5V20H4z M13.5 13.5H20V20h-6.5z',
-  fullscreen: 'M4 9V4h5 M15 4h5v5 M20 15v5h-5 M9 20H4v-5',
+  // Grid layout: two screens side by side, one below.
+  tiles: 'M3 4h8v7H3z M13 4h8v7h-8z M8 13h8v7H8z',
+  fullscreen:'M4 9V4h5 M15 4h5v5 M20 15v5h-5 M9 20H4v-5',
   'fullscreen-exit': 'M9 4v5H4 M20 9h-5V4 M15 20v-5h5 M4 15h5v5',
   settings: 'M4 7h9 M17 7h3 M4 17h3 M11 17h9 M15 5v4 M9 15v4',
   // Keep the screen on (wake lock): a sun.

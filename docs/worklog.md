@@ -58,6 +58,17 @@ backlog.
   `web/screens.mjs`, live thumbnails; see [browser-view.md](browser-view.md).
 - **Multi-screen with swipe**: `web/view.html`. Swipes and keys stay local;
   taps reach `cabview.onTap(x, y, screen)`.
+- **Grid layout** (2026-12-16, backlog item 5): `layout=grid` or the top
+  bar's layout button shows every selected screen at once
+  (`web/layout.mjs`: the column count that shows the screens largest; two
+  side by side on landscape, stacked on portrait, three as two plus one
+  below on 16:9). Each cell is drawn in its module's WebGL canvas and copied
+  into the cell's 2D canvas, so the E186's main, speedometer and radio (one
+  sheet, one texture) share one context. Checked in headless Edge: E186
+  `033154` three cells landscape and portrait, two cells; Impuls `150934`
+  36wed + DMI; a tap at a cell's centre reached `cabview.onTap` at that
+  screen's centre (speedometer 702,1461 for 700,1465; DMI 319,240); the
+  button switches without a reload.
 - **Touch in the browser**: `web/input.mjs` (`input=1` / `input=tap`), and a
   fully interactive evc + dmi page (`web/cohost.html`); see
   [input.md](input.md).
