@@ -26,12 +26,16 @@ export const SCREENS = {
     { id: 'main', label: 'Dragon2 main display', region: [0, 0, 1024, 768] },
     { id: 'tdd', label: 'Dragon2 TDD', region: [0, 768, 1024, 768] },
   ],
+  // ED250, 2048x2048 sheet: two displays stacked (upper page = menuposition1,
+  // lower = menuposition) and the radio. Measured from the module's draw
+  // data with a synthetic feed of its own fields (worklog); not yet seen live.
+  pendolino: [
+    { id: 'upper', label: 'ED250 display 1', region: [0, 0, 1024, 786] },
+    { id: 'lower', label: 'ED250 display 2', region: [0, 797, 1024, 776] },
+    { id: 'radio', label: 'ED250 radio', region: [1287, 15, 469, 289] },
+  ],
   // estimate: regions read off probe.mjs PNGs fed the Impuls's pyscreen data
   // (docs/bus-hook.md "Displays"), to confirm with each train's live feed.
-  pendolino: [ // ED250, 2048x2048 sheet
-    { id: 'main', label: 'ED250 main display', region: [0, 0, 1024, 1570], estimate: true },
-    { id: 'radio', label: 'ED250 radio', region: [1285, 15, 470, 290], estimate: true },
-  ],
   en76_renderer: [ // Elf EN76, 2048x1024 sheet; confirmed live in the game (2026-12-16)
     { id: 'status', label: 'EN76 status display', region: [0, 0, 640, 480] },
     { id: 'speedo', label: 'EN76 speedometer', region: [664, 0, 800, 600] },
