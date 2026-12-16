@@ -20,7 +20,7 @@ import { step } from '../src/host/loop.mjs';
 import { WebGLRenderer } from './renderer.mjs';
 import { startGuest, guestStatus } from './guest.mjs';
 import { serverFeeds, isLiveFeed } from './feed.mjs';
-import { gameTap, sendGameTap, tapPoint, flushInput, localTap } from './input.mjs';
+import { gameTap, sendGameTap, tapPoint, flushInput, localTap, holdOf } from './input.mjs';
 import { DEFAULT_MODULE, feedUrlFor, parseSelection, selectionText, followTrain, trainScreens, fetchLoaded, isEstimated, toggleWhole } from './screens.mjs';
 import { hydrateIcons } from './icons.mjs';
 import { attachGestures } from './swipe.mjs';
@@ -210,12 +210,12 @@ $('estimate').addEventListener('click', () => {
 });
 
 // Swipes and arrow keys navigate locally and never reach the module. A tap
-// is reported to cabview.onTap(x, y, screen) in display coordinates of the
-// screen's module (y down); with --inject, a live DMI's taps also go to the
-// game's DMI and, the same tap, to the page's DMI (ui.input); otherwise the
-// page's module gets no input. The grid shows every screen: no navigation; a
-// tap goes to the screen under it and makes it the current one (title,
-// warning button).
+// is reported to cabview.onTap(x, y, screen, ms) in display coordinates of the
+// screen's module (y down), ms the press lasted; with --inject, a live DMI's
+// taps (long presses held as long, holdOf()) also go to the game's DMI and,
+// the same tap, to the page's DMI (ui.input); otherwise the page's module
+// gets no input. The grid shows every screen: no navigation; a tap goes to
+// the screen under it and makes it the current one (title, warning button).
 const shown = () => modules.get(current().module).canvas;
 const regionOf = s => { const d = modules.get(s.module).lastDraw; return s.region ?? (d && Object.values(viewOf(s, d))); };
 // The screen under a client point and its display coordinates, or null.
@@ -230,11 +230,11 @@ attachGestures(stage, {
   onDrag: dx => { if (!grid) translate(selection.length > 1 ? dx : dx / 4); },
   onCancel: snap,
   onSwipe: dir => { translate(0); if (selection.length > 1 && !grid) select(at + dir); },
-  onTap: (cx, cy) => {
+  onTap: (cx, cy, ms) => {
     const p = hit(cx, cy);
     if (!p) return;
     if (p.i !== at) select(p.i);
-    window.cabview.onTap(p.x, p.y, current());
+    window.cabview.onTap(p.x, p.y, current(), ms);
   },
 });
 addEventListener('keydown', e => {
@@ -264,16 +264,17 @@ window.cabview = {
   selection, modules, clock, taps, chrome,
   get at() { return at; }, select,
   // Hook for tablet input: replace to route taps to the module.
-  onTap: (x, y, s) => {
-    taps.push({ x, y, screen: `${s.module}:${s.id}` });
-    console.debug(`tap ${s.module}:${s.id} ${x.toFixed(0)},${y.toFixed(0)}`);
+  onTap: (x, y, s, ms = 0) => {
+    const hold = holdOf(ms);
+    taps.push({ x, y, hold, screen: `${s.module}:${s.id}` });
+    console.debug(`tap ${s.module}:${s.id} ${x.toFixed(0)},${y.toFixed(0)}${hold ? ` held ${hold} ms` : ''}`);
     const m = modules.get(s.module);
     if (server.inject && GAME_INPUT.has(s.module) && m.live && m.lastDraw) {
-      sendGameTap(gameTap(s.module, x, y, m.lastDraw)).catch(e => console.warn(`tap into the game: ${e.message}`));
+      sendGameTap(gameTap(s.module, x, y, m.lastDraw, hold)).catch(e => console.warn(`tap into the game: ${e.message}`));
       // The same tap on the page's module, so its own UI state (keypad
       // digits, menus) follows; its bus sends go nowhere (local Bus).
       const [mx, my] = tapPoint(x, y, m.lastDraw);
-      m.input.push(...localTap(mx, my));
+      m.input.push(...localTap(mx, my, hold));
     }
   },
 };
@@ -299,7 +300,7 @@ const tick = now => {
   const guests = [...modules.values()].filter(m => m.guest).map(m => m.guest);
   // Clamped: after a hidden tab, don't replay every periodic timer tick.
   step(clock, guests.map(g => g.screen), Math.min(Math.max(0, now - last), 250), {
-    beforeFrame: () => { for (const m of modules.values()) if (m.guest && m.input.length) flushInput(m.input, m.guest.screen); },
+    beforeFrame: () => { for (const m of modules.values()) if (m.guest && m.input.length) flushInput(m.input, m.guest.screen, clock.now()); },
   });
   for (const g of guests) g.stepped();
   last = now;

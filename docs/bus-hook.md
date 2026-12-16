@@ -247,7 +247,7 @@ Commands: one per line, queued, run on the game thread in the next `run()`:
 | `send <channel> <index\|tag\|all> <hex>` | `sendTo` / `broadcastTid` / `broadcast` from our socket |
 | `leave <channel>` | drop our socket (others see a leave) |
 | `input <instance\|module> <type> <x> <y>` | `Instance_injectInput`: type 0 press, 2 move, 1 release; x, y normalized over the module's display, y up (the DMI: `x = px / 640`, `y = 1 - py / 480`). A module name (`dmi`) picks its instance with the latest `requestFrame` (below) and logs the pick |
-| `tap <instance\|module> <x> <y>` | a tap: picks the instance like `input` (logs `tap dmi x y -> instance N ...`), queues it; in `run()`s of that instance's environment the press goes in at once, the release 6 runs later (~100 ms at 60 fps), the next queued tap 3 runs after that. One tap at a time, at most 32 queued; dropped if its instance is destroyed (logged) |
+| `tap <instance\|module> <x> <y> [ms]` | a tap: picks the instance like `input` (logs `tap dmi x y -> instance N ...`), queues it; in `run()`s of that instance's environment the press goes in at once, the release 6 runs later (~100 ms at 60 fps), or with `ms` (a long press, 0 to 5000) at the first run at least 6 runs and `ms` after the press; the next queued tap 3 runs after that. One tap at a time, at most 32 queued; dropped if its instance is destroyed (logged) |
 
 Errors go to the log.
 

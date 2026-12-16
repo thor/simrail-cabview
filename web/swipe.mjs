@@ -8,15 +8,15 @@ export const SWIPE_FRACTION = 0.12;
 
 // handlers: onDrag(dx) while a horizontal drag is under way, onSwipe(+1|-1)
 // (+1 = next, i.e. finger moved left), onCancel() when a drag snaps back,
-// onTap(clientX, clientY). Returns a detach function.
+// onTap(clientX, clientY, ms) with ms the press lasted. Returns a detach function.
 export function attachGestures(el, { onDrag = () => {}, onSwipe = () => {}, onCancel = () => {}, onTap = () => {} } = {}) {
   el.style.touchAction = 'none'; // no browser pan/zoom; we classify ourselves
-  let g = null; // { id, x0, y0, dx, dy, moved, horizontal }
+  let g = null; // { id, x0, y0, t0, dx, dy, moved, horizontal }
 
   const down = e => {
     if (g) { g = null; onCancel(); return; } // second finger: not a gesture
     if (e.button > 0) return;
-    g = { id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0, moved: false, horizontal: false };
+    g = { id: e.pointerId, x0: e.clientX, y0: e.clientY, t0: e.timeStamp, dx: 0, dy: 0, moved: false, horizontal: false };
     el.setPointerCapture?.(e.pointerId);
   };
   const move = e => {
@@ -28,7 +28,7 @@ export function attachGestures(el, { onDrag = () => {}, onSwipe = () => {}, onCa
   const up = e => {
     if (!g || e.pointerId !== g.id) return;
     const s = g; g = null;
-    if (!s.moved) return onTap(e.clientX, e.clientY);
+    if (!s.moved) return onTap(e.clientX, e.clientY, e.timeStamp - s.t0);
     if (s.horizontal && Math.abs(s.dx) >= Math.max(SWIPE_MIN, el.clientWidth * SWIPE_FRACTION)) return onSwipe(s.dx < 0 ? 1 : -1);
     onCancel(); // vertical or short drag: neither swipe nor tap
   };

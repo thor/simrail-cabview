@@ -145,7 +145,8 @@ async function handle(req, res) {
 // POST /hook/cmd: command lines (join/send/leave/input/tap, docs/bus-hook.md)
 // for the DLL, logged. Needs --inject; from other hosts only with --lan. The
 // custom header makes a cross-site page's request need a preflight, which fails.
-const COMMAND = /^(join|send|leave|input|tap) [\x21-\x7e ]+$/;
+// tap: <module|instance> <x> <y> [hold ms, at most 5000].
+const COMMAND = /^(join|send|leave|input) [\x21-\x7e ]+$|^tap [\x21-\x7e]+ -?[\d.]+ -?[\d.]+( ([1-4]?\d{1,3}|5000))?$/;
 async function hookCommand(req, res) {
   if (!relay || !args.inject) return send(res, 403, 'server started without --hook --inject');
   const local = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
