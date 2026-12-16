@@ -353,6 +353,15 @@ backlog.
   with the cab end for the Impuls and EN76 but is reversed on the Dragon2.
   Tests: the second run's sequence, and an old train's radio not added
   ([browser-view.md](browser-view.md)).
+- **Long presses into the game (2026-12-16)**: a press held 500 ms or more
+  is sent as `tap <module> x y <ms>` (capped at 5000 ms, checked by the
+  server and the DLL); the DLL releases at the first `run()` that long after
+  the press (`tap_step`, `cargo test`), the page's DMI holds the same
+  (`localTap(x, y, ms)`, a `[WAIT, ms]` queue entry on the host clock).
+  Offline (cohost, 36WEd main menu): Shunting needs a 2000 ms hold (1900 ms:
+  nothing, 2050 ms: `Shunting()` on release, SH); `KEY=sh HOLD=2100
+  tools/dmi_mirror_tap.mjs`: both DMIs end with the same picture. Not yet
+  checked in the game (backlog item E).
 
 ## Tooling
 

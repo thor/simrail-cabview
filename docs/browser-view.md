@@ -148,9 +148,10 @@ screen's module draws, all of them step on one clock. Navigation is local
 (`web/swipe.mjs`) and never reaches a module: a horizontal drag of at least
 40 px and 12% of the width switches screens (wrapping around), Arrow/Page keys
 too. A press that moves less than 12 px is a tap and goes to
-`cabview.onTap(x, y, screen)` in the module's display coordinates (y down;
-the default records it in `cabview.taps`), which is the place to route tablet
-input to `ui.input` later. A vertical swipe only brings back the controls;
+`cabview.onTap(x, y, screen, ms)` in the module's display coordinates (y down;
+`ms`: how long the press lasted, finger or mouse; the default records it in
+`cabview.taps`, and with `--inject` sends it into the game, a long press
+held as long: [input.md](input.md#into-the-game)). A vertical swipe only brings back the controls;
 short drags do nothing.
 
 **Grid layout**: the layout button in the top bar (two screens above one;
