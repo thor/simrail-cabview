@@ -75,9 +75,14 @@ newer than all of an idle shown module's replaces it (the train left
 behind, before the game destroys it). Not per instance: a cab-end
 activation makes a newer `36wed` beside the old one. On the Impuls that is
 `36wed:main`, `dmi:dmi`, plus the radio once it was busy. `trainScreens()`
-gives a module's screens; a module without a table, or with `estimate: true`
-regions (until confirmed), its whole display (`<module>:full`, labelled
-"<train> whole display"). Before the relay names a module the page shows
+gives a module's screens, estimated ones too; a module without a table its
+whole display (`<module>:full`, labelled "<train> whole display"). On a
+screen of a module with `estimate: true` regions the top bar has a warning
+button (`#estimate`, tooltip "Estimated screen area: show whole display"):
+it switches that module to its whole display and back, kept per device
+(`localStorage` `cabview.whole`, the module names) and reloading on that
+module. With `screens=` it rewrites that module's items in the URL instead
+(`toggleWhole()`). Confirmed modules have no button. Before the relay names a module the page shows
 *Waiting for a cab* (*Waiting for the game* while the relay has no hook,
 *Connection lost* without the server, *Reload the cab* when `late`: the hook
 got in after the cab loaded). When the decision changes (another train, a

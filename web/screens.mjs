@@ -99,13 +99,28 @@ export function followTrain(prev, loaded, now, settle = SETTLE_MS) {
   return { ids, since, shown };
 }
 
+// Modules whose regions are estimates (the view marks their screens and can
+// switch them to the whole display).
+export const isEstimated = module => !!SCREENS[module]?.some(s => s.estimate);
+
 // The selection text for followTrain()'s modules: a module's screens; its
-// whole display if it has no table or estimated regions (until confirmed).
-// '' = no cab known.
-export const trainScreens = shown => shown.flatMap(n => {
+// whole display if it has no table, or if it is estimated and in `whole`
+// (the modules the user switched to their whole display). '' = no cab known.
+export const trainScreens = (shown, whole = []) => shown.flatMap(n => {
   const list = SCREENS[n] ?? [];
-  return !list.length || list.some(s => s.estimate) ? [`${n}:full`] : list.map(s => `${n}:${s.id}`);
+  return !list.length || (whole.includes(n) && isEstimated(n)) ? [`${n}:full`] : list.map(s => `${n}:${s.id}`);
 }).join(',');
+
+// A selection text with `module` switched between its screens and its whole
+// display (`module:full`), in the place of its first item.
+export function toggleWhole(text, module) {
+  const items = text.split(',').filter(Boolean);
+  const own = i => i.split(':')[0] === module;
+  const at = items.findIndex(own);
+  if (at < 0) return text;
+  const swap = items.includes(`${module}:full`) ? (SCREENS[module] ?? []).map(s => `${module}:${s.id}`) : [`${module}:full`];
+  return [...items.slice(0, at), ...(swap.length ? swap : [`${module}:full`]), ...items.slice(at).filter(i => !own(i))].join(',');
+}
 
 // /feed/live/loaded, or null if the server can't be asked.
 export async function fetchLoaded() {

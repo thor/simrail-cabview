@@ -131,6 +131,16 @@ backlog.
   page comes from the sim (`menuposition`), so the game handles those keys
   itself; `tap dragon2` would reach nothing, and dragon2 is not in
   `GAME_INPUT` (input.md).
+- **Estimated screens in the current train** (2026-12-16): `trainScreens()`
+  gave an estimated module's whole sheet, so the automatic view showed the
+  stacked sheet while the picker listed the regions. Now both show the
+  regions; a warning button in the view's top bar marks an estimated screen
+  and switches its module to the whole display and back (per device,
+  `cabview.whole`; in the URL for `screens=`). Checked in headless Edge with
+  `fake_hook.mjs --instance en76_renderer:1` (Impuls data): `/` opens
+  `en76_renderer:status` 1/2 with the button, a tap gives "Elf EN76 whole
+  display" 1/1, a second tap the two screens again. Tests in
+  `web/screens.test.mjs`.
 
 ## Hook, relay and release (2026-12-15)
 

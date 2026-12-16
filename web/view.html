@@ -27,6 +27,9 @@
     pointer-events: none; opacity: 0; transition: opacity 0.6s; }
   #label.show { opacity: 1; transition: none; }
   @media (prefers-reduced-motion: reduce) { #label { transition: none; } }
+  /* Estimated screen area: the toggle to the whole display and back. */
+  #estimate { color: var(--warn); }
+  #estimate[hidden] { display: none; }
   .chrome .bottom { padding-bottom: max(26px, env(safe-area-inset-bottom)); }
 </style>
 </head>
@@ -36,6 +39,7 @@
   <div class="bar top">
     <a id="back" class="btn icon-only chrome-ui" href="picker.html" aria-label="Screens" title="Screens"><span data-icon="grid"></span></a>
     <span id="title" class="title"></span>
+    <button id="estimate" class="btn icon-only chrome-ui" hidden><span data-icon="alert"></span></button>
     <span class="spacer"></span>
     <span id="conn" class="pill"><i class="dot"></i><span class="text">Starting</span></span>
     <button id="wake" class="btn icon-only chrome-ui" aria-label="Keep screen on"></button>
