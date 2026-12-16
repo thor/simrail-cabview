@@ -51,7 +51,12 @@ C. **Every train's screens, picked from what the game loaded: confirm in the
    with one reload per cab load, and that switching trains switches the
    view; then each other train: confirm or fix the `estimate: true` regions
    in `web/screens.mjs` (the view shows only the whole display until then;
-   the picker lists them) and its sockets (`MODULE_SOCKETS`: pyscreen with or without io).
+   the picker lists them) and its sockets (`MODULE_SOCKETS`: pyscreen with or
+   without io). Dragon2's regions are measured from the module (worklog):
+   check `dragon2:main` + `dragon2:tdd` with a live Dragon2 cab. Its TDD
+   keys (TDD 1, TDD 2, NAPĘD, ...) are handled by the game, not the module,
+   so a tap on the page can't reach them through `tap`; if they are MQTT
+   inputs (input.md), that is the way.
 D. **Find why the 36wed (Impuls 2) display stops getting records for minutes
    while driving.** Hook run 2026-12-15: the status page in the browser
    showed stale values for minutes (power while lowering the pantograph)

@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { toModule, gameTap, tapPoint, flushInput, localTap, PRESS, RELEASE, MOVE } from './input.mjs';
+import { clientToRegion } from './swipe.mjs';
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
 
@@ -44,6 +45,16 @@ test('a tap on the game DMI: one tap command in module coordinates', () => {
   assert.equal(gameTap('dmi', 194, 325, draw), 'tap dmi 0.3031 0.3229');
   const [x, y] = tapPoint(194, 325, draw);
   near(x, 194 / 640); near(y, 1 - 325 / 480);
+});
+
+test('a tap on a cropped region maps into the whole sheet (view: clientToRegion, then gameTap)', () => {
+  // Dragon2's second slot (0,768,1024,768) of its 1024x2304 sheet, shown 512x384 at client (100, 50).
+  const canvas = { getBoundingClientRect: () => ({ left: 100, top: 50, width: 512, height: 384 }) };
+  const p = clientToRegion(canvas, [0, 768, 1024, 768], 100 + 256, 50 + 192);
+  assert.deepEqual(p, { x: 512, y: 1152 });
+  const draw = { displayPos: [0, 0], displaySize: [1024, 2304] };
+  assert.equal(gameTap('dragon2', p.x, p.y, draw), 'tap dragon2 0.5000 0.5000');
+  near(tapPoint(0, 768, draw)[1], 1 - 768 / 2304); // the slot's top edge
 });
 
 test('flushInput: one press or release per call, waits for a listener, moves coalesce into the next', () => {
