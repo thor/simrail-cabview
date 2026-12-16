@@ -99,14 +99,12 @@ E. **Taps into the game: long press and drags.** Taps work in the game
    shows another (needs a session where the driver changes pages: does it
    show in `pyscreen`, `io`, or nowhere?). Since the 36wed taps (item E) the
    browser's page follows when the pages are tapped in the browser; touches
-   in the game still don't reach it. The radio is `koliber`, one per cab end
-   (instance records, second run). In the automatic view it comes and goes
-   (in the game, 2026-12-16): it is added only once its channel has traffic
-   (`followTrain()`: activity adds), and its traffic depends on something
-   else activating it, so whether it shows varies from cab load to cab load.
-   Pin down what makes the radio's `pyscreen` talk (cab activation, the radio
-   switched on, a call) and whether the view should show the active cab's
-   radio from the start (it pairs with the cab end, not by activity).
+   in the game still don't reach it. The radio (`koliber`, one per cab end)
+   now shows in the automatic view once the game made it (worklog). Open:
+   check that in the game; what its `pyscreen` sends on a change (channel
+   switched, a call: none seen yet); the relay draws the radio made last,
+   not the active cab end's (pairing by environment order holds for the
+   Impuls and EN76 but is reversed on the Dragon2).
 4. **More than one instance of a module**: the memtap capture `150934` had
    two DMI instances, and the hook's first run four cab environments with a
    `pyscreen` each; the picker lists per module and the relay picks the

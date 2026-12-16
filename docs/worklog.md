@@ -323,6 +323,25 @@ backlog.
     the Impuls 2's radio (Koliber) comes and goes with its own traffic
     (backlog 3). The EZT1 message list matches after the `io` code replay.
   - Not seen again: the stale power reading (backlog D), not looked for.
+- **The radio shows without traffic (2026-12-16)**: in the game the Impuls
+  radio (`koliber`) came and went in the automatic view. From the hook log
+  and recordings of 2026-12-15 (status.bin 4 min, tempomat.bin 90 s,
+  field.bin 40 s): a cab load makes the radio's environment and `pyscreen`
+  (Unity's `SRC_` joins) but the instance only later, apparently when the
+  radio is first drawn (second run: 518 s and 670 s after the 78 s cab
+  load, the second 5 s before the other cab end's `36wed`; last run: 1060 s
+  after load, 4 s after the `36wed` stopped getting frames; Dragon2 1 s and
+  EN76 87 s after load). The module's `DIS_` joins then and Unity sends 3
+  messages (8196 + 260 + 2052 bytes), then nothing: 0 messages in status.bin
+  with both radios made, 0 live in tempomat.bin. So activity added it only
+  if a 2 s poll fell between the 5 s settle and the end of the 5-10 s
+  activity window, never on a page opened later. `followTrain()` now counts
+  a radio as active if an instance of it is newer than the oldest active
+  instance (`radioActive()`): pairing by instance id, which the DLL hands
+  out in creation order, not heap addresses; environment order would pair
+  with the cab end for the Impuls and EN76 but is reversed on the Dragon2.
+  Tests: the second run's sequence, and an old train's radio not added
+  ([browser-view.md](browser-view.md)).
 
 ## Tooling
 

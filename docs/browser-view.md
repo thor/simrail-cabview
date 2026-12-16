@@ -67,15 +67,29 @@ relay knows the train from the DLL's instance records instead.
 (`web/screens.mjs`; its state is kept in `sessionStorage` across the page's
 reloads) which modules to show, without `evc` (no display). In the game a
 new train's instances come up to ~30 s before the old ones are destroyed,
-and the radio is busy while the cab loads, then idle; so: nothing changes
+and the radio (`koliber`) talks only when its instance is made and on a
+change (see below); so: nothing changes
 until the set of instances has been the same for 5 s (one cab load, one
 reload); a module with an active instance is added (none shown and none
-active: all loaded, a cab standing still); a shown module stays while an
+active: all loaded, a cab standing still); the radio counts as active
+without traffic if one of its instances is newer than the oldest active
+instance (made in the train being driven, not one left behind); a shown module stays while an
 instance of it lives, idle or not; an added module whose instances are all
 newer than all of an idle shown module's replaces it (the train left
 behind, before the game destroys it). Not per instance: a cab-end
 activation makes a newer `36wed` beside the old one. On the Impuls that is
-`36wed:main`, `dmi:dmi`, plus the radio once it was busy. `trainScreens()`
+`36wed:main`, `dmi:dmi`, plus the radio once the game made it. The radio's
+`pyscreen` (hook recordings, 2026-12-15): Unity joins at cab load, the
+module joins when the game makes the instance (seemingly when the radio is
+first drawn: minutes after cab load, or seconds before the other cab end's
+`36wed`), Unity then sends its start-up (3 messages, 8196 + 260 + 2052
+bytes), then nothing: 0 messages in 4 min of driving with both radios
+made, 0 in 90 s. Before, the radio was added only by activity, which
+raced the 5 s settle against the 5-10 s activity window (the instance
+appearing restarts the settle), and never on a page opened later. Which
+radio instance is drawn is still the relay's pick (`pickChannels()`: the
+latest message, i.e. the radio made last), not paired with the active cab
+end. `trainScreens()`
 gives a module's screens, estimated ones too; a module without a table its
 whole display (`<module>:full`, labelled "<train> whole display"). On a
 screen of a module with `estimate: true` regions the top bar has a warning
