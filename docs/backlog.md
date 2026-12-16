@@ -50,8 +50,8 @@ C. **Every train's screens, picked from what the game loaded: confirm in the
    that `/` shows the Impuls's `36wed:main` + DMI (+ the radio once busy)
    with one reload per cab load, and that switching trains switches the
    view; then each other train: confirm or fix the `estimate: true` regions
-   in `web/screens.mjs` (the view shows only the whole display until then;
-   the picker lists them) and its sockets (`MODULE_SOCKETS`: pyscreen with or
+   in `web/screens.mjs` (the view and the picker show them marked as
+   estimated; the view's warning button switches to the whole display) and its sockets (`MODULE_SOCKETS`: pyscreen with or
    without io). Dragon2's regions are measured from the module (worklog):
    check `dragon2:main` + `dragon2:tdd` with a live Dragon2 cab. Its TDD
    keys (TDD 1, TDD 2, NAPĘD, ...) are handled by the game, not the module,

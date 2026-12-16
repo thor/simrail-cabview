@@ -17,7 +17,7 @@ import { WebGLRenderer } from './renderer.mjs';
 import { startGuest, guestStatus } from './guest.mjs';
 import { serverFeeds, isLiveFeed } from './feed.mjs';
 import { gameTap, sendGameTap, tapPoint, flushInput, localTap } from './input.mjs';
-import { DEFAULT_MODULE, feedUrlFor, parseSelection, selectionText, followTrain, trainScreens, fetchLoaded } from './screens.mjs';
+import { DEFAULT_MODULE, feedUrlFor, parseSelection, selectionText, followTrain, trainScreens, fetchLoaded, isEstimated, toggleWhole } from './screens.mjs';
 import { hydrateIcons } from './icons.mjs';
 import { attachGestures, clientToRegion } from './swipe.mjs';
 import { fixedScale, deviceSize, frameFor } from './fit.mjs';
@@ -42,14 +42,16 @@ const toPicker = () => { location.replace(`picker.html${location.search}`); retu
 const auto = !q.get('screens') && !q.get('module') && !q.get('modules') && (q.get('feed') ?? fallbackFeed) === 'live';
 if (!auto && !q.get('screens') && !q.get('module')) await toPicker();
 let train = '';
+// Estimated modules the user switched to their whole display (this device).
+const wholeModules = () => JSON.parse(localStorage.getItem('cabview.whole') ?? '[]');
+// followTrain()'s state outlives this page's reloads, so shown modules stay shown.
+let state = JSON.parse(sessionStorage.getItem('cabview.train') ?? 'null');
 if (auto) {
   hydrateIcons();
-  // followTrain()'s state outlives this page's reloads, so shown modules stay shown.
-  let state = JSON.parse(sessionStorage.getItem('cabview.train') ?? 'null');
   const follow = l => {
     state = followTrain(state, l, Date.now());
     sessionStorage.setItem('cabview.train', JSON.stringify(state));
-    return trainScreens(state.shown);
+    return trainScreens(state.shown, wholeModules());
   };
   for (;;) {
     const l = await fetchLoaded();
@@ -115,6 +117,11 @@ function select(i) {
   render(modules.get(s.module));
   $('dots').innerHTML = selection.length > 1 ? selection.map((_, k) => `<span${k === at ? ' class="on"' : ''}></span>`).join('') : '';
   $('title').textContent = selection.length > 1 ? `${s.label}  ${at + 1}/${selection.length}` : s.label;
+  const est = $('estimate'), whole = s.id === 'full';
+  est.hidden = !isEstimated(s.module);
+  est.title = whole ? 'Whole display: show the estimated screens' : 'Estimated screen area: show whole display';
+  est.setAttribute('aria-label', est.title);
+  est.setAttribute('aria-pressed', String(whole));
   const label = $('label');
   label.textContent = s.label;
   label.classList.add('show');
@@ -125,6 +132,27 @@ function select(i) {
   u.searchParams.set('at', at);
   history.replaceState(null, '', u);
 }
+
+// The warning button: the shown module between its estimated screens and its
+// whole display. The current train keeps the choice per device; an explicit
+// selection gets it in its URL. Either way the page reloads on that module.
+$('estimate').addEventListener('click', () => {
+  const mod = current().module, u = new URL(location.href);
+  let text;
+  if (auto) {
+    const w = wholeModules();
+    const next = w.includes(mod) ? w.filter(m => m !== mod) : [...w, mod];
+    localStorage.setItem('cabview.whole', JSON.stringify(next));
+    text = trainScreens(state.shown, next);
+  } else {
+    text = toggleWhole(selectionText(selection), mod);
+    u.searchParams.set('screens', text);
+    u.searchParams.delete('module');
+    u.searchParams.delete('region');
+  }
+  u.searchParams.set('at', Math.max(0, text.split(',').findIndex(i => i.startsWith(`${mod}:`))));
+  location.replace(u);
+});
 
 // Swipes and arrow keys navigate locally and never reach the module. A tap
 // is reported to cabview.onTap(x, y, screen) in display coordinates of the
