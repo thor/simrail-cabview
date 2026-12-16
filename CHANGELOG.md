@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.3.0](https://github.com/thor/simrail-cabview/compare/v0.2.0...v0.3.0) (2026-12-16)
+
+
+### Features
+
+* **app:** the hook relay and server in the app, headless serve ([f68bd3c](https://github.com/thor/simrail-cabview/commit/f68bd3c6bb06cadf2908ebf0239127c939ff1fb1))
+
+
+### Bug Fixes
+
+* **app:** review findings in the relay and server ([4135e03](https://github.com/thor/simrail-cabview/commit/4135e03a24f8705972df80b91c35472b903503f0))
+
 ## [0.2.0](https://github.com/thor/simrail-cabview/compare/v0.1.1...v0.2.0) (2026-12-16)
 
 
