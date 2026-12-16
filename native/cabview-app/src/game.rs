@@ -68,7 +68,7 @@ pub fn locate(given: Option<&str>) -> Result<PathBuf, String> {
 }
 
 pub fn game_running() -> bool {
-    processes().values().any(|n| n.eq_ignore_ascii_case("SimRail.exe"))
+    processes().is_some_and(|p| p.values().any(|n| n.eq_ignore_ascii_case("SimRail.exe")))
 }
 
 // Only the proxy contains the name of the file it forwards to.
@@ -156,6 +156,7 @@ impl InjectLoop {
         }
         let me = InjectLoop { stop: Default::default(), child: Default::default(), state: Arc::new(Mutex::new(Attach::Waiting)) };
         let (stop, child, state) = (me.stop.clone(), me.child.clone(), me.state.clone());
+        let stop2 = stop.clone();
         let pause = move |d: Duration| {
             let until = Instant::now() + d;
             while !stop.load(Ordering::Relaxed) && Instant::now() < until {
@@ -165,7 +166,7 @@ impl InjectLoop {
         };
         std::thread::spawn(move || {
             while pause(Duration::ZERO) {
-                let ok = run_injector(&injector, &child, &log);
+                let ok = run_injector(&injector, &child, &stop2, &log);
                 if !ok {
                     pause(Duration::from_secs(10));
                     continue;
@@ -181,7 +182,7 @@ impl InjectLoop {
 }
 
 // `simrail-hook.exe inject --wait`, its output logged; true if it succeeded.
-fn run_injector(injector: &Path, slot: &Mutex<Option<Child>>, log: &Log) -> bool {
+fn run_injector(injector: &Path, slot: &Mutex<Option<Child>>, stop: &AtomicBool, log: &Log) -> bool {
     let spawned = Command::new(injector)
         .args(["inject", "--wait"])
         .stdin(Stdio::null())
@@ -210,10 +211,13 @@ fn run_injector(injector: &Path, slot: &Mutex<Option<Child>>, log: &Log) -> bool
         })
         .collect();
     *slot.lock().unwrap() = Some(child);
-    // Polled, so that Drop can kill it meanwhile.
+    // Polled, so that Drop can kill it meanwhile; a stop that came before it was stored kills it here.
     let code = loop {
         let mut slot = slot.lock().unwrap();
         let Some(c) = slot.as_mut() else { break None };
+        if stop.load(Ordering::Relaxed) {
+            let _ = c.kill();
+        }
         if let Ok(Some(status)) = c.try_wait() {
             *slot = None;
             break status.code();

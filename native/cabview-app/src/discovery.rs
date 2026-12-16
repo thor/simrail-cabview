@@ -13,25 +13,26 @@ pub fn preferred_port() -> u16 {
     std::env::var("SIMRAIL_HOOK_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(8765)
 }
 
-// pid -> image name of every running process.
-pub fn processes() -> HashMap<u32, String> {
+// pid -> image name of every running process; None if Windows didn't list them.
+pub fn processes() -> Option<HashMap<u32, String>> {
     let mut out = HashMap::new();
     unsafe {
         let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
         if snap == INVALID_HANDLE_VALUE {
-            return out;
+            return None;
         }
         let mut e: PROCESSENTRY32W = std::mem::zeroed();
         e.dwSize = size_of::<PROCESSENTRY32W>() as u32;
         let mut ok = Process32FirstW(snap, &mut e) != 0;
+        let listed = ok;
         while ok {
             let len = e.szExeFile.iter().position(|c| *c == 0).unwrap_or(e.szExeFile.len());
             out.insert(e.th32ProcessID, String::from_utf16_lossy(&e.szExeFile[..len]));
             ok = Process32NextW(snap, &mut e) != 0;
         }
         CloseHandle(snap);
+        listed.then_some(out)
     }
-    out
 }
 
 pub struct Published {
@@ -66,7 +67,8 @@ pub fn find_hook_in(dir: &Path) -> u16 {
     if hooks.is_empty() {
         return preferred_port();
     }
-    let images = processes();
+    // Without a process list nothing is known dead: keep the files, try the preferred port this time.
+    let Some(images) = processes() else { return preferred_port() };
     for (path, h) in &hooks {
         if !images.contains_key(&h.pid) {
             let _ = std::fs::remove_file(path);

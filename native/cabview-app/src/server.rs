@@ -14,7 +14,7 @@ use std::io::{self, BufReader};
 use std::net::{IpAddr, Ipv4Addr, TcpListener, TcpStream};
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
@@ -32,7 +32,10 @@ struct Ctx {
     hook: Arc<Hook>,
     log: Log,
     stop: AtomicBool,
+    conns: AtomicUsize, // open connections, each on its own thread
 }
+
+const MAX_CONNS: usize = 256;
 
 // The running server; dropping it stops it and the hook connection.
 pub struct Server {
@@ -58,16 +61,24 @@ pub fn start(cfg: Config, hook: Arc<Hook>, log: Log) -> io::Result<Server> {
     let ip = if cfg.lan { Ipv4Addr::UNSPECIFIED } else { Ipv4Addr::LOCALHOST };
     let listener = listen_from(cfg.port, ip.into(), 10)?;
     let port = listener.local_addr()?.port();
-    let ctx = Arc::new(Ctx { cfg, hook: hook.clone(), log, stop: AtomicBool::new(false) });
+    let ctx = Arc::new(Ctx { cfg, hook: hook.clone(), log, stop: AtomicBool::new(false), conns: AtomicUsize::new(0) });
     let c = ctx.clone();
     let accept = std::thread::spawn(move || {
         for conn in listener.incoming() {
             if c.stop.load(Ordering::Relaxed) {
                 break;
             }
-            if let Ok(s) = conn {
-                let c = c.clone();
-                std::thread::spawn(move || serve(&c, s));
+            match conn {
+                // Over the cap the connection is closed at once; a page retries.
+                Ok(s) if c.conns.fetch_add(1, Ordering::Relaxed) < MAX_CONNS => {
+                    let c = c.clone();
+                    std::thread::spawn(move || {
+                        serve(&c, s);
+                        c.conns.fetch_sub(1, Ordering::Relaxed);
+                    });
+                }
+                Ok(_) => drop(c.conns.fetch_sub(1, Ordering::Relaxed)),
+                Err(_) => std::thread::sleep(Duration::from_millis(100)), // out of sockets: don't spin
             }
         }
     });
@@ -96,6 +107,7 @@ fn serve(ctx: &Ctx, s: TcpStream) {
         let keep = match http::read_request(&mut r) {
             Next::Request(req) => handle(ctx, &req, remote, &mut w),
             Next::TooLarge => text(&mut w, 413, "too long", false).map(|_| false),
+            Next::Invalid => text(&mut w, 400, "bad request", false).map(|_| false),
             Next::Closed => return,
         };
         if !keep.unwrap_or(false) {
@@ -238,6 +250,9 @@ fn handle(ctx: &Ctx, req: &Request, remote: IpAddr, w: &mut TcpStream) -> io::Re
     }
     let mut buf = Vec::new();
     ctx.hook.stream(&pick, module.unwrap_or(""), block, &mut |batch: &[Record]| {
+        if batch.is_empty() {
+            return http::check_open(w);
+        }
         buf.clear();
         batch.iter().for_each(|r| r.encode(&mut buf));
         http::chunk(w, &buf)
@@ -260,6 +275,9 @@ fn hook_command(ctx: &Ctx, req: &Request, remote: IpAddr, w: &mut TcpStream) -> 
     if req.header("x-cabview").is_none() {
         return text(w, 403, "missing X-Cabview header", false);
     }
+    if !same_origin(req) {
+        return text(w, 403, "commands only from this server's own pages", false);
+    }
     let body = String::from_utf8_lossy(&req.body);
     let lines: Vec<&str> = body.split('\n').map(|l| l.strip_suffix('\r').unwrap_or(l)).filter(|l| !l.is_empty()).collect();
     if let Some(bad) = lines.iter().find(|l| !is_command(l)).copied().or(lines.is_empty().then_some("(empty)")) {
@@ -270,6 +288,18 @@ fn hook_command(ctx: &Ctx, req: &Request, remote: IpAddr, w: &mut TcpStream) -> 
     }
     (ctx.log)(&format!("hook cmd: {}", lines.join(" | ")));
     text(w, 202, &format!("queued {}", lines.len()), false)
+}
+
+// Against DNS rebinding: the page reached this server by an IP address or
+// localhost (a rebound name is neither), and an Origin, if sent, is that host.
+fn same_origin(req: &Request) -> bool {
+    let Some(host) = req.header("host") else { return false };
+    let name = match host.strip_prefix('[') {
+        Some(v6) => v6.split(']').next().unwrap_or(""),
+        None => host.split(':').next().unwrap_or(""),
+    };
+    let by_address = name.eq_ignore_ascii_case("localhost") || name.parse::<IpAddr>().is_ok();
+    by_address && req.header("origin").is_none_or(|o| o.eq_ignore_ascii_case(&format!("http://{host}")))
 }
 
 // join/send/leave/input <printable ASCII>, or tap <module|instance> <x> <y> [hold ms, at most 5000].

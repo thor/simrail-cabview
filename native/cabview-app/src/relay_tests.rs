@@ -132,6 +132,9 @@ fn stream(h: &Arc<Hook>, module: &str, block: Option<&str>, mut on: impl FnMut(&
     let pick = h.lock().relay.pick(module, block, h.now()).expect("a pick");
     let mut seen = vec![];
     h.stream(&pick, module, block, &mut |b| {
+        if b.is_empty() {
+            return Ok(()); // the idle check that the client is still there
+        }
         seen.extend_from_slice(b);
         on(b);
         Ok(())

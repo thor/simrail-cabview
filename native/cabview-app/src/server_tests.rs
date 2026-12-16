@@ -89,7 +89,8 @@ fn read_chunk(r: &mut impl BufRead) -> Vec<u8> {
 
 // One request on a connection (kept alive: the next one may reuse it).
 fn ask(c: &mut BufReader<TcpStream>, method: &str, target: &str, headers: &[&str], body: &str) -> Resp {
-    let mut req = format!("{method} {target} HTTP/1.1\r\nHost: x\r\nContent-Length: {}\r\n", body.len());
+    let host = if headers.iter().any(|h| h.starts_with("Host:")) { "" } else { "Host: 127.0.0.1:8080\r\n" };
+    let mut req = format!("{method} {target} HTTP/1.1\r\n{host}Content-Length: {}\r\n", body.len());
     headers.iter().for_each(|h| req += &format!("{h}\r\n"));
     c.get_mut().write_all(format!("{req}\r\n{body}").as_bytes()).unwrap();
     let (status, headers) = read_head(c);
@@ -180,13 +181,21 @@ fn the_browser_contract_against_a_fake_hook() {
     assert_eq!(cmd("tap dmi 0.4 0.5 5001", &["X-Cabview: 1"]), 400); // longer than the cap
     assert_eq!(cmd("", &["X-Cabview: 1"]), 400);
     assert_eq!(cmd("tap dmi 0.4 0.5", &[]), 403);
+    // DNS rebinding: a name that isn't localhost, or another site's Origin.
+    assert_eq!(cmd("tap dmi 0.4 0.5", &["X-Cabview: 1", "Host: evil.example:8080"]), 403);
+    assert_eq!(cmd("tap dmi 0.4 0.5", &["X-Cabview: 1", "Origin: http://evil.example"]), 403);
+    assert_eq!(cmd("tap dmi 0.4 0.5", &["X-Cabview: 1", "Host: [::1]:8080", "Origin: http://[::1]:8080"]), 202);
+    // A body that can't be delimited: refused, not read as the next request.
+    let mut bad = connect(server.port);
+    bad.get_mut().write_all(b"POST /hook/cmd HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: x\r\n\r\n").unwrap();
+    assert_eq!(read_head(&mut bad).0, 400);
     for _ in 0..100 {
-        if commands.lock().unwrap().len() == 2 {
+        if commands.lock().unwrap().len() == 3 {
             break;
         }
         std::thread::sleep(Duration::from_millis(20));
     }
-    assert_eq!(*commands.lock().unwrap(), ["tap dmi 0.8126 0.0769", "tap dmi 0.4 0.5 2100"]);
+    assert_eq!(*commands.lock().unwrap(), ["tap dmi 0.8126 0.0769", "tap dmi 0.4 0.5 2100", "tap dmi 0.4 0.5"]);
     assert!(logs.lock().unwrap().contains(&"hook cmd: tap dmi 0.4 0.5 2100".to_string()));
 
     // A reopened channel ends the stream (the page reconnects).

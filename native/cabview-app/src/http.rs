@@ -51,6 +51,7 @@ pub fn decode(s: &str) -> String {
 pub enum Next {
     Request(Request),
     TooLarge,
+    Invalid,
     Closed,
 }
 
@@ -78,7 +79,12 @@ pub fn read_request(r: &mut BufReader<TcpStream>) -> Next {
     let (method, target) = (first.next().unwrap_or("").to_string(), first.next().unwrap_or("/").to_string());
     let headers: Vec<(String, String)> =
         lines[1..].iter().filter_map(|l| l.split_once(':')).map(|(n, v)| (n.trim().to_ascii_lowercase(), v.trim().to_string())).collect();
-    let len: usize = headers.iter().find(|(n, _)| n == "content-length").and_then(|(_, v)| v.parse().ok()).unwrap_or(0);
+    // A body we can't delimit would be read as the next request: refuse it (and close).
+    let header = |name: &str| headers.iter().find(|(n, _)| n == name).map(|(_, v)| v.as_str());
+    let Ok(len) = header("content-length").map_or(Ok(0), str::parse::<usize>) else { return Next::Invalid };
+    if header("transfer-encoding").is_some() {
+        return Next::Invalid;
+    }
     if len > MAX_BODY {
         return Next::TooLarge;
     }
@@ -123,6 +129,18 @@ pub fn start_chunked(w: &mut impl Write, headers: &[(&str, &str)]) -> io::Result
         out += &format!("{n}: {v}\r\n");
     }
     w.write_all((out + "\r\n").as_bytes())
+}
+
+// Err if the client closed the connection (a page stream's client sends nothing while it reads).
+pub fn check_open(s: &TcpStream) -> io::Result<()> {
+    s.set_nonblocking(true)?;
+    let peeked = s.peek(&mut [0; 1]);
+    s.set_nonblocking(false)?;
+    match peeked {
+        Ok(0) => Err(io::ErrorKind::ConnectionAborted.into()),
+        Err(e) if e.kind() != io::ErrorKind::WouldBlock => Err(e),
+        _ => Ok(()),
+    }
 }
 
 // One chunk; an empty one ends the response.

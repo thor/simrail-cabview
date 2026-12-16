@@ -124,11 +124,15 @@ PNGs at chosen recorded times.
   (in a checkout: `cargo run -- serve ...` in `native/cabview-app`; pipe it,
   `| Out-Host`, to keep PowerShell waiting): the app without its window
   ([release.md](release.md#the-command-line)): serves the pages (embedded)
-  and the game's modules (from `--game`, `SIMRAIL_DIR` or the Steam
-  libraries), relays the hook (retrying until it is up; without `--hook` the
-  port the DLL published, else `SIMRAIL_HOOK_PORT`, 8765), and injects it
-  into every SimRail run unless `--no-attach`. `--inject` enables `POST
-  /hook/cmd` (header `X-Cabview`, from this computer unless `--lan`), and
+  and the game's modules (from `SIMRAIL_SCREENS`, else `--game`,
+  `SIMRAIL_DIR` or the Steam libraries; with `SIMRAIL_SCREENS` and
+  `--no-attach` it runs without an install), relays the hook (retrying until
+  it is up; without `--hook` the port the DLL published, else
+  `SIMRAIL_HOOK_PORT`, 8765, which is also the port for a `--hook` host
+  without one), and injects it into every SimRail run unless `--no-attach`.
+  `--inject` enables `POST /hook/cmd` (header `X-Cabview`, from this
+  computer unless `--lan`, and only from pages loaded by IP address or
+  `localhost`, against DNS rebinding), and
   with it the view's taps into the game. Also `install`, `uninstall`,
   `--version`.
 - `node tools/fake_hook.mjs <captures/session> --block <b>[@from] [--block ...] [--silent <name> ...] [--unnamed <name> ...] [--instance <module>:<env> ...] [--switch <s>=<module>:<env>,... ...] [--port 8765] [--speed 1]`

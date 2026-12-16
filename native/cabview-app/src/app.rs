@@ -64,9 +64,16 @@ fn lan_ip() -> Option<String> {
 
 pub fn start(o: &Options, log: Log) -> Result<Running, String> {
     log(&format!("simrail-cabview {}", env!("CABVIEW_VERSION")));
-    let game = game::locate(o.game.as_deref())?;
+    // SIMRAIL_SCREENS gives the modules without an install (with --no-attach: an offline relay test).
+    let screens = std::env::var_os("SIMRAIL_SCREENS").map(PathBuf::from);
+    let game = match game::locate(o.game.as_deref()) {
+        Ok(g) => Some(g),
+        Err(_) if !o.attach && screens.is_some() => None,
+        Err(e) => return Err(e),
+    };
+    let screens = screens.or_else(|| game.as_deref().map(game::screens_dir)).unwrap_or_default();
     let hook = Hook::new(Relay::default(), log.clone(), Arc::new(epoch_ms));
-    let cfg = server::Config { port: o.port, lan: o.lan, inject: o.inject, screens: game::screens_dir(&game) };
+    let cfg = server::Config { port: o.port, lan: o.lan, inject: o.inject, screens };
     let server = server::start(cfg, hook, log.clone()).map_err(|e| format!("could not start the server: {e}"))?;
     server.hook.connect(o.hook.clone());
     let mut urls = vec![format!("http://127.0.0.1:{}/", server.port)];
@@ -78,7 +85,7 @@ pub fn start(o: &Options, log: Log) -> Result<Running, String> {
     if o.inject {
         log("Inject: taps on the ETCS and Impuls 2 screens in the browser go to the game.");
     }
-    let installed = game::proxy_installed(&game);
+    let installed = game.as_deref().is_some_and(game::proxy_installed);
     let mut inject = None;
     if installed {
         log("The hook is installed in SimRail as a file (\"simrail-cabview uninstall\" removes it).");

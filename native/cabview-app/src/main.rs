@@ -68,7 +68,11 @@ fn cli(args: &[String]) -> Result<(), String> {
             "--inject" => o.inject = true,
             "--no-attach" => o.attach = false,
             "--port" => o.port = value()?.parse().map_err(|_| "--port needs a number")?,
-            "--hook" => o.hook = Some(value()?),
+            "--hook" => {
+                let at = value()?;
+                // A host alone: the DLL's default port (as the Node relay did).
+                o.hook = Some(if at.contains(':') { at } else { format!("{at}:{}", discovery::preferred_port()) });
+            }
             "--game" => o.game = Some(value()?),
             _ => return Err(format!("unknown argument {a}\n\n{USAGE}")),
         }

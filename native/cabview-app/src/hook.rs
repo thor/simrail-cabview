@@ -84,6 +84,7 @@ impl Hook {
             *rejected = Some(at.into());
         };
         let _ = s.set_read_timeout(Some(VERIFY));
+        let _ = s.set_write_timeout(Some(VERIFY)); // commands to a DLL that stopped reading fail
         self.lock().socket = s.try_clone().ok();
         let (mut parser, mut buf, mut connected) = (Parser::default(), vec![0u8; 1 << 16], false);
         while !self.stop.load(Ordering::Relaxed) {
@@ -146,9 +147,12 @@ impl Hook {
 
     // One command line to the DLL (join/send/leave/input/tap); false if not connected.
     pub fn command(&self, line: &str) -> bool {
-        let mut st = self.lock();
-        let connected = st.relay.connected;
-        st.socket.as_mut().is_some_and(|s| connected && s.write_all(format!("{line}\n").as_bytes()).is_ok())
+        // Written outside the lock: a DLL that stops reading must not stall the relay.
+        let socket = {
+            let st = self.lock();
+            st.relay.connected.then(|| st.socket.as_ref().and_then(|s| s.try_clone().ok())).flatten()
+        };
+        socket.is_some_and(|mut s| s.write_all(format!("{line}\n").as_bytes()).is_ok())
     }
 
     pub fn stop(&self) {
@@ -158,7 +162,8 @@ impl Hook {
         }
     }
 
-    // One module's received records, to `out` in batches: the translated history
+    // One module's received records, to `out` in batches (an empty one each idle
+    // second, to notice a client that went away): the translated history
     // (relay::catch_up), the live edge, then live records. Returns when the
     // connection drops, one of its channels is reopened, its own has been quiet
     // for 3 s and another would be picked (cab reloaded, cab end changed; a
@@ -167,8 +172,8 @@ impl Hook {
         let ids: Vec<u8> = pick.socks.iter().map(|(id, _)| *id).collect();
         let (history, codes, rx) = {
             let mut st = self.lock();
-            if !ids.iter().all(|id| st.relay.channels.contains_key(id)) {
-                return Ok(()); // gone since the pick
+            if st.relay.pick(module, block, self.now()).as_ref() != Some(pick) {
+                return Ok(()); // reopened, reconnected or gone since the pick; the page asks again
             }
             let history: Vec<Rec> = ids.iter().flat_map(|id| st.relay.history(*id)).collect();
             let codes: Vec<Rec> = ids.iter().flat_map(|id| st.relay.codes(*id)).collect();
@@ -185,7 +190,10 @@ impl Hook {
             // shortcut: the queue is unbounded; a stalled client grows it until its socket errors.
             let mut recs = match rx.recv_timeout(Duration::from_secs(1)) {
                 Ok(r) => vec![r],
-                Err(RecvTimeoutError::Timeout) => vec![],
+                Err(RecvTimeoutError::Timeout) => {
+                    out(&[])?; // an empty batch: is the client still there?
+                    vec![]
+                }
                 Err(RecvTimeoutError::Disconnected) => return Ok(()),
             };
             recs.extend(rx.try_iter());
