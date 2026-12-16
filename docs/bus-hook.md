@@ -502,7 +502,7 @@ Regions are estimates from PNGs.
 | `traxx_renderer` | E186, EU43, likely BR285 (F160) | `pyscreen`, `io` | 2048x2048 | main, speedo, radio | high (E186), medium |
 | `dragon2` | Dragon2 (E6ACTa, E6ACTadb, ET25) | `pyscreen`, `io` | 1024x2304 | main 0,0,1024,768; TDD 0,768,1024,768; 0,1536 never drawn (measured, worklog) | high |
 | `pendolino` | ED250 | `pyscreen` | 2048x2048 | main ~0,0,1024,1570; radio ~1285,15,470,290 | high |
-| `en76_renderer`, `en96_renderer` | Elf EN76 / EN96 | `pyscreen` | 2048x1024 | status ~0,0,640,480; speedo ~664,0,800,600 | high |
+| `en76_renderer`, `en96_renderer` | Elf EN76 / EN96 | `pyscreen` | 2048x1024 | status 0,0,640,480; speedo 664,0,800,600 (EN76 confirmed live 2026-12-16; EN96 same, not yet seen) | high |
 | `cd_163` | ČD 163 | `pyscreen` | 256x256 | one LCD | medium-high |
 | `radio_vo67` | ČD 163 radio | `pyscreen` | 256x256 | radio LCD | medium |
 | `koliber` | Koliber radio (4E, Elf, maybe others) | `pyscreen` | 512x128 | radio strip | medium |
