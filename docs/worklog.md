@@ -309,6 +309,20 @@ backlog.
   it back (6 frames: Brake at frame 4, Length at frame 6; 1-3 frames:
   Brake). `localTap()` releases in the next frame; the DLL's hold is
   unchanged.
+- **Game checks, 2026-12-16** (user, the window app and hook from `main`
+  of that day): in the game, with the browser alongside:
+  - Taps: the ETCS DMI (Train data entry, after the 1-frame page hold),
+    the Impuls 2 cab screen's menu pages (TEMPOMAT, ...): the game reacts,
+    browser and game stay in step. Long presses don't reach the game yet
+    (backlog E).
+  - Screens: the E186's main display and speedometer after the
+    `bitmapRects()` fix; Dragon2 `main` + `tdd`; the EN76 status display and
+    speedometer (estimate confirmed); the Pendolino's two stacked displays
+    and radio, all live through the hook.
+  - The automatic view reloads once per cab load and follows train changes;
+    the Impuls 2's radio (Koliber) comes and goes with its own traffic
+    (backlog 3). The EZT1 message list matches after the `io` code replay.
+  - Not seen again: the stale power reading (backlog D), not looked for.
 
 ## Tooling
 

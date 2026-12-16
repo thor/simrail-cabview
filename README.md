@@ -61,11 +61,11 @@ alternative of installing the hook as a game file.
 
 | | |
 |---|---|
-| Live mirror | Works in the game for the Impuls 2 (main display and DMI), no game files changed; tablet latency not measured yet |
+| Live mirror | Works in the game for the Impuls 2, E186, Dragon2, EN76 and Pendolino, no game files changed; follows the train you're in; tablet latency not measured yet |
 | ETCS DMI | Mirrors the in-game DMI, Full Supervision included |
 | ETCS sandbox | Real EVC + DMI offline, up to Level 2 / FS |
-| Touch | In the browser; not yet back into the game |
-| Other trains | Most of their screens draw offline; not yet set up for the live mirror |
+| Touch | Taps on the ETCS DMI and the Impuls 2 screen act in the game (Inject setting, experimental); long presses not yet |
+| Other trains | EN96, ČD 163 and the Koliber radio's own screen area not yet seen live |
 
 ### Tested
 
@@ -73,16 +73,16 @@ Every train in SimRail that has screen modules, and how far each one works.
 
 | Train | Screen | Recorded in game | Renders | Live in game |
 |---|---|---|---|---|
-| Impuls 2 (36WEd) | Main display | ✅ | ✅ main page; menu pages not followed yet | ✅ |
+| Impuls 2 (36WEd) | Main display | ✅ | ✅ all pages (menu pages follow taps from the browser) | ✅ |
 | Impuls 2 (36WEd) | ETCS DMI | ✅ | ✅ up to Level 2 / FS | ✅ |
-| E186 (Traxx); also EU43, likely BR285 | Main, speedometer, radio | ✅ (E186) | ✅ | not yet |
+| E186 (Traxx); also EU43, likely BR285 | Main, speedometer, radio | ✅ (E186) | ✅ | ✅ (E186) |
 | E186, BR285 (likely), ED250, Dragon2 | ETCS DMI (same as the Impuls 2) | ❌ | not tested | ❌ |
 | Dragon2 (E6ACTa, ET25) | Main display, TDD | ❌ | ✅ | ✅ |
-| Pendolino ED250 | Two displays, radio | ❌ | ⚠️ draws offline, not yet seen live | ❌ |
+| Pendolino ED250 | Two displays, radio | ❌ | ✅ | ✅ |
 | EN76 (Elf) | Status display, speedometer | ❌ | ✅ | ✅ |
 | EN96 (Elf) | Status display, speedometer | ❌ | ⚠️ draws offline with Impuls data | not yet |
 | ČD 163 | LCD, radio (likely) | ❌ | not tested | ❌ |
-| Polish cabs (4E, Elf, likely others) | Koliber radio | ❌ | not tested | ❌ |
+| Polish cabs (Impuls 2, 4E, Elf, likely others) | Koliber radio | ❌ | ⚠️ whole display (screen area estimated) | ✅ (Impuls 2) |
 
 Trains with no screen module, so nothing to mirror: EN57 / EN71, 4E
 (EU07 / EP07 / EP08), ET22, Ty2. The full list is in
