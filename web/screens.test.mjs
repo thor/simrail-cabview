@@ -30,7 +30,13 @@ test('screens: Impuls 2 = 36wed main display + ETCS DMI', () => {
 
 test('screens: the default list holds only modules with confirmed regions', () => {
   assert.deepEqual(DEFAULT_MODULES, ['traxx_renderer', '36wed', 'dmi']);
+  for (const m of DEFAULT_MODULES) assert.ok(!SCREENS[m].some(s => s.estimate), m);
   assert.ok(SCREENS.koliber.every(s => s.estimate));
+});
+
+test('screens: Dragon2 = the top two 1024x768 slots of its 1024x2304 sheet, shown one by one', () => {
+  assert.deepEqual(SCREENS.dragon2.map(s => [s.id, s.region]), [['main', [0, 0, 1024, 768]], ['tdd', [0, 768, 1024, 768]]]);
+  assert.equal(trainScreens(['dragon2']), 'dragon2:main,dragon2:tdd');
 });
 
 test('screens: ids unique per module, regions are x, y, w, h', () => {

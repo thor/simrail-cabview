@@ -19,11 +19,14 @@ export const SCREENS = {
   dmi: [
     { id: 'dmi', label: 'ETCS DMI', region: [0, 0, 640, 480] },
   ],
+  // Dragon2: a 1024x2304 sheet of three 1024x768 slots; the module draws only
+  // the top two (the third, 0,1536, stays black: the cab's unused screen).
+  dragon2: [
+    { id: 'main', label: 'Dragon2 main display', region: [0, 0, 1024, 768] },
+    { id: 'tdd', label: 'Dragon2 TDD', region: [0, 768, 1024, 768] },
+  ],
   // estimate: regions read off probe.mjs PNGs fed the Impuls's pyscreen data
   // (docs/bus-hook.md "Displays"), to confirm with each train's live feed.
-  dragon2: [ // 1024x2304 sheet; the rest stays blank with Impuls data
-    { id: 'main', label: 'Dragon2 main display', region: [0, 0, 1024, 768], estimate: true },
-  ],
   pendolino: [ // ED250, 2048x2048 sheet
     { id: 'main', label: 'ED250 main display', region: [0, 0, 1024, 1570], estimate: true },
     { id: 'radio', label: 'ED250 radio', region: [1285, 15, 470, 290], estimate: true },
@@ -55,8 +58,9 @@ export const MODULE_LABELS = {
 };
 
 // The picker's list when it doesn't know what the game loaded (captures, older
-// DLL): the modules with confirmed regions.
-export const DEFAULT_MODULES = Object.keys(SCREENS).filter(m => !SCREENS[m].some(s => s.estimate));
+// DLL): the modules there are captures of (dragon2 has no capture: fed
+// another train's data it draws little).
+export const DEFAULT_MODULES = ['traxx_renderer', '36wed', 'dmi'];
 
 export const DEFAULT_MODULE = 'traxx_renderer';
 

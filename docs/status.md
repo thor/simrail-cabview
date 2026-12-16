@@ -66,7 +66,7 @@ in [backlog.md](backlog.md).
 | E186 (Traxx) | `traxx_renderer` | `main`, `speedo`, `radio` on one 2048x2048 sheet | `032555`, `033154` (reference) | yes, Node PNG = browser | not yet (relay tested offline with `fake_memtap.mjs`) |
 | E186, EU43, likely BR285 (F160) | `traxx_renderer` | as E186 | E186 only | as E186 | no |
 | E186, F160 (likely BR285), ED250, E6ACTad (Dragon2) | `dmi` + `evc` | as Impuls 2 (ETCS serie keys in `screens/etcs/config.json`) | no | not tested with their data | no |
-| Dragon2 (E6ACTa, E6ACTadb, ET25) | `dragon2` | 1024x2304 sheet; ~0,0,1024,768 seen, rest blank | no | `probe.mjs` with the Impuls's pyscreen data, partly | no |
+| Dragon2 (E6ACTa, E6ACTadb, ET25) | `dragon2` | `main` (0,0), `tdd` (0,768), each 1024x768, on a 1024x2304 sheet whose third slot is never drawn; no touch input in the module | no | both screens offline with a synthetic feed of its own fields (`probe.mjs` and the browser) | no |
 | Pendolino ED250 | `pendolino` | main ~0,0,1024,1570, radio ~1285,15,470,290 on a 2048x2048 sheet | no | `probe.mjs` with the Impuls's pyscreen data | no |
 | EN76 / EN96 (Elf) | `en76_renderer`, `en96_renderer` | status display, speedometer on a 2048x1024 sheet | no | only with the Impuls's pyscreen data; in `web/screens.mjs` as estimates | no |
 | ČD 163 | `cd_163`, `radio_vo67` (radio, mapping medium) | one LCD each, 256x256 | no | not tested | no |

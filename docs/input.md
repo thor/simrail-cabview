@@ -73,7 +73,15 @@ the server logs each POST as `hook cmd: ...`). The DLL picks that module's
 instance the game draws, the active cab's, and injects the press and, 6
 `run()`s later, the release, one tap at a time
 ([bus-hook.md](bus-hook.md#stream-and-commands)). Taps only: no long press
-(the 2 s SR acknowledgement) and no moves.
+(the 2 s SR acknowledgement) and no moves. The display point is in the
+module's whole-sheet coordinates (`clientToRegion()` adds the shown
+region's offset), so a tap on a cropped screen lands in its slot of the
+sheet (`web/input.test.mjs`).
+
+Not the Dragon2: `dragon2` ignores input (its own code has no ImGui window
+or button and reads no mouse state; taps on its TDD keys changed nothing
+offline, worklog), and the TDD page follows the sim's `menuposition`, so
+the game handles those keys itself and `tap dragon2` would reach nothing.
 
 The same tap goes to the page's own module (`ui.input`, `localTap()`: press,
 release in the next frame, `flushInput()`), so

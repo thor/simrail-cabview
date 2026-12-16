@@ -114,6 +114,23 @@ backlog.
   `20261203-033154`, `from=40000&to=75093`, `screens=traxx_renderer:main`
   ([browser-view.md](browser-view.md#sharpness)); test in
   `web/fit.test.mjs`.
+- **Dragon2 screens measured** (2026-12-16): its 1024x2304 sheet is three
+  1024x768 slots; the module draws the top two, `dragon2:main` (speed and
+  traction display, `res/e6acted/ETCS_konturya.png` layout) and
+  `dragon2:tdd` (`0,768`, the TDD with its TDD 1 / TDD 2 / NAPĘD ... bar),
+  and never the third (`0,1536`, no draw coordinate past y 1460 in its frame
+  code): the "disabled" screen. Before, `trainScreens()` showed the whole
+  sheet (`dragon2:full`, the three slots stacked) and the picker only the top
+  slot. Nothing draws without `battery`; the TDD needs `menuposition` 1 or 2.
+  Rendered offline from a synthetic pyscreen feed of the 75 field names in
+  the module's strings (`B#battery`, `I#menuposition`, ...; no Dragon2
+  capture). Input: the module ignores it: its own code calls no ImGui
+  window or button (36wed uses `Begin` + `InvisibleButton`) and reads no
+  mouse state, and taps on the TDD bar, the keypad and tempomat icons
+  changed nothing and sent nothing, with or without an `io` schema. The TDD
+  page comes from the sim (`menuposition`), so the game handles those keys
+  itself; `tap dragon2` would reach nothing, and dragon2 is not in
+  `GAME_INPUT` (input.md).
 
 ## Hook, relay and release (2026-12-15)
 
