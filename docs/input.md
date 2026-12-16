@@ -82,6 +82,12 @@ Not the Dragon2: `dragon2` ignores input (its own code has no ImGui window
 or button and reads no mouse state; taps on its TDD keys changed nothing
 offline, worklog), and the TDD page follows the sim's `menuposition`, so
 the game handles those keys itself and `tap dragon2` would reach nothing.
+Not the Pendolino either: `pendolino` opens only `pyscreen` (no `io`),
+calls no `InvisibleButton`, and taps changed nothing offline (worklog);
+its pages follow the sim's `menuposition` / `menuposition1`. 36wed's touch
+route in the game is the cab's `Pyscreen` component (IL2CPP fields
+`touchScreen`, `lastEv`, `pressed`), which feeds the module's
+`on_input_event`.
 
 The same tap goes to the page's own module (`ui.input`, `localTap()`: press,
 release in the next frame, `flushInput()`), so
@@ -130,6 +136,32 @@ an `on_input_event` listener, but a grid of 625 taps over the whole sheet
 (offline, no pyscreen state) produced no outgoing traffic or log output, so
 touch on the module itself is not a route.
 
+### Which display keys are MQTT inputs (per train)
+
+When a train loads, the game log
+(`%USERPROFILE%\AppData\LocalLow\SimKol\SimRail\logs\SimRail_log_*.txt`)
+lists every MQTT topic it subscribes, `Client SimRail-... subscribed to
+physics_input_<train>/<name>`, after `RailStockResourceManager loading
+prefab Prefabs/Vehicles/...`. The IL2CPP metadata
+(`SimRail_Data/il2cpp_data/Metadata/global-metadata.dat`, v29) has each
+train's input enum `Physics_Input_<train>`; an enum member is not always a
+topic, and topic names may differ (ED250 `corridorlight` is the topic
+`corridor_light`). Both read only; nothing was published. Log
+`SimRail_log_2026-12-16_00-12-24.txt`:
+
+| Train (log lines) | Display keys as MQTT topics | Not topics |
+|---|---|---|
+| E186 (`Traxx/E186-133`, from 2449; keys 2509-2534) | `physics_input_traxx_e186/display1_F1`..`F9`, `F0`, `display1_display_aus`, `_lang`, `_info`, `_storung`, `_v0`, `_v1`, `_helligkeit`, `_invers`, `_ud`, `_c`, `_up`, `_down`, `_enter`, `_dot` | |
+| Dragon2 (`Dragon2/E6ACTa-014`, 1611-1713) | none. Its 22 `physics_input_e6act/*` topics: `airtight_test_rq`, `hvac_rq`, `traction_change_rq`, `ed_enable_rq`, `abs_enable_rq`, `tcu_1/2_enable_rq`, `motor_1..6_enable_rq`, `power_limit_rq`, `speed_ctrl_rq`, `activation_handle`, `dashboard_light_secondary`, `electric_bus_button`, `brake_regime`, `dashboard_light_intensity`, `shp_test`, `disable_shp` (plus `physics_input_general/*`) | TDD 1/2, KOMUNIKATY, PPOŻ, brightness, keypad, page keys: no input at all; `distance_measure_rq` (ODLICZ METRY) is in `Physics_Input_E6ACT` but no topic; `menuposition`, `menuposition1/2`, `screen_brightness` are cab controller state, `tdd_tab` a field of `E6ACT_Controller` |
+| ED250 (`Pendolino/ED250-001 Variant`, 3267; topics 3340-3686) | none. Its 54 `physics_input_ed250/*` topics are cab switches (`door_*`, `disable_*`, lights, heating, `shp_button`, `reset_controller`, ...), plus `physics_input_general/*` (radio: `radio_channel_change`, `radio_channel_set`, `radio_volume_set`, ...) | `display1_F1`..`F0`, `display2_F1`..`F0`, `radio_toggle`, `display4_invers`, `lzb_befehl/frei/wachs`, `info_*`, `fault_*` are `Physics_Input_ED250` members (metadata field entries 17299-17400) but no topics; the same `display1/2_F*` names are also state fields of the ED250's controller class (next to `screenmode`, `RadioResetTimer`) |
+
+So only the E186's display keys can be pressed from outside the cab today.
+The ED250's two F0..F9 rows exist in the game but not on MQTT; which of
+`display1`/`display2` is the upper screen isn't known (the module's upper
+page follows `menuposition1`, the lower `menuposition`). The radio of the
+ED250 (and the other trains) has general topics (`radio_channel_*`,
+`radio_volume_set`).
+
 Routes for a tablet, best first:
 
 1. **SimRail's built-in MQTT "external input"** (Options -> Control -> External
@@ -146,10 +178,9 @@ Routes for a tablet, best first:
    readable by our fetch), and two community clients that document the same
    protocol: <https://github.com/ValeriyRadchenko/SimRail-MQTT>,
    <https://github.com/sohowaty/simrail-streamdeck>.
-   The naming matches `physics_input_traxx_e186/display1_F1` exactly, so the
-   soft keys are very likely MQTT inputs. **To verify** in a session:
-   `request_topics` with prefix `physics_input_traxx_e186/` and look for
-   `display1_F1`..; then publish 1.0 / 0.0 and watch the screen.
+   The E186 soft keys are MQTT inputs: the game log lists them as
+   subscribed topics (below). Still to try: publish 1.0 / 0.0 and watch
+   the screen.
 2. **Keyboard emulation** (what RailBridge and most home-built controllers do;
    <https://www.trainsimcommunity.com/mods/c3-train-sim-world/c75-utilities/i7626-rail-bridge>,
    <https://forum.simrail.eu/topic/6526-simrail-controller-hardware-weve-built/>):
@@ -170,4 +201,13 @@ the MQTT client (the broker is bound to 127.0.0.1 anyway).
 - The current train comes from `request_topics` (the `physics_input_<loco>/`
   prefix) or the live feed, which also picks the region table.
 - The same channel could carry the ETCS ack button if the game exposes it as an
-  input (check the `request_topics` dump).
+  input (`physics_input_general/etcs_ack_button` is subscribed for the ED250
+  and the others in the 2026-12-16 log).
+
+Recommendation (2026-12-16): the allow-list would hold the E186's
+`display1_*` keys only, drawn as hit areas around its screen in the view;
+the ED250 and Dragon2 display keys are not MQTT inputs, so they can't join
+it. Not planned while the E186 is the only train it serves (user decision:
+build it only if the ED250 can use it too). Recheck when a game update
+adds topics: load the train and search the log for its `physics_input_`
+lines.
