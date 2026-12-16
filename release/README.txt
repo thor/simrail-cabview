@@ -6,8 +6,7 @@ this PC or on a tablet. It runs the game's own screen modules, read from your
 SimRail install; nothing from the game is included here.
 
 Files (keep them together in one folder)
-  simrail-cabview.exe       the app (a small window)
-  simrail-cabview-cli.exe   the server behind it, and the command line
+  simrail-cabview.exe       the app (a small window, and the command line below)
   simrail-hook.exe          attaches the hook to the running SimRail
   simrail_hook.dll          the hook: shows the app what the cab screens get
 
@@ -40,23 +39,24 @@ Settings (in the window; kept for the next start)
   The log in the window shows what the server and the hook do; "Copy all"
   copies it for a bug report.
 
-From a command prompt (same as the window, without it)
-  simrail-cabview-cli start --lan        serve, hook, open the browser
-  simrail-cabview-cli serve --port 8081  serve only
-  simrail-cabview-cli --version
+From a command prompt (same as the window, without it; Ctrl+C stops it)
+  start /b /wait simrail-cabview serve --lan      serve and hook (cmd)
+  .\simrail-cabview serve --port 8081 | Out-Host  the same (PowerShell)
+  simrail-cabview serve --inject                  with taps into the game
+  simrail-cabview --version
   Add --game "<SimRail folder>" if SimRail isn't found automatically.
 
 Alternative: install the hook as a file
-  simrail-cabview-cli install     replaces SimRail_Data\Plugins\
+  simrail-cabview install         replaces SimRail_Data\Plugins\
                                   libsimrailwasmruntime.dll (keeps the
                                   original as libsimrailwasmruntime_orig.dll);
                                   SimRail must be closed. Then no attaching
                                   is needed.
-  simrail-cabview-cli uninstall   puts the original back.
+  simrail-cabview uninstall       puts the original back.
   If SimRail is installed under Program Files, run these as administrator.
 
 Uninstall
   Delete the folder (and %APPDATA%\simrail-cabview). If you used "install",
-  run "simrail-cabview-cli uninstall" first (SimRail closed). If the game's
+  run "simrail-cabview uninstall" first (SimRail closed). If the game's
   original file is ever missing, Steam's "Verify integrity of game files" on
   SimRail restores it.
