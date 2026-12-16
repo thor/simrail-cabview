@@ -50,7 +50,7 @@ test('screens: ids unique per module, regions are x, y, w, h', () => {
 test('trainScreens: a module\'s screens, estimated ones too; the whole display without a table or when switched to it', () => {
   assert.equal(trainScreens([]), '');
   assert.equal(trainScreens(['36wed', 'dmi', 'koliber', 'newtrain']), '36wed:main,dmi:dmi,koliber:radio,newtrain:full');
-  assert.equal(trainScreens(['en76_renderer', 'koliber'], ['en76_renderer']), 'en76_renderer:full,koliber:radio');
+  assert.equal(trainScreens(['en96_renderer', 'koliber'], ['en96_renderer']), 'en96_renderer:full,koliber:radio');
   // Only estimated modules switch: a confirmed one keeps its screens.
   assert.equal(trainScreens(['36wed', 'dragon2'], ['36wed', 'dragon2']), '36wed:main,dragon2:main,dragon2:tdd');
   assert.ok(isEstimated('koliber') && !isEstimated('dragon2') && !isEstimated('newtrain'));
@@ -59,10 +59,10 @@ test('trainScreens: a module\'s screens, estimated ones too; the whole display w
 });
 
 test('toggleWhole: an estimated module switches between its screens and its whole display, in place', () => {
-  const text = '36wed:main,en76_renderer:status,en76_renderer:speedo,dmi:dmi';
-  const whole = toggleWhole(text, 'en76_renderer');
-  assert.equal(whole, '36wed:main,en76_renderer:full,dmi:dmi');
-  assert.equal(toggleWhole(whole, 'en76_renderer'), text);
+  const text = '36wed:main,en96_renderer:status,en96_renderer:speedo,dmi:dmi';
+  const whole = toggleWhole(text, 'en96_renderer');
+  assert.equal(whole, '36wed:main,en96_renderer:full,dmi:dmi');
+  assert.equal(toggleWhole(whole, 'en96_renderer'), text);
   assert.equal(toggleWhole(text, 'koliber'), text); // not selected: unchanged
   assert.equal(toggleWhole('newtrain:full', 'newtrain'), 'newtrain:full'); // no table: stays whole
 });

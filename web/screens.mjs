@@ -21,6 +21,7 @@ export const SCREENS = {
   ],
   // Dragon2: a 1024x2304 sheet of three 1024x768 slots; the module draws only
   // the top two (the third, 0,1536, stays black: the cab's unused screen).
+  // Confirmed live in the game (2026-12-16).
   dragon2: [
     { id: 'main', label: 'Dragon2 main display', region: [0, 0, 1024, 768] },
     { id: 'tdd', label: 'Dragon2 TDD', region: [0, 768, 1024, 768] },
@@ -31,11 +32,11 @@ export const SCREENS = {
     { id: 'main', label: 'ED250 main display', region: [0, 0, 1024, 1570], estimate: true },
     { id: 'radio', label: 'ED250 radio', region: [1285, 15, 470, 290], estimate: true },
   ],
-  en76_renderer: [ // Elf EN76, 2048x1024 sheet
-    { id: 'status', label: 'EN76 status display', region: [0, 0, 640, 480], estimate: true },
-    { id: 'speedo', label: 'EN76 speedometer', region: [664, 0, 800, 600], estimate: true },
+  en76_renderer: [ // Elf EN76, 2048x1024 sheet; confirmed live in the game (2026-12-16)
+    { id: 'status', label: 'EN76 status display', region: [0, 0, 640, 480] },
+    { id: 'speedo', label: 'EN76 speedometer', region: [664, 0, 800, 600] },
   ],
-  en96_renderer: [
+  en96_renderer: [ // same layout as the EN76, not yet seen live
     { id: 'status', label: 'EN96 status display', region: [0, 0, 640, 480], estimate: true },
     { id: 'speedo', label: 'EN96 speedometer', region: [664, 0, 800, 600], estimate: true },
   ],
