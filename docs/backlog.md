@@ -7,16 +7,13 @@ items move to [worklog.md](worklog.md). Background:
 
 ## Now
 
-A. **Hook in the game: what the first run (Impuls 2, 2026-12-15) left
-   open** ([bus-hook.md](bus-hook.md#in-the-game)). Drive for a while (do
-   the 36wed silences of item D show on the hook stream too?); switch cab
-   ends and reload the cab (the relay should follow the active channel);
-   restart the game with the app running (new pid and port); attach late
-   (start the app after the cab: names come from tags, the EVC's start-up is
-   missed, the browser asks for a cab reload: check that the reload names
-   the modules and the screens then draw); E186 live (`traxx_renderer:main`, `:speedo`, `:radio`); latency
-   on a real tablet over Wi-Fi; Windows Defender's view of the unsigned
-   injector on a clean machine.
+A. **Hook in the game: what is still open** after the runs of 2026-12-15/16
+   ([bus-hook.md](bus-hook.md#in-the-game); cab-end switches, cab reloads,
+   a late attach with the reload notice, a game restart with the app
+   running, and the E186, Dragon2, EN76 and Pendolino live are done,
+   [worklog.md](worklog.md)): latency on a real tablet over Wi-Fi; Windows
+   Defender's view of the unsigned injector on a clean machine; a long drive
+   for item D.
 B. **Doc findability** (from a review of what agents had to search for):
    1. capture.md "Existing captures": one row per block (session, block,
       module/tag, channels, span, where analysed, `check_capture.mjs`
@@ -39,24 +36,14 @@ B. **Doc findability** (from a review of what agents had to search for):
    6. AGENTS.md docs index: the glossary, the captures index (the README only
       links `docs/`).
    AGENTS.md's Captures and Names sections can then shrink to pointers.
-C. **Every train's screens, picked from what the game loaded: confirm in the
-   game.** Built and checked offline (DLL names each instance's module and
-   environment, `/feed/live/loaded`, the view opens on the current train's
-   screens and follows train changes; [worklog.md](worklog.md)). Instance
-   records confirmed in the game ([bus-hook.md](bus-hook.md#in-the-game),
-   second run). A train reload made the view reload several times (new
-   instances ~30 s before the old ones die, the radio busy then idle); now
-   settled, sticky and newest-wins (`followTrain()`, browser-view.md). Open:
-   that `/` shows the Impuls's `36wed:main` + DMI (+ the radio once busy)
-   with one reload per cab load, and that switching trains switches the
-   view; then each other train: confirm or fix the `estimate: true` regions
-   in `web/screens.mjs` (the view and the picker show them marked as
-   estimated; the view's warning button switches to the whole display) and its sockets (`MODULE_SOCKETS`: pyscreen with or
-   without io). Dragon2's regions are measured from the module (worklog):
-   check `dragon2:main` + `dragon2:tdd` with a live Dragon2 cab. Its TDD
-   keys (TDD 1, TDD 2, NAPĘD, ...) are handled by the game, not the module,
-   so a tap on the page can't reach them through `tap`; if they are MQTT
-   inputs (input.md), that is the way.
+C. **Every train's screens: the ones not yet seen live.** The automatic view
+   (one reload per cab load, follows train changes) and the regions of the
+   Impuls 2, E186, Dragon2, EN76 and Pendolino are confirmed in the game
+   ([worklog.md](worklog.md)). Open: the EN96 (same layout as the EN76,
+   still marked estimated), the ČD 163 (`cd_163`, `radio_vo67`) and the
+   Koliber radio's region (`estimate: true` in `web/screens.mjs`; the view
+   marks them and its warning button switches to the whole display), and
+   each one's sockets (`MODULE_SOCKETS`: pyscreen with or without io).
 D. **Find why the 36wed (Impuls 2) display stops getting records for minutes
    while driving.** Hook run 2026-12-15: the status page in the browser
    showed stale values for minutes (power while lowering the pantograph)
@@ -67,8 +54,9 @@ D. **Find why the 36wed (Impuls 2) display stops getting records for minutes
    all queued `io` messages before one frame, so short `io` events (the
    message list's `error_code` handshake) were lost below ~60 fps
    ([protocol-pyscreen.md](protocol-pyscreen.md#io-36wed), worklog). Still
-   open: whether a stale power reading has another cause (check in the game
-   with the fix), and the memtap-era silences below. Seen live in `20261203-163055` (user driving, `mise run
+   open, to check when it comes up: whether a stale power reading has
+   another cause (not seen again since the fix, not looked for either), and
+   the memtap-era silences below. Seen live in `20261203-163055` (user driving, `mise run
    live:lan`): `ring_1f39a3ea270.bin` (36wed) did not grow from 17:30:03 to
    ~17:32:20 while the dmi rings (+94 KB/10 s) and the evc ring (+171 KB/10 s)
    kept growing; then it resumed. Matches `150934`'s 36wed block `1dee4afa270`:
@@ -84,26 +72,18 @@ D. **Find why the 36wed (Impuls 2) display stops getting records for minutes
    during these gaps. The hook now tells the two apart: if `pyscreen` on the
    hook stream goes quiet as well, the game stops sending. The memtap-era
    dmi gaps (3 shared, largest 91 s, `150934`) belong here too.
-E. **DMI taps into the game: check `tap` in the game.** First runs
-   (2026-12-15, two-request `input` taps): the game's DMI reacts and the
-   pick is the drawn DMI, but releases from the page came late or
-   interleaved (keypad auto-repeat, "hangs"). Now one `tap dmi x y` per tap,
-   the DLL times press and release and serializes taps, and the page's DMI
-   gets the same tap ([worklog.md](worklog.md)). Run the test plan
-   ([bus-hook.md](bus-hook.md#input-in-the-game-test-plan)): one digit per
-   tap also when tapping fast, browser and game DMI show the same entry, the
-   pick follows a cab change. `tap` in the game (second run): DMI taps work;
-   once a tap moved the game's DMI and not the browser's (the page released
-   one frame after its press; not reproduced). Holding the page's tap 6
-   frames like the DLL broke Train data field taps (the relayed EVC answer
-   came before the page's release, which reselected the field); back to a
-   1-frame hold ([input.md](input.md#into-the-game)): check in the game that
-   Length, Brake percentage, Max speed move on in both DMIs. Impuls 2 cab
-   screen taps (`tap 36wed`, its menu pages, item 3) are wired the same way
-   since then: check them in the game. Open: why the first run's releases were held
-   back (all came in one `run()` when the old train was unloaded; not
-   reproduced offline), long press (SR ack) and moves, bus messages (`join`
-   / `send` on `evc_dmi`).
+E. **Taps into the game: long press and drags.** Taps work in the game
+   (DMI, Train data entry, the Impuls 2 cab screen's menu pages; both
+   screens stay in step, [worklog.md](worklog.md),
+   [input.md](input.md#into-the-game)). A long press doesn't: the view turns
+   any press without movement into a tap on release (`web/swipe.mjs`), and
+   the DLL's `tap` holds a fixed 6 `run()`s, so the DMI's 2 s hold (SR
+   acknowledgement, ...) never happens. Next: the page sends the held time
+   (a `tap ... <ms>`, or press and release as separate commands timed by the
+   DLL), the page's own copy releases before the relayed EVC answer as
+   today. Also open: drags; bus messages (`join` / `send` on `evc_dmi`); why
+   the first run's releases were held back (all came in one `run()` when the
+   old train was unloaded; not reproduced offline, not seen since `tap`).
 
 ## Next steps
 
