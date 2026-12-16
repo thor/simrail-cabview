@@ -88,13 +88,62 @@ node tools/decode_pyscreen.mjs captures\<session> --changes
 
 ## Existing captures
 
-| Session | Content |
-|---|---|
-| `20261203-032555` | ring only (no prologue, so no schema); same block address as `033154` (E186). One torn record at the first drain |
-| `20261203-033154` | E186 `traxx_renderer`, prologue + ring; the reference for rendering checks (`REPLAY_FROM=40000`). One torn record at the first drain (record #1, 15174 then 8507 ms) |
-| `20261203-043012` | 36WEd, two `dmi` blocks (`1aa6ca25e60`, `1ac6ca25e60`), **no evc block** (memtap then stopped scanning after the first blocks); ETCS set up on the touch screen and driven into Level 2 / FS. See [protocol-etcs.md](protocol-etcs.md) |
-| `20261203-135454` | 36WEd (Impuls 2) with the **evc ring**: `evc` (`1e28c9390d0`, incl. `rbc_4847343786`), two `dmi` (`1de89345e60`, `1e089815e60`), 36wed `pyscreen` + `io` (`1dc894ca270`). SB, SN (SHP), balises, RBC session, Level 2 / FS. See [protocol-etcs.md](protocol-etcs.md#in-game-session-with-the-evc-capture-20261203-135454-36wed). evc and dmi rings are clean; the 36wed ring lost ~36 % and has torn records (see below) |
-| `20261203-150934` | 36WEd, first in-game run of memtap **with the fast-ring fix** (25 min, `-RescanSeconds 5`), live relay following it. memtap attached to a cab loaded long before, then the cab was reloaded; blocks of the reload get a `-2` suffix (36wed: new address `1dee4afa270`). `check_capture.mjs` (sparse-tail fix in): no resyncs, reversals or torn records in any block. First instance (`evc 1dc7d8190d0`, 36wed `1ded8aaa270`, dmi `1e28c955e60` / `1e4f8f25e60`): one gap each between the prologue's end and the ring start (verified for the dmi blocks: the gap starts at the prologue's last record; attached late, not lost while capturing). After the reload: evc `1dc7d8190d0-2` **clean** (83,678 records, incl. `rbc_4847343786`); both dmi `-2` blocks have 3 gaps at the same times (largest 91 s, 6245255..6336610) with memtap reporting 0 lost and no gap in the evc then (a quiet bus? not verified); 36wed `1dee4afa270` has 11 gaps (largest 229 s) and 2 ring duplicates, memtap reported 10,756 bytes lost (cause not analysed yet) |
+One row per block (`<addr>` of `ring_<addr>.bin`; a `-2` suffix is the
+same address reused by a reloaded cab). A folder not listed here isn't
+reviewed. All are E186 or 36WEd (`serie=SimRail/36WEd` on `evc_sim`). Span
+is the block's timer in seconds: game time for evc and dmi, time since the
+module started for 36wed. Verdict from `node tools/check_capture.mjs
+<session>` (2026-12-16): "clean", or what it found. "Attached late" is a gap
+from the prologue's end to the ring's start; "quiet start" is a dmi gap that
+ends when the evc opens `evc_dmi` (nothing sent yet, not a loss). Captures
+up to `135454` are from before the memtap fix (see below); `150934` is the
+first with it (25 min, live relay following it).
+
+| Session | Block | Module | Channels | Span (s) | Analysed in | Verdict |
+|---|---|---|---|---|---|---|
+| `20261203-033154` | `1a648d4ba80` | E186 `traxx_renderer` | `pyscreen` (no open records: older build) | 0.9..98.9 | rendering reference (`REPLAY_FROM=40000`): browser-view.md, tools.md | first drain: 1 resync, 1 reversal (15.2 then 8.5 s), 5 duplicates, gap 2.6..8.5 |
+| `20261203-043012` | `1aa6ca25e60` | 36WEd `dmi` (no evc block: memtap stopped scanning) | `evc_dmi` (no open records) | 6222.4..6483.0 | protocol-etcs.md (Level 2 / FS set up on the touch screen), `mirror.mjs` | clean |
+| `20261203-043012` | `1ac6ca25e60` | 36WEd `dmi` | as above | 6222.4..6483.0 | as above | clean |
+| `20261203-135454` | `1e28c9390d0` | 36WEd `evc` | `evc_sim`, `evc_logging`, `evc_dmi`, `rbc_4847343786` | 625.5..971.3 | [protocol-etcs.md](protocol-etcs.md#in-game-session-with-the-evc-capture-20261203-135454-36wed) (SB, SN, balises, RBC, Level 2 / FS; `evc_replay`, `decode_rbc`) | clean |
+| `20261203-135454` | `1de89345e60` | 36WEd `dmi` | `evc_dmi` | 623.4..971.2 | protocol-etcs.md, browser-view.md | quiet start (623.4..626.1) |
+| `20261203-135454` | `1e089815e60` | 36WEd `dmi` | `evc_dmi` | 623.4..971.2 | protocol-etcs.md | quiet start (623.4..626.1) |
+| `20261203-135454` | `1dc894ca270` | 36WEd `36wed` | `pyscreen`, `io` | 1.3..349.6 | the memtap bug below; bus-hook.md | pre-fix: 32 resyncs, 7 reversals, 13 duplicates, 32 gaps (max 5.5 s), ~36 % lost |
+| `20261203-150934` | `1dc7d8190d0` | 36WEd `evc` (cab loaded before memtap) | `evc_sim`, `evc_logging`, `evc_dmi` | 4450.3..5004.9 | - | attached late (4464.7..4870.0) |
+| `20261203-150934` | `1dc7d8190d0-2` | 36WEd `evc` (cab reloaded) | as above + `rbc_4847343786`; reopens `evc_dmi` 27 times and the RBC once at 6336..6374 | 5006.0..6423.1 | `fake_hook` (bus-hook.md, browser-view.md) | clean |
+| `20261203-150934` | `1e28c955e60` | 36WEd `dmi` | `evc_dmi` | 4451.9..5004.8 | - | attached late (4478.2..4815.7) |
+| `20261203-150934` | `1e4f8f25e60` | 36WEd `dmi` | `evc_dmi` | 4451.9..5004.9 | - | attached late (4478.2..4815.7) |
+| `20261203-150934` | `1e28c955e60-2` | 36WEd `dmi` | `evc_dmi` | 5007.9..6423.1 | browser-view.md (catch-up), bus-hook.md (`fake_hook`) | 3 gaps (6245.3..6336.6, 6338.5..6343.7, 6353.8..6355.2); each ends when the evc reopens `evc_dmi`, so likely a quiet bus, not a loss |
+| `20261203-150934` | `1e4f8f25e60-2` | 36WEd `dmi` | `evc_dmi` | 5007.9..6423.1 | - | as `1e28c955e60-2` |
+| `20261203-150934` | `1ded8aaa270` | 36WEd `36wed` (before reload) | `pyscreen`, `io` | 1.1..549.5 | `fake_hook` (`@490000`, browser-view.md) | attached late (1.3..485.3) |
+| `20261203-150934` | `1dee4afa270` | 36WEd `36wed` (reloaded) | `pyscreen`, `io` | 1.1..1417.3 | protocol-pyscreen.md (main page renders), status.md, backlog D | 11 gaps (max 229 s), 2 duplicates; memtap reported 10,756 B lost (not analysed) |
+| `20261203-155830` | `1dc7d8190d0` | 36WEd `evc` (`150934`'s reloaded cab) | `evc_sim`, `evc_logging`, `evc_dmi` | 5006.0..7890.9 | - | attached late (5020.0..7808.4) |
+| `20261203-155830` | `1e28c955e60` | 36WEd `dmi` | `evc_dmi` | 5007.9..7890.8 | - | attached late (5033.4..7748.3) |
+| `20261203-155830` | `1e4f8f25e60` | 36WEd `dmi` | `evc_dmi` | 5007.9..7890.9 | - | attached late (5032.0..7748.3) |
+| `20261203-155830` | `1dee4afa270` | 36WEd `36wed` | `pyscreen`, `io` | 1.1..2882.5 | - | attached late (1.5..2859.1) |
+| `20261203-155830` | `1dc7d8190d0-2` | 36WEd `evc` (next load) | as above + `rbc_4847343786` | 7892.1..8313.8 | - | clean |
+| `20261203-155830` | `1e4f8f25e60-2` | 36WEd `dmi` | `evc_dmi` | 7894.1..8313.7 | - | clean |
+| `20261203-155830` | `1e7108f5e60` | 36WEd `dmi` | `evc_dmi` | 7894.2..8313.7 | - | clean |
+| `20261203-155830` | `1e28d70a270` | 36WEd `36wed` | `pyscreen`, `io` | 1.3..350.7 | - | 7 gaps (max 29 s) |
+| `20261203-155830` | `1e7108d90d0` | 36WEd `evc` (game time restarted: another scenario) | `evc_sim`, `evc_logging`, `evc_dmi`, `rbc_48474252924` (opened twice) | 22.4..164.4 | - | clean |
+| `20261203-155830` | `1e28c955e60-2` | 36WEd `dmi` | `evc_dmi` | 19.1..164.2 | - | quiet start (19.2..23.0) |
+| `20261203-155830` | `1e4f8f25e60-3` | 36WEd `dmi` | `evc_dmi` | 19.2..164.2 | - | quiet start (19.2..23.0) |
+| `20261203-155830` | `1e9116aa270` | 36WEd `36wed` | `pyscreen`, `io` | 16.3..143.8 | - | 1 gap (17.7..26.4) |
+| `20261203-161111` | `1f39e1190d0` | 36WEd `evc` | `evc_sim`, `evc_logging`, `evc_dmi`, `rbc_48471793725` | 28.9..366.9 | - | clean |
+| `20261203-161111` | `1eae74a5e60` | 36WEd `dmi` (four dmi blocks) | `evc_dmi` | 25.8..366.9 | - | quiet start (25.8..29.5) |
+| `20261203-161111` | `1ece74a5e60` | 36WEd `dmi` | `evc_dmi` | 25.8..366.9 | - | quiet start (25.8..29.5) |
+| `20261203-161111` | `1eee74a5e60` | 36WEd `dmi` | `evc_dmi` | 25.8..366.9 | - | quiet start (25.8..29.5) |
+| `20261203-161111` | `1f0e74a5e60` | 36WEd `dmi` | `evc_dmi` | 25.8..366.9 | - | quiet start (25.8..29.5) |
+| `20261203-161111` | `1f5f5a0a270` | 36WEd `36wed` | `pyscreen`, `io` | 11.9..344.2 | - | 9 gaps (max 86 s) |
+| `20261203-161858` | `1f39e1190d0` | 36WEd `evc` (same cab as `161111`, second memtap run) | as in `161111` | 28.9..1032.3 | - | attached late (41.0..339.4; `161111` covers it) |
+| `20261203-161858` | `1eae74a5e60` | 36WEd `dmi` | `evc_dmi` | 25.8..1032.3 | - | quiet start; attached late (51.5..299.8) |
+| `20261203-161858` | `1ece74a5e60` | 36WEd `dmi` | `evc_dmi` | 25.8..1032.3 | - | quiet start; attached late (47.9..299.8) |
+| `20261203-161858` | `1eee74a5e60` | 36WEd `dmi` | `evc_dmi` | 25.8..1032.3 | - | quiet start; attached late (47.9..299.8) |
+| `20261203-161858` | `1f0e74a5e60` | 36WEd `dmi` | `evc_dmi` | 25.8..1032.3 | - | quiet start; attached late (47.9..299.8) |
+| `20261203-161858` | `1f5f5a0a270` | 36WEd `36wed` | `pyscreen`, `io` | 11.9..716.5 | - | attached late (13.0..365.6), then 19 more gaps |
+| `20261203-163055` | `1ef474890d0` | 36WEd `evc` (66 min, `mise run live:lan`, user driving) | `evc_sim`, `evc_logging`, `evc_dmi` (no RBC) | 16.6..3980.8 | - | clean |
+| `20261203-163055` | `1eb274a5e60` | 36WEd `dmi` | `evc_dmi` | 14.5..3980.8 | - | quiet start (14.5..17.2) |
+| `20261203-163055` | `1ed274a5e60` | 36WEd `dmi` | `evc_dmi` | 14.5..3980.8 | - | quiet start (14.5..17.2) |
+| `20261203-163055` | `1f39a3ea270` | 36WEd `36wed` | `pyscreen`, `io` | 21.2..3967.1 | backlog D (stopped growing 17:30:03..~17:32:20 while dmi and evc grew) | not checked: on the 1.9 GB ring `check_capture.mjs` runs out of memory (default heap) or runs > 1 h (`--max-old-space-size=28000`) |
 
 ## memtap on fast rings (fixed)
 
@@ -131,7 +180,7 @@ What follows describes captures made before the fix.
   36wed ring: 32 resyncs (24 right after a gap, the first at offset 460), 7
   timer reversals, 13 duplicate records.
 - **Affected**: the 36wed ring of `135454`, and the first drain of the E186
-  captures `032555` and `033154` (1 reversal, 1 resync, 5 duplicates each).
+  capture `033154` (1 reversal, 1 resync, 5 duplicates).
   The dmi and evc rings (~15 and ~31 KiB/s) and `043012` are clean.
 - **Workaround for existing captures**: the gaps can't be recovered. When
   reading the 36wed ring, drop the one newest record before each torn tail,

@@ -73,7 +73,7 @@ in [backlog.md](backlog.md).
 | Impuls 2 (36WEd) | `36wed` | `main` (1024x768; menu pages take the same place) | `135454` (ring lost ~36 %), `150934` (clean) | main page, from `150934`; menu pages follow browser taps | yes (hook; taps into the game); a stale reading to recheck (backlog D) |
 | Impuls 2 (36WEd) | `dmi` | `dmi` (640x480; two instances, `dmi.block`) | `043012`, `135454`, `150934` | mirrored up to Level 2 / FS | yes |
 | Impuls 2 (36WEd) | `evc` | none (ETCS logic) | `135454`, `150934` | `evc_replay` to Level 2 / FS at 801909; cohost offline | yes (feeds the dmi) |
-| E186 (Traxx) | `traxx_renderer` | `main`, `speedo`, `radio` on one 2048x2048 sheet | `032555`, `033154` (reference) | yes, Node PNG = browser (rendering fix 2026-12-16) | yes (hook, 2026-12-16) |
+| E186 (Traxx) | `traxx_renderer` | `main`, `speedo`, `radio` on one 2048x2048 sheet | `033154` (reference) | yes, Node PNG = browser (rendering fix 2026-12-16) | yes (hook, 2026-12-16) |
 | E186, EU43, likely BR285 (F160) | `traxx_renderer` | as E186 | E186 only | as E186 | no |
 | E186, F160 (likely BR285), ED250, E6ACTad (Dragon2) | `dmi` + `evc` | as Impuls 2 (ETCS serie keys in `screens/etcs/config.json`) | no | yes, the same `dmi` as the Impuls 2 | yes (user, 2026-12-16: the DMI works on every train that has it) |
 | Dragon2 (E6ACTa, E6ACTadb, ET25) | `dragon2` | `main` (0,0), `tdd` (0,768), each 1024x768, on a 1024x2304 sheet whose third slot is never drawn; no touch input in the module | no | both screens offline with a synthetic feed of its own fields (`probe.mjs` and the browser); regions confirmed live in the game (2026-12-16) | yes (hook) |

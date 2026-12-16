@@ -62,8 +62,8 @@ row for each new doc.
 - They live only in the main checkout:
   `C:\Users\nitro\Repositories\simrail-cabview\captures\<session>`. From a
   worktree, use that absolute path; a worktree has no `captures\`.
-- The session list and contents are in capture.md "Existing captures". A
-  folder there may be newer than the docs, or empty (`20261203-135250` is).
+- capture.md "Existing captures" lists every block with its
+  `check_capture` verdict; a folder not listed there isn't reviewed.
 - Identify a session's blocks before using one:
   `node tools/read_tap.mjs <session> --summary`, and
   `node tools/decode_text.mjs <session> "^(evc|rbc|DMI|SRV|pyscreen|io)"`
