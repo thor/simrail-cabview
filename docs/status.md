@@ -16,7 +16,7 @@ in [backlog.md](backlog.md).
 - **The in-game DMI can be mirrored**: replaying captured `evc_dmi` traffic into
   a fresh `dmi.wasm` (`src/mirror.mjs`) reproduces what the cab showed,
   including FS with the planning area.
-- **Live relay**: `server/main.mjs --live captures` follows memtap while it
+- **Live relay (memtap)**: `server/main.mjs --live captures` follows memtap while it
   runs and streams to the browser, so the tablet mirrors the running game.
   Runs in the game for the Impuls 2 (`20261203-150934`, `mise run live:lan`),
   including a cab reload; E186 live and latency on a real tablet are not
@@ -41,7 +41,7 @@ in [backlog.md](backlog.md).
   bus message; `simrail-hook.exe` injects it into the running SimRail (no
   game file replaced). First working in-game run 2026-12-15 (Impuls 2, release
   build from `5e1b528`): hooked at runtime load, every channel named, and
-  `server/main.mjs --hook` picked the live `pyscreen` + `io` for `36wed` and
+  the relay (then Node's `server/main.mjs --hook`) picked the live `pyscreen` + `io` for `36wed` and
   `evc_dmi` for `dmi` with no pinning ([bus-hook.md](bus-hook.md#in-the-game)).
   Not yet checked in the game: proxy (file) mode, the bus commands
   (`join`, `send`), `tap`, other trains (`input` works, above).
@@ -51,11 +51,16 @@ in [backlog.md](backlog.md).
   another train loads; the picker stays one tap away for a single screen.
   Needs the in-game check of instance records (backlog C).
 - **User release builds** (`node release/build.mjs`): `simrail-cabview.exe`,
-  a small window (Rust, egui: log, start/stop, URL, LAN and Inject settings)
-  over `simrail-cabview-cli.exe` (Node SEA: the server and injector, and
-  install/uninstall/serve from the command line) ([release.md](release.md)).
-  The window is checked locally against a capture (start/stop, both toggles,
-  close and a hard kill end the server, single instance); not yet in the game.
+  one Rust exe (~6 MB): a small window (egui: log, start/stop, URL, LAN and
+  Inject settings), the server with the hook relay and the inject loop, and
+  `serve` / `install` / `uninstall` from the command line
+  ([release.md](release.md)). The relay was ported from Node (2026-12-16,
+  backlog 11): `cargo test` runs the Node relay's tests and the browser
+  contract end to end; checked offline against `tools/fake_hook.mjs` (the
+  Impuls 2's 36wed and DMI live in headless Edge, a DMI tap reaches the
+  hook) and against the real DLL in the harness; the window serves, starts
+  the injector and ends it on close. **Not yet run in the game** (the Node
+  relay was, up to 0.2.0).
 - **Not yet:** input into the game (cab buttons; DMI touch untried there). See
   [backlog.md](backlog.md). Of the keys around the cab screens only the
   E186's are MQTT inputs; the ED250's and Dragon2's are not

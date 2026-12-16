@@ -38,7 +38,8 @@ row for each new doc.
   memtap only reads process memory.
 - Git: remote `origin` is the private GitHub repo `thor/simrail-cabview`,
   default branch `main`. Work in a worktree on a branch; when the work is done
-  and `npm test` passes, rebase it onto `main`, fast-forward
+  and `npm test` passes (and `cargo test` in `native/cabview-app` if it
+  changed), rebase it onto `main`, fast-forward
   (`git merge --ff-only`) and `git push origin main`: linear history, no merge
   commits, no force-push. Then remove the worktree and branch. Commit
   subjects are conventional commits (`feat:`, `fix:`, `docs:`, `chore:`,
@@ -90,13 +91,14 @@ row for each new doc.
 | evc + dmi offline (Level 2 with `DRIVE`, `RBC`, `BALISE`) | `src/cohost.mjs` |
 | Render a cab-screen module / capture to PNG | `src/probe.mjs` |
 | memtap regression check (no game needed) | `tools/memtap_selftest.ps1` |
-| Browser view | `node server/main.mjs --capture <session>` |
+| Browser view of a capture or memtap (Node) | `node server/main.mjs --capture <session>` |
+| Browser view live from the hook (the relay is Rust) | `simrail-cabview serve` (`cargo run -- serve` in `native/cabview-app`); offline with `tools/fake_hook.mjs` and `serve --hook 127.0.0.1:<port> --no-attach` |
 | Live in the game: instrument + swap + relay + memtap, restore at the end | `mise run live` / `live:lan`; `mise run live:restore` |
 | Is a capture block trustworthy? | `tools/check_capture.mjs` |
 | Proxy runtime DLL: tap all bus traffic + inject (build `native/runtime-proxy`, offline `harness`, install `tools/swap-runtime.ps1`, client `tools/hook_client.mjs`) | [docs/bus-hook.md](docs/bus-hook.md) |
 | Same hook without replacing a game file: `simrail-hook.exe inject --wait` (built with `native/runtime-proxy`) | [docs/bus-hook.md](docs/bus-hook.md) "Injected mode" |
-| User release: `simrail-cabview.exe` (window: log, start/stop, LAN/Inject; runs `simrail-cabview-cli.exe`: serve + inject into SimRail, or install/uninstall the hook as a file), build `node release/build.mjs` | `native/cabview-app`, `release/cli.mjs`, [docs/release.md](docs/release.md) |
-| Unit tests | `npm test` (`node --test src/ web/ server/ release/`) |
+| User release: `simrail-cabview.exe` (one Rust exe: window, server + hook relay + inject loop, `serve`/`install`/`uninstall`), zip with `node release/build.mjs` | `native/cabview-app`, [docs/release.md](docs/release.md) |
+| Unit tests | `npm test` (`node --test src/ web/ server/`); `cargo test` and `cargo clippy --all-targets` in `native/cabview-app` |
 | Short wrappers for the above (test, serve, capture:check, decode, probe, hook:*) | `mise tasks`; `mise run <task> --help` (docs/tools.md "mise tasks") |
 
 Game modules come from `SIMRAIL_SCREENS` (default

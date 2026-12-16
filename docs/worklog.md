@@ -367,11 +367,37 @@ backlog.
   backlog D) hasn't come up since 0.2.0; its memtap-era ring silences stay
   open as backlog item 15. The Rust port of the release server will be a
   full relay (backlog 11.2, sized from the captures' ring rates).
+- **Release server ported to Rust, into the app (2026-12-16, old backlog
+  item 11 steps 3-4; done without the planned few weeks' wait)**: the hook
+  relay (`server/hook-stream.mjs`: per-socket history, late join, `io`
+  codes, snapshots last, hello and 5 s drop, takeover), the routes the
+  browser uses, hook discovery, findGame, the inject loop and
+  install/uninstall moved into `native/cabview-app` (Rust 2024; `relay.rs`
+  holds the logic without sockets or clocks). One exe: the window runs the
+  server in-process and reads its state directly; `simrail-cabview serve`
+  is the same headless. Deleted: Node's `--hook` relay and its tests,
+  `release/cli.mjs`, `release/hook.mjs`, the SEA build; Node keeps
+  `--capture`, `--live`, cohost. No new crates (std HTTP server; `windows-sys`
+  features for registry, process list, console). `cargo test`: the Node
+  relay's 17 tests ported, plus the browser contract end to end against a
+  fake hook (pages, game files, `/feed/live/loaded`, `/blocks`, a stream's
+  history, edge and live record, reopen, `/hook/cmd` incl. `tap` holds and
+  refusals) and a restart on the same port. Checked offline: `fake_hook.mjs`
+  (36wed + DMI live in headless Edge, picker, a DMI tap reaching the hook),
+  the real DLL in the harness (discovery, command, disconnect), the window
+  (serves, starts the injector, ends it on close). Exe 5.95 MB (window only:
+  5.45 MB, plus a 100 MB CLI); zip ~3 MB instead of 42.7 MB. Build times:
+  [release.md](release.md#build-locally). Not yet run in the game (backlog
+  A). Alternatives looked at in the study (2026-12-15): a smaller Node
+  build, bun or deno compile (~40-100 MB, little gain); a dumb pipe instead
+  of a relay (rejected: every module's traffic, ~0.8 MiB/s for a busy
+  36WEd, and up to 32 MiB of history to each tablet).
 
 ## Tooling
 
 - **Capture check and unit tests**: `tools/check_capture.mjs` and `npm test`
-  (`node --test src/ web/ server/ release/`).
+  (`node --test src/ web/ server/`; `release/` until the release CLI went
+  to Rust).
 - **mise file tasks** (`mise-tasks/`, `#USAGE` arguments): `test`, `serve`,
   `capture:check`, `decode:*`, `probe`, `cohost`, `mirror`,
   `memtap:selftest`, `hook:*`, `live*`; list with `mise tasks`

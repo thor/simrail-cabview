@@ -12,7 +12,10 @@ A. **Hook in the game: what is still open** after the runs of 2026-12-15/16
    a late attach with the reload notice, a game restart with the app
    running, the E186, Dragon2, EN76 and Pendolino live, and iPad latency
    over Wi-Fi are done, [worklog.md](worklog.md)): Windows Defender's view
-   of the unsigned injector on a clean machine.
+   of the unsigned injector on a clean machine; the Rust relay (the app since
+   the port, [release.md](release.md)) in the game: a cab load, a cab-end
+   switch, a late page, taps and a long press, a tablet over LAN, and the
+   window's Stop/Start and settings changes while SimRail runs.
 B. **Doc findability** (from a review of what agents had to search for):
    1. capture.md "Existing captures": one row per block (session, block,
       module/tag, channels, span, where analysed, `check_capture.mjs`
@@ -128,34 +131,6 @@ D. **Taps into the game: leftovers.** Taps and long presses work in the
     screens draw without a cab reload. Open: which train is loaded when the
     instance records came before the hook (channels and tags may tell; a
     stale cache from another train must not be served).
-11. **Port the release server to Rust, into the app window** (study,
-    2026-12-15). The release only uses the hook relay: ~900 lines of JS
-    (`server/main.mjs` routes, `server/hook-stream.mjs`, the parts of
-    `src/tap.mjs` and `src/node/hook_discovery.mjs` it needs,
-    `server/assets.mjs`, `release/cli.mjs` + `hook.mjs`); in Rust about
-    900-1,100 lines plus ~300 of ported tests, std only or `tiny_http`, `web/`
-    and `src/` embedded (~195 KB). Gains: one ~6 MB exe instead of 5.4 MB +
-    100 MB, zip ~2.9 MB instead of 42.7 MB, no Node SEA, CLI process, job
-    object or log scraping (the window reads status directly). Risk: two
-    relays to keep in sync while the Node server keeps `--capture`, `--live`
-    and cohost for development; the relay is the most-fixed code, so remove
-    `--hook` from Node when Rust has it, and test the browser contract
-    (`/feed/live/loaded`, the stream) end to end. Staged:
-    1. Done 2026-12-16: the server no longer runs game wasm; `/game/manifest`
-       is gone ([worklog.md](worklog.md)). Testers report iPads over Wi-Fi
-       with latency close to undetectable.
-    2. Decided 2026-12-16: a full Rust relay, not a dumb pipe. From the
-       captures, a busy 36WEd cab alone is ~0.8 MiB/s (`pyscreen` + `io`
-       ~780 KiB/s, evc ~31, dmi ~15-20; [capture.md](capture.md)) and the
-       history on connect is up to 32 MiB; a pipe would send every module's
-       traffic and that history to each tablet.
-    3. Port once the relay has gone a few weeks without fixes: the relay and
-       server in `native/cabview-app` with a headless `serve` mode, findGame
-       and the inject loop; status read directly.
-    4. Delete the Node `--hook` relay, `release/cli.mjs` and the SEA build;
-       Node stays for the developer tools.
-    Alternatives looked at: a smaller Node build, bun or deno compile (~40-100
-    MB, little gain).
 
 ### The older route: memtap
 
@@ -240,5 +215,9 @@ the memtap relay (`mise run live`, `--live`).
 - **Relay from the hook**: an unnamed `io` that only Unity talks on (`SIM_`)
   can't be named by tags and gets no history; a hook without the hello record
   (a DLL older than the relay) is dropped after 5 s, so the exe and DLL must
-  come from the same build; `findHook()` runs `tasklist` (~1 s) per
-  reconnect while a discovery file exists.
+  come from the same build. A page stream's queue is unbounded: a stalled
+  client grows it until its 30 s write timeout ends the stream
+  (`shortcut:` in `hook.rs`). The LAN address shown is the default route's
+  only, not every adapter's (`lan_ip()` in `app.rs`). A killed app (not
+  closed) leaves its waiting injector (`simrail-hook inject --wait`) behind;
+  it injects at the next SimRail start and exits.

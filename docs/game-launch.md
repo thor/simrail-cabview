@@ -18,7 +18,8 @@ every "untested" item below needs one run to confirm.
 - To skip the dialogs we would need our own scenario: a copy of the test
   track whose `mission.lua` spawns `Impuls/36wed-001` (or `Traxx/E186-134`)
   directly. Starting that scenario still takes a few menu clicks.
-- The hook needs no change. `release/hook.mjs` (`injectLoop`) already waits
+- The hook needs no change. The app's inject loop (`InjectLoop` in
+  `native/cabview-app/src/game.rs`; `simrail-cabview serve`) already waits
   for `SimRail.exe` and injects, so `game:start` only has to launch the game.
 
 ## Evidence
@@ -163,11 +164,12 @@ the text only once it is flushed, at the latest when the game quits.
 mise run game:start [-- --train 36wed|e186] [--hook] [--scene <name>]
 ```
 
-1. Find Steam with `steamRoot()` from `release/hook.mjs`, then run
+1. Find Steam (`SteamPath` in `HKCU\Software\Valve\Steam`, as `find_game()`
+   in `native/cabview-app/src/game.rs` reads it), then run
    `steam.exe -applaunch 1422130 -skipsplashscreen`. With `--scene`, also
    pass `-scene <name>`, as an experiment.
-2. With `--hook`, run the existing `injectLoop` (or
-   `simrail-hook inject --wait`) alongside.
+2. With `--hook`, run `simrail-cabview serve` (its inject loop) or
+   `simrail-hook inject --wait` alongside.
 3. With `--train`, install a generated test scenario (`CabviewTest`, fixed
    UID, `SpawnTrainset` with `LocomotiveNames._36WEd_001` or
    `E186_134`, running state) before the launch, and remove it on exit. Use

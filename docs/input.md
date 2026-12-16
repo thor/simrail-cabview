@@ -63,8 +63,8 @@ on `+` changed the Brightness field from 50 to 70.
 
 ### Into the game
 
-With the hook and `server/main.mjs --hook --inject` (the exe:
-the app window's Inject setting, `simrail-cabview-cli start --inject`; off by default), a tap on a live DMI or Impuls 2
+With the hook and the app's Inject setting (`simrail-cabview serve
+--inject` without the window; off by default), a tap on a live DMI or Impuls 2
 cab screen (`dmi`, `36wed`: `GAME_INPUT` in `web/view.mjs`, `cabview.onTap`)
 also goes to the game: `gameTap()`
 (`web/input.mjs`) turns the display point into module coordinates and

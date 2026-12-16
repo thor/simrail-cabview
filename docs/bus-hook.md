@@ -206,9 +206,10 @@ TCP on `127.0.0.1` only, any number of clients. Port: `SIMRAIL_HOOK_PORT`
 (default 8765) or, if that is taken, the next free of the 9 after it, else
 any free port. The DLL logs the one it got and publishes it in
 `%TEMP%\simrail-hook-<pid>.json` (`{"pid":..,"port":..}`; left behind when
-the process ends). Clients (`src/node/hook_discovery.mjs` `findHook()`: the
-server's `--hook` without an address, `hook_client.mjs` without `--port`,
-the harness) take the file of a running `SimRail.exe` (else `harness.exe`),
+the process ends). Clients (the app's relay without `--hook <address>`:
+`find_hook()` in `native/cabview-app/src/discovery.rs`; `hook_client.mjs`
+without `--port`: `findHook()` in `src/node/hook_discovery.mjs`; the
+harness) take the file of a running `SimRail.exe` (else `harness.exe`),
 newest first, delete files of pids that are gone, and fall back to the
 preferred port. Records are SRTP records (`src/tap.mjs`, `TapStreamParser`
 reads them unchanged), timer = ms since the proxy started:
@@ -284,8 +285,9 @@ on a channel that broadcasts faster than that, `leave` when done.
 
 ## Relay to the browser
 
-`node server/main.mjs --hook [host:port] [--inject]` feeds the browser view
-from this stream (details: [browser-view.md](browser-view.md#from-the-proxy-dll---hook)).
+The app (`simrail-cabview.exe`, `native/cabview-app`: the window or
+`simrail-cabview serve [--hook host:port] [--inject]`) feeds the browser view
+from this stream (details: [browser-view.md](browser-view.md#from-the-proxy-dll-the-apps-relay)).
 Per page it picks the module's channels by name: the busiest of that name
 (every cab end and radio has its own `pyscreen`, only the active one has
 traffic), among the environments of the module's instances if one has such
@@ -302,10 +304,12 @@ with it. `/feed/live/loaded` lists the named
 instances with their environment's channels, active ones first (the
 picker shows only those). `--inject` forwards `POST /hook/cmd` lines
 as commands (one `hook cmd: ...` log line per POST), and the view then
-sends its DMI taps there as `tap dmi x y` ([browser-view.md](browser-view.md#from-the-proxy-dll---hook)). Checked offline: against `tools/fake_hook.mjs` (capture
-replayed as hook records; DMI and `36wed:main` render), and against this
-DLL in the harness (relay connects, lists channel `test`, counts a message
-sent through `/hook/cmd` `join`/`send`, sees the disconnect at exit).
+sends its DMI taps there as `tap dmi x y` ([browser-view.md](browser-view.md#from-the-proxy-dll-the-apps-relay)). Checked offline: against `tools/fake_hook.mjs` (capture
+replayed as hook records; DMI and `36wed:main` render; Node relay
+2026-12-15, Rust relay 2026-12-16), and against this DLL in the harness
+(both relays; the Rust one 2026-12-16 with `HARNESS_WAIT_MS=12000`: found
+the published port, connects, lists channel `test`, counts a message sent
+through `/hook/cmd` `join`/`send`, sees the disconnect at exit).
 
 What the relay would need from the DLL (not built):
 
@@ -373,7 +377,8 @@ With the real runtime and `wasmtime.dll` copied out of the game
   0.5` "no instance of that module got a frame", `input dmi x ...` "type".
   The pick and `Instance_injectInput` itself need a live instance: game only.
 - Browser to DLL: `tools/fake_hook.mjs` (`150934` DMI block, `--instance
-  dmi:2`) and `server/main.mjs --hook --inject`; a headless-Edge tap at DMI
+  dmi:2`) and the Node relay (`server/main.mjs --hook --inject`, until
+  0.2.0; the Rust relay's tap: browser-view.md); a headless-Edge tap at DMI
   pixel (194, 325) on `view.html?screens=dmi:dmi` reached the hook as
   `input dmi 0 0.3031 0.3229`, then `input dmi 1 0.3031 0.3229`; since
   `tap` (2026-12-15, same setup): a tap on the planning area's `-` reached
@@ -391,8 +396,8 @@ Runs so far: 2026-12-15 with the two-request `input` tap (input.md "Into the
 game"): the pick worked (`instance 13`, the drawn DMI), releases were late
 or interleaved. `tap` not yet run in the game.
 
-1. Start `simrail-cabview.exe` with Inject ticked (or from source `node server/main.mjs
-   --hook --inject` with `simrail-hook.exe inject --wait`) before SimRail;
+1. Start `simrail-cabview.exe` with Inject ticked (or from source `cargo
+   run -- serve --inject` in `native/cabview-app`) before SimRail;
    load the Impuls 2 (36WEd) and activate a cab. Open `/` and swipe to the
    DMI.
 2. Tap a DMI button that the EVC answers, e.g. *Settings* (F-area) or, in

@@ -23,7 +23,7 @@ the description and arguments, read in the script as `$env:usage_<name>`).
 |---|---|---|
 | `install` | `npm ci` when `package*.json` changed | |
 | `test` | `npm test` | |
-| `serve` | `server/main.mjs` | `[--capture <session>] [--hook \| --live \| --live-from <session>] [--port 8080] [--lan] [--screens <dir>]` |
+| `serve` | `server/main.mjs`; with `--hook` the app instead (`cargo run -- serve --no-attach` in `native/cabview-app`) | `[--capture <session>] [--hook \| --live \| --live-from <session>] [--port 8080] [--lan] [--screens <dir>]` |
 | `capture:check` | `read_tap --summary`, then `check_capture` (its exit code) | `<session> [--block <addr>]` |
 | `decode:text` | `decode_text.mjs` | `<session or traffic.tsv> [regex] [--block] [--full] [--changes]` |
 | `decode:pyscreen` | `decode_pyscreen.mjs` | `<session> [--block] [--field a,b] [--schema] [--last] [--changes]` |
@@ -113,21 +113,29 @@ PNGs at chosen recorded times.
 
 ## Browser view (`server/`, `web/`)
 
-- `node server/main.mjs [--capture <session>] [--live <captures or session> | --hook [host:port]] [--inject] [--port 8080] [--lan] [--screens <dir>]`:
-  see [browser-view.md](browser-view.md) for routes and URL parameters.
-  Binds 127.0.0.1 unless `--lan`. Pages without a `feed` parameter use the
-  live feed, unless only `--capture` is given (then the capture); with both,
-  add `feed=capture` for the capture. `--hook` feeds the live feed from the
-  proxy DLL instead of memtap, retrying until it is up; without an address
-  it finds the port the DLL published, else `SIMRAIL_HOOK_PORT` (8765).
-  `--inject` enables `POST /hook/cmd` (header `X-Cabview`, from this
-  computer unless `--lan`), and with it the view's DMI taps into the game. A busy `--port`: the next 9, then any free
-  port; the printed URL has the real one.
+- `node server/main.mjs [--capture <session>] [--live <captures or session>] [--port 8080] [--lan] [--screens <dir>]`:
+  the development server; see [browser-view.md](browser-view.md) for routes
+  and URL parameters. Binds 127.0.0.1 unless `--lan`. Pages without a
+  `feed` parameter use the live feed, unless only `--capture` is given
+  (then the capture); with both, add `feed=capture` for the capture. A busy
+  `--port`: the next 9, then any free port; the printed URL has the real
+  one. The live feed from the hook is the app's (next).
+- `simrail-cabview serve [--lan] [--inject] [--port 8080] [--no-attach] [--hook host:port] [--game <folder>]`
+  (in a checkout: `cargo run -- serve ...` in `native/cabview-app`; pipe it,
+  `| Out-Host`, to keep PowerShell waiting): the app without its window
+  ([release.md](release.md#the-command-line)): serves the pages (embedded)
+  and the game's modules (from `--game`, `SIMRAIL_DIR` or the Steam
+  libraries), relays the hook (retrying until it is up; without `--hook` the
+  port the DLL published, else `SIMRAIL_HOOK_PORT`, 8765), and injects it
+  into every SimRail run unless `--no-attach`. `--inject` enables `POST
+  /hook/cmd` (header `X-Cabview`, from this computer unless `--lan`), and
+  with it the view's taps into the game. Also `install`, `uninstall`,
+  `--version`.
 - `node tools/fake_hook.mjs <captures/session> --block <b>[@from] [--block ...] [--silent <name> ...] [--unnamed <name> ...] [--instance <module>:<env> ...] [--switch <s>=<module>:<env>,... ...] [--port 8765] [--speed 1]`
   (`--silent`: an extra channel without traffic; `--unnamed`: announce a channel as `?0x<id>`;
   `--instance`: announce an instance of a module in an environment, block i = i + 1, silent j = 256 + j;
   `--switch`: after s seconds replace the instances, another train loaded, empty = no cab):
-  offline stand-in for the proxy DLL to test `--hook`: serves capture blocks
+  offline stand-in for the proxy DLL to test the app's relay (`serve --hook 127.0.0.1:<port>`): serves capture blocks
   as hook records (a block's sends from its module, its received messages
   from their sender as broadcast_tid to its tag; give one end of a channel,
   e.g. the evc block for the DMI); records before `@from` at once, then real

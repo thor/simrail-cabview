@@ -285,17 +285,22 @@ node server/main.mjs --live captures               # follows the newest session
   capture in real time (E186), and `tools/ring_host.mjs` + `memtap.ps1
   -ProcessId` run the real capture path on dmi + evc (see [capture.md](capture.md#offline-test-of-the-capture-path)).
 
-### From the proxy DLL (`--hook`)
+### From the proxy DLL (the app's relay)
 
-`node server/main.mjs --hook [host:port] [--inject]` feeds `/feed/live`
-from the proxy runtime DLL's stream
+The app (`simrail-cabview.exe`: the window, or `simrail-cabview serve
+[--hook host:port] [--inject]`, [release.md](release.md#the-command-line))
+feeds `/feed/live` from the proxy runtime DLL's stream
 ([bus-hook.md](bus-hook.md)) instead of memtap's files: no instrumented
-module, no memtap. Pages are unchanged (`feed=live`, the default). `--live`
-and `--hook` exclude each other. Code: `server/hook-stream.mjs`.
+module, no memtap. Pages are the same as with the Node server (`feed=live`,
+the default). Code in `native/cabview-app/src`: `relay.rs` (the logic, no
+sockets or clocks, unit-tested), `hook.rs` (connection, page streams),
+`server.rs` (routes). Until 0.2.0 this was `node server/main.mjs --hook`
+(`server/hook-stream.mjs`); the Rust relay is a port of it with its tests,
+and the Node server has no `--hook` any more.
 
 - **Address:** `--hook host:port` is used as given. Without one, every
   connection attempt looks up the port the DLL published
-  (`findHook()`, [bus-hook.md](bus-hook.md#stream-and-commands)), so a
+  (`find_hook()` in `discovery.rs`, [bus-hook.md](bus-hook.md#stream-and-commands)), so a
   restarted game on another port is followed; with none published, the
   preferred port (`SIMRAIL_HOOK_PORT`, 8765). A listener whose first bytes
   aren't SRTP records, or that sends nothing for 5 s, is dropped and
@@ -306,10 +311,10 @@ and `--hook` exclude each other. Code: `server/hook-stream.mjs`.
   `/feed/live` answers 404 `waiting for game: ...`, which the page shows in
   its status line while it polls `/feed/live/blocks` and reloads once a
   channel is there. A dropped connection ends every stream the same way.
-- **Translation** (`HookTranslator`): the DLL records each message once, at
+- **Translation** (`Translator`): the DLL records each message once, at
   its send. For the page's module the relay takes its channels and own tags
   in the order the module opens its sockets, which are the fresh guest's
-  socket handles 1, 2, ... (`MODULE_SOCKETS`): `dmi` = `evc_dmi`/`DMI_`;
+  socket handles 1, 2, ... (`sockets_of()`): `dmi` = `evc_dmi`/`DMI_`;
   `traxx_renderer`, `36wed`, `dragon2` = `pyscreen`/`DIS_`, `io`/`PNL_`;
   other modules `pyscreen`/`DIS_`. A message becomes a received record
   (kind 3) on that socket if it is a broadcast from another peer, a
@@ -337,15 +342,16 @@ and `--hook` exclude each other. Code: `server/hook-stream.mjs`.
   original name, `env`, open order, message count, `active` = messages in
   the last 5-10 s, history bytes) and the pick.
 - **Loaded modules:** `/feed/live/loaded` answers `{ hook, connected, known,
-  modules }` (`hook`: the server runs with `--hook`), one entry per instance whose module the DLL named (instance
+  late, modules }` (`hook`: true from the app; the Node server answers
+  `hook: false` with nothing known), one entry per instance whose module the DLL named (instance
   records, [bus-hook.md](bus-hook.md#stream-and-commands)): `instance`,
   `module`, `env`, `channels` (those of its environment, else the ones the
   channel choice above gives it; `id`, `name`, `active`) and `active` (any
   of them had traffic in the last 5-10 s), active ones first. `known` is
-  false without `--hook`, before a cab, and with an older DLL. `late` is
+  false from the Node server, before a cab, and with an older DLL. `late` is
   true while nothing is known and the DLL attached after the game had loaded
   its runtime (hello `hook late`) without seeing a named instance since
-  (`HookRelay.late`; a cab reload clears it): the cab's start-up messages
+  (`Relay::late`; a cab reload clears it): the cab's start-up messages
   and module names were missed and nothing can replay them.
 - **Unnamed channels:** a channel named before the hook attached comes as
   `?0x<core>`. The relay keeps its history like the others and names it at
@@ -381,7 +387,7 @@ and `--hook` exclude each other. Code: `server/hook-stream.mjs`.
   another would be picked (cab reloaded, driver changed cab end); the page
   then reconnects to the new pick. A channel with traffic is never left, so
   two busy ones don't flap.
-- **Commands:** `POST /hook/cmd` with `--inject`: the body is one or more
+- **Commands:** `POST /hook/cmd` with `--inject` (the window's Inject): the body is one or more
   command lines (`join`, `send`, `leave`, `input`, `tap`, bus-hook.md),
   forwarded to the DLL as they are and logged (`hook cmd: ...`, one line
   per POST). Only from this computer unless `--lan`; the
@@ -400,11 +406,16 @@ and `--hook` exclude each other. Code: `server/hook-stream.mjs`.
   <module>:<env>`: an instance record; `--switch <s>=<module>:<env>,...`:
   after s seconds the instances are destroyed and these announced, another
   train loaded, empty = no cab). Checked
-  (2026-12-15, headless Edge): the DMI and `36wed:main` render live and
-  after a late join from
+  (2026-12-15 with the Node relay, headless Edge): the DMI and `36wed:main` render live and
+  after a late join from the runs below; rerun with the Rust relay
+  (2026-12-16, `fake_hook` as below with `--silent pyscreen --silent
+  pyscreen --instance 36wed:1 --instance dmi:2`): `/?layout=grid` shows both live, the picker lists
+  36wed and dmi, and a DMI tap reached the fake hook as `tap dmi 0.4987
+  0.5000`. `cargo test` covers the same contract against a fake hook
+  (`server_tests.rs`).
 
   ```powershell
-  node server/main.mjs --hook 127.0.0.1:8777 --inject --port 8091
+  cd native/cabview-app; cargo run -- serve --hook 127.0.0.1:8777 --no-attach --inject --port 8091 | Out-Host
   node tools/fake_hook.mjs C:\Users\nitro\Repositories\simrail-cabview\captures\20261203-150934 --block 1ded8aaa270@490000 --block 1dc7d8190d0-2@5100000 --port 8777
   # like the first live run: two silent pyscreens opened last, evc_dmi unnamed (picks 0,1 and 4, both render)
   node tools/fake_hook.mjs ...same... --silent pyscreen --silent pyscreen --unnamed evc_dmi --port 8777
@@ -421,8 +432,12 @@ and `--hook` exclude each other. Code: `server/hook-stream.mjs`.
   and the relay against the real DLL in the offline harness (bus-hook.md).
   Port choice (2026-12-15, harness, proxy and injected mode): with a silent
   listener on the preferred port 18765 the DLL took 18766 and published
-  it; `--hook` rejected 18765 ("no records"), found 18766, followed the
-  second harness run (new pid) and deleted the dead one's file.
+  it; the Node relay rejected 18765 ("no records"), found 18766, followed the
+  second harness run (new pid) and deleted the dead one's file. The Rust
+  relay (2026-12-16) found the harness's published port and followed it to
+  the end of the run; the silent-listener case is covered by `cargo test`
+  (a rejection per address, a new lookup per attempt), not rerun with the
+  harness.
 - **Not solved:** instances in different environments are told apart by
   their environment, but several instances on one channel (two DMIs on
   `evc_dmi`) only by index (`block`); two pyscreen screens on one
@@ -432,21 +447,24 @@ and `--hook` exclude each other. Code: `server/hook-stream.mjs`.
 ## Network and safety
 
 `--port` (8080) is a preference: if it is taken the server tries the next 9,
-then any free port, and prints the URL it got (`listening`, exported by
-`server/main.mjs`, resolves to that port; release/cli.mjs prints and opens
-it). The server binds to **127.0.0.1**. `--lan` binds to all interfaces so a
+then any free port, and prints the URL it got (the Node server: `listening`,
+exported by `server/main.mjs`, resolves to that port; the app: the `On this
+PC:` log line and the window). Both bind to **127.0.0.1**. `--lan` (the
+window's LAN) binds to all interfaces so a
 tablet on the same network can open `http://<pc-ip>:<port>/`; there is no
 authentication, so use it only on a trusted network. Windows Firewall allow
-rules are per node.exe path; if the tablet can't connect, allow the port on the
+rules are per program path (`simrail-cabview.exe`, or `node.exe`); if the tablet can't connect, allow the port on the
 private profile (admin PowerShell):
 
 ```powershell
 New-NetFirewallRule -DisplayName "simrail-cabview 8080" -Direction Inbound -Protocol TCP -LocalPort 8080 -Action Allow -Profile Private
 ```
 
-The server only serves `web/` and `src/` from the repo, and the game's modules
-and files read-only. Every file route resolves paths with `inside()` and
-refuses anything outside its root; module names must match `[a-z0-9_]+`.
+The servers only serve `web/` and `src/` (from the repo; the app embeds
+them), and the game's modules and files read-only. Every file route
+resolves paths with `inside()` and refuses anything outside its root (the
+app: any `..`, drive or root component); module names must match
+`[a-z0-9_]+`.
 
 ## How it fits together
 
@@ -455,11 +473,11 @@ refuses anything outside its root; module names must match `[a-z0-9_]+`.
 | `/game/module/<name>.wasm` | the module from `screens/` |
 | `/game/file/<name>/<path>` | a module file from its roots (`res/`, or `etcs/` first for dmi/evc) |
 | `/feed/capture?block&from&to&speed&loop` | one capture block's received records as a paced tap-record stream (`server/capture-stream.mjs`) |
-| `/feed/live?block&module` | the live block's history, then its new records as memtap writes them (`server/live-stream.mjs`); with `--hook`, the module's channels from the DLL (`server/hook-stream.mjs`) |
-| `/feed/live/blocks?block&module` | JSON: the followed session, its blocks (`tags` from open records, size, mtime) and the block `/feed/live` would pick; with `--hook`: connection, channels and the pick |
-| `/feed/live/loaded` | JSON: the modules the game loaded (with `--hook`), each with its channels and `active`, active first |
-| `POST /hook/cmd` | with `--hook --inject`: command lines for the DLL |
-| `/feed/default` | JSON `{ feed, live, capture }`: the feed of pages without `feed` (`live` unless only `--capture`), and which feeds the server has |
+| `/feed/live?block&module` | Node `--live`: the live block's history, then its new records as memtap writes them (`server/live-stream.mjs`); the app: the module's channels from the DLL (the hook relay above) |
+| `/feed/live/blocks?block&module` | JSON: Node: the followed session, its blocks (`tags` from open records, size, mtime) and the block `/feed/live` would pick; the app: connection, channels and the pick |
+| `/feed/live/loaded` | JSON: the modules the game loaded (the app), each with its channels and `active`, active first |
+| `POST /hook/cmd` | the app with `--inject`: command lines for the DLL |
+| `/feed/default` | JSON `{ feed, live, capture }` (the app adds `inject`): the feed of pages without `feed` (`live` unless only `--capture`), and which feeds the server has |
 | `/web/...`, `/src/...` | the pages and the shared host code |
 | `/` | redirect to `/web/view.html` (query kept): the current train, else the picker |
 
