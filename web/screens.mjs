@@ -81,11 +81,22 @@ const NO_DISPLAY = new Set(['evc']);
 //   for `settle` ms (one cab load, one change);
 // - sticky: a shown module stays while any instance of it lives, idle or not;
 // - activity adds: a module with an active instance is added (none shown
-//   and none active: all loaded ones, a cab standing still);
+//   and none active: all loaded ones, a cab standing still); a radio also
+//   counts as active if it was made in the train being driven (radioActive);
 // - newest wins: an added module whose instances are all newer than all of
 //   an idle shown module's drops that one (the train left behind). Not per
 //   instance: a cab-end activation makes a newer 36wed beside the old one.
 export const SETTLE_MS = 5000;
+
+// The radio's pyscreen talks only when its instance is made (it seems when the
+// radio is first drawn) and on a change, so it is idle for minutes.
+// It counts as active if an instance of it is newer than the oldest active
+// instance: made in the train being driven, not in one left behind.
+const RADIOS = new Set(['koliber']);
+const instanceIds = list => list.map(m => m.instance);
+const radioActive = (live, n) => RADIOS.has(n) &&
+  Math.max(...instanceIds(live.filter(m => m.module === n))) > Math.min(...instanceIds(live.filter(m => m.active)));
+
 export function followTrain(prev, loaded, now, settle = SETTLE_MS) {
   const live = loaded?.known ? loaded.modules.filter(m => !NO_DISPLAY.has(m.module)) : [];
   const ids = live.map(m => m.instance).sort((a, b) => a - b).join();
@@ -94,7 +105,7 @@ export function followTrain(prev, loaded, now, settle = SETTLE_MS) {
   if (now - since >= settle) {
     const of = n => live.filter(m => m.module === n);
     const idOf = (n, f) => f(...of(n).map(m => m.instance));
-    const isActive = n => of(n).some(m => m.active);
+    const isActive = n => of(n).some(m => m.active) || radioActive(live, n);
     const mods = [...new Set(live.map(m => m.module))];
     const kept = shown.filter(n => mods.includes(n));
     const added = mods.filter(n => isActive(n) && !kept.includes(n));

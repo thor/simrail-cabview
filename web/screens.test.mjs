@@ -79,7 +79,7 @@ const run = polls => {
   return shown;
 };
 
-test('followTrain: one cab load, one change; an idle radio stays; the old train\'s overlap is not shown (hook log, Impuls reload)', () => {
+test('followTrain: one cab load, one change; an idle radio shows and stays; the old train\'s overlap is not shown (hook log, Impuls reload)', () => {
   // Instance ids and times as in the game's hook log: evc is `?` there (not listed), and evc draws nothing anyway.
   const first = [[2, '36wed', true], [3, 'dmi', true], [4, 'dmi', false], [99, 'evc', true]];
   const radio = [5, 'koliber', false];
@@ -89,12 +89,28 @@ test('followTrain: one cab load, one change; an idle radio stays; the old train\
   assert.deepEqual(run([
     [200, []],                                  // page open before a cab
     [231, first], [233, first], [235, first], [237, first],
-    [325, [...first, radio]], [327, [...first, radio]], [331, [...first, radio]], // the radio made, idle
+    [325, [...first, radio]], [327, [...first, radio]], [331, [...first, radio]], // the radio made, idle: shown once settled
     [376, [...first, radio, ...reload]], [378, [...first, radio, ...reload]],     // reload: new instances first
     [394, [...first, radio, ...reload, radio2]], [396, [...first, radio, ...reload, radio2]], [400, [...first, radio, ...reload, radio2]],
     [402, [...first, radio, ...reload, [10, 'koliber', false]]],                 // the radio's burst is over
     [407, settledNew], [409, settledNew], [413, settledNew], [431, settledNew],  // old ones destroyed
-  ]), [[200, ''], [237, '36wed:main,dmi:dmi'], [400, '36wed:main,dmi:dmi,koliber:radio']]);
+  ]), [[200, ''], [237, '36wed:main,dmi:dmi'], [331, '36wed:main,dmi:dmi,koliber:radio']]);
+});
+
+test('followTrain: the radio shows without traffic, with the train it was made in (hook log, Impuls second run)', () => {
+  // The radio's pyscreen talks only when its instance is made (start-up) and on a change: idle at every poll here.
+  const cab = [[0, '36wed', true], [1, 'dmi', true], [2, 'dmi', false], [3, 'evc', true]];
+  const radioA = [4, 'koliber', false], radioB = [5, 'koliber', false];
+  const switched = [[0, '36wed', false], [1, 'dmi', true], [2, 'dmi', false], [3, 'evc', true], radioA, radioB, [6, '36wed', true]];
+  assert.deepEqual(run([
+    [60, []],
+    [80, cab], [82, cab], [86, cab],
+    [518, [...cab, radioA]], [520, [...cab, radioA]], [524, [...cab, radioA]], // the radio first seen
+    [670, [...cab, radioA, radioB]], [675, switched], [681, switched],         // the other cab end
+  ]), [[60, ''], [86, '36wed:main,dmi:dmi'], [524, '36wed:main,dmi:dmi,koliber:radio']]);
+  // A radio left behind in another train (older than all active instances) is not added.
+  const e186 = [[2, '36wed', false], [5, 'koliber', false], [10, 'traxx_renderer', true]];
+  assert.deepEqual(followTrain(null, loaded(e186), 0).shown, ['traxx_renderer']);
 });
 
 test('followTrain: another train replaces an idle one before the game destroys it; nothing at all after the cab', () => {
