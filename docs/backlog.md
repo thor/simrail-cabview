@@ -17,26 +17,21 @@ A. **Hook in the game: what is still open** after the runs of 2026-12-15/16
    switch, a late page, taps and a long press, a tablet over LAN, and the
    window's Stop/Start and settings changes while SimRail runs.
 B. **Doc findability** (from a review of what agents had to search for):
-   1. capture.md "Existing captures": one row per block (session, block,
-      module/tag, channels, span, where analysed, `check_capture.mjs`
-      verdict), including the empty `20261203-135250`; "a folder not listed
-      here isn't reviewed".
-   2. A glossary (`docs/glossary.md`): train ↔ serie ↔ modules ↔ channels ↔
+   1. A glossary (`docs/glossary.md`): train ↔ serie ↔ modules ↔ channels ↔
       tags (`DIS_`, `PNL_`, `DMI_`, `EVC_`, `SRV_`, `SIM_`, `SRC_`, `RBC_`) ↔
       `web/screens.mjs`; block, prologue, ring, session, record kinds, peer.
-   3. "Facts at a glance" atop protocol-etcs.md (units, `T_TRAIN`, L_MESSAGE
+   2. "Facts at a glance" atop protocol-etcs.md (units, `T_TRAIN`, L_MESSAGE
       bytes vs L_PACKET bits, packet numbering per direction, message 33
       `Q_SCALE`, `Q_LINK=1`, SR hold, minimum sim input, compare outcomes),
       and split it into wire format vs sessions and recipes.
-   4. tools.md by task: a "which tool for what" table first, recipes for
+   3. tools.md by task: a "which tool for what" table first, recipes for
       "identify a session's blocks" and "check a block", the env tables as
       reference below.
-   5. One gotchas page linking each pitfall to its source (sparse prologue,
+   4. One gotchas page linking each pitfall to its source (sparse prologue,
       fixed, see [worklog.md](worklog.md); fast rings before the fix, tag
       endianness, PowerShell env vars and `Select-Object -First`, `captures\`
       from worktrees, `EVC_` tag check, Q_LINK).
-   6. AGENTS.md docs index: the glossary, the captures index (the README only
-      links `docs/`).
+   5. AGENTS.md docs index: the glossary.
    AGENTS.md's Captures and Names sections can then shrink to pointers.
 C. **Every train's screens: the ones not yet seen live.** The automatic view
    (one reload per cab load, follows train changes) and the regions of the
@@ -151,11 +146,17 @@ the memtap relay (`mise run live`, `--live`).
 15. **36wed ring silences in memtap captures**: the 36wed block stops
     growing for minutes while the evc and dmi rings keep growing
     (`163055`'s `ring_1f39a3ea270.bin` 17:30:03 to ~17:32:20; `150934`'s
-    `1dee4afa270`: 11 gaps > 1 s, largest 229 s, memtap 10,756 B lost; the
-    dmi `-2` blocks: 3 shared gaps, largest 91 s). Unknown whether the game
+    `1dee4afa270`: 11 gaps > 1 s, largest 229 s, memtap 10,756 B lost;
+    `161111` 9 gaps, largest 86 s; `161858` 19). Unknown whether the game
     stopped sending, the module stopped running, or memtap stopped draining
-    that block. Nothing like it seen through the hook since 0.2.0 (the
-    page-side `io` fix, worklog), so only for memtap use.
+    that block. (The dmi `-2` gaps of `150934` are a quiet bus: each ends
+    when the evc reopens `evc_dmi`, [capture.md](capture.md).) Nothing like
+    it seen through the hook since 0.2.0 (the page-side `io` fix, worklog),
+    so only for memtap use.
+16. **`check_capture.mjs` on big rings**: it runs out of memory on
+    `163055`'s 1.9 GB 36wed ring (unchecked; over an hour at ~6.3 GB with a
+    28 GB heap), and it flags a dmi block's quiet start (one gap that ends
+    when the evc opens `evc_dmi`, nothing sent yet) as not clean.
 
 ## Known issues
 

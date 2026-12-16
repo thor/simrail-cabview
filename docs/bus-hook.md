@@ -465,7 +465,8 @@ SimRail; driving, cab end switched, cab deactivated and reactivated:
 - The active cab's `pyscreen` and `io` carry about 100 messages/s each,
   steadily for minutes (a 4-minute recording, no gaps). A stale status page
   seen in the first cab (power wrong for minutes) is therefore not the game
-  going quiet; cause open (backlog D).
+  going quiet; a page-side `io` loss was fixed, and it hasn't been seen
+  since 0.2.0 ([worklog.md](worklog.md)).
 - A server started after the cab gets no status screen (the `pyscreen`
   schema was sent once, at cab load, and not again on reactivation) and no
   DMI until the next cab activation. The DLL's history was per channel (the

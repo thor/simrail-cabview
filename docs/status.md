@@ -70,7 +70,7 @@ in [backlog.md](backlog.md).
 
 | Train | Module | Screens | Recorded in game | Renders | Live in game |
 |---|---|---|---|---|---|
-| Impuls 2 (36WEd) | `36wed` | `main` (1024x768; menu pages take the same place) | `135454` (ring lost ~36 %), `150934` (clean) | main page, from `150934`; menu pages follow browser taps | yes (hook; taps into the game); a stale reading to recheck (backlog D) |
+| Impuls 2 (36WEd) | `36wed` | `main` (1024x768; menu pages take the same place) | `135454` (ring lost ~36 %), `150934` (clean) | main page, from `150934`; menu pages follow browser taps | yes (hook; taps into the game) |
 | Impuls 2 (36WEd) | `dmi` | `dmi` (640x480; two instances, `dmi.block`) | `043012`, `135454`, `150934` | mirrored up to Level 2 / FS | yes |
 | Impuls 2 (36WEd) | `evc` | none (ETCS logic) | `135454`, `150934` | `evc_replay` to Level 2 / FS at 801909; cohost offline | yes (feeds the dmi) |
 | E186 (Traxx) | `traxx_renderer` | `main`, `speedo`, `radio` on one 2048x2048 sheet | `033154` (reference) | yes, Node PNG = browser (rendering fix 2026-12-16) | yes (hook, 2026-12-16) |
