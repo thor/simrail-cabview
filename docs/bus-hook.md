@@ -5,7 +5,7 @@ inject our own messages, and let a user pick any display. Research
 (2026-12-15), then built as `native/runtime-proxy` (see "The proxy DLL"
 below), which also runs injected by `simrail-hook.exe` with no game file
 touched (see "Injected mode", the recommended route); not yet run in the
-game, see [backlog.md](backlog.md) item E.
+game, see [backlog.md](backlog.md) item D.
 Status of each claim: **verified** = rerun by us (offline harness against the
 real runtime); **RE** = read from the disassembly (capstone), not yet tried in
 the game.

@@ -15,7 +15,7 @@ backlog.
   unoverwritten records; `tools/memtap_selftest.ps1` checks it offline
   ([capture.md](capture.md#memtap-on-fast-rings-fixed)). In the game
   (`20261203-150934`): no torn or reordered records (the 36wed block's
-  silences and 10,756 B lost are [backlog.md](backlog.md) item D). `blockRecords()` and the
+  silences and 10,756 B lost are [backlog.md](backlog.md) item 15). `blockRecords()` and the
   live relay sort the reordered records of old captures by timer; they still
   deliver memtap's ring duplicates (13 in the 36wed ring of `135454`).
 - **Sparse prologue tail fixed**: a nearly full prologue keeps taking small
@@ -362,6 +362,11 @@ backlog.
   tools/dmi_mirror_tap.mjs`: both DMIs end with the same picture. Verified
   in the game by the user (2026-12-16): long presses from the browser act
   in the game.
+- **Backlog triage (2026-12-16)**: testers report iPads over Wi-Fi with
+  latency close to undetectable (backlog A). The stale 36wed display (old
+  backlog D) hasn't come up since 0.2.0; its memtap-era ring silences stay
+  open as backlog item 15. The Rust port of the release server will be a
+  full relay (backlog 11.2, sized from the captures' ring rates).
 
 ## Tooling
 

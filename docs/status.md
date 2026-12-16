@@ -35,7 +35,8 @@ in [backlog.md](backlog.md).
 - **36wed cab screens render** in the browser view (`36wed:main`) from the
   first capture with the fixed memtap (`20261203-150934`): no torn or
   reordered records. Open: the menu pages aren't followed, and the display's
-  feed pauses for minutes while driving (backlog item D).
+  feed pauses for minutes in memtap captures (backlog item 15; not seen
+  through the hook since 0.2.0).
 - **Hook DLL runs in the game (injected)**: `native/runtime-proxy` taps every
   bus message; `simrail-hook.exe` injects it into the running SimRail (no
   game file replaced). First working in-game run 2026-12-15 (Impuls 2, release

@@ -10,10 +10,9 @@ items move to [worklog.md](worklog.md). Background:
 A. **Hook in the game: what is still open** after the runs of 2026-12-15/16
    ([bus-hook.md](bus-hook.md#in-the-game); cab-end switches, cab reloads,
    a late attach with the reload notice, a game restart with the app
-   running, and the E186, Dragon2, EN76 and Pendolino live are done,
-   [worklog.md](worklog.md)): latency on a real tablet over Wi-Fi; Windows
-   Defender's view of the unsigned injector on a clean machine; a long drive
-   for item D.
+   running, the E186, Dragon2, EN76 and Pendolino live, and iPad latency
+   over Wi-Fi are done, [worklog.md](worklog.md)): Windows Defender's view
+   of the unsigned injector on a clean machine.
 B. **Doc findability** (from a review of what agents had to search for):
    1. capture.md "Existing captures": one row per block (session, block,
       module/tag, channels, span, where analysed, `check_capture.mjs`
@@ -44,35 +43,7 @@ C. **Every train's screens: the ones not yet seen live.** The automatic view
    Koliber radio's region (`estimate: true` in `web/screens.mjs`; the view
    marks them and its warning button switches to the whole display), and
    each one's sockets (`MODULE_SOCKETS`: pyscreen with or without io).
-D. **Find why the 36wed (Impuls 2) display stops getting records for minutes
-   while driving.** Hook run 2026-12-15: the status page in the browser
-   showed stale values for minutes (power while lowering the pantograph)
-   although the hook recorded `pyscreen` steadily at ~100 messages/s in the
-   active cab; so look at the relay and page side first (snapshot handling,
-   `isPyscreenSnapshot`, which channel was served). Found and fixed on the
-   page side: the module reads `io` once per frame and the page delivered
-   all queued `io` messages before one frame, so short `io` events (the
-   message list's `error_code` handshake) were lost below ~60 fps
-   ([protocol-pyscreen.md](protocol-pyscreen.md#io-36wed), worklog). Still
-   open, to check when it comes up: whether a stale power reading has
-   another cause (not seen again since the fix, not looked for either), and
-   the memtap-era silences below. Seen live in `20261203-163055` (user driving, `mise run
-   live:lan`): `ring_1f39a3ea270.bin` (36wed) did not grow from 17:30:03 to
-   ~17:32:20 while the dmi rings (+94 KB/10 s) and the evc ring (+171 KB/10 s)
-   kept growing; then it resumed. Matches `150934`'s 36wed block `1dee4afa270`:
-   11 gaps > 1 s (largest 229 s), 2 ring duplicates, memtap 10,756 B lost.
-   Not yet known whether the module receives nothing (the game stops sending
-   `pyscreen` / `io`: screen off, menu page, cab state, distance-based
-   updates?), stops running (not ticked), or memtap stops draining that one
-   block (ring header unreadable, "went away"/rescan, file not flushed). Look
-   at: memtap's console during a silence, the ring header's write position
-   over time (read-only), the last records before and first after each gap
-   (`tools/read_tap.mjs --block`, `decode_pyscreen.mjs --block` for which
-   fields changed), and what the cab was doing then. The live view freezes
-   during these gaps. The hook now tells the two apart: if `pyscreen` on the
-   hook stream goes quiet as well, the game stops sending. The memtap-era
-   dmi gaps (3 shared, largest 91 s, `150934`) belong here too.
-E. **Taps into the game: leftovers.** Taps and long presses work in the
+D. **Taps into the game: leftovers.** Taps and long presses work in the
    game (DMI, Train data entry, the Impuls 2 cab screen's menu pages; both
    screens stay in step, [worklog.md](worklog.md),
    [input.md](input.md#into-the-game)); no screen needs drags. Open: bus
@@ -92,7 +63,7 @@ E. **Taps into the game: leftovers.** Taps and long presses work in the
    setting `menuposition` / `menuposition1` in replayed snapshots didn't change
    the page, so the mirrored view may stay on the main page while the cab
    shows another (needs a session where the driver changes pages: does it
-   show in `pyscreen`, `io`, or nowhere?). Since the 36wed taps (item E) the
+   show in `pyscreen`, `io`, or nowhere?). Since the 36wed taps (item D) the
    browser's page follows when the pages are tapped in the browser; touches
    in the game still don't reach it. The radio (`koliber`, one per cab end)
    now shows in the automatic view once the game made it (worklog). Open:
@@ -108,7 +79,7 @@ E. **Taps into the game: leftovers.** Taps and long presses work in the
    many there really are.
 5. **Multi-screen view follow-ups**: route taps from
    `cabview.onTap(x, y, screen)` to the page's own module without `--inject`
-   (with it, DMI taps go to both, item E); merge `web/main.mjs` into the view (start-up is duplicated in
+   (with it, DMI taps go to both, item D); merge `web/main.mjs` into the view (start-up is duplicated in
    `web/guest.mjs`), and test on Safari. Grid layout follow-ups (the grid
    itself is done, worklog): test on a real tablet; choose the arrangement
    (order, which screen is large) instead of the automatic grid; a numeric
@@ -139,7 +110,7 @@ E. **Taps into the game: leftovers.** Taps and long presses work in the
      raycast: brittle); MQTT for the E186 only. Then a per-train key map
      (hit area → key) in `web/`, sent like `tap` through `/hook/cmd`
      (`--inject` only).
-   - ETCS DMI in the game: taps through the hook's `input`, built (item E).
+   - ETCS DMI in the game: taps through the hook's `input`, built (item D).
 8. **Code signing** (no certificate yet): CA certificate, Azure Artifact
    Signing or SignPath Foundation; see [release.md](release.md#code-signing).
 9. **Start a test session faster** ([game-launch.md](game-launch.md)): the
@@ -171,17 +142,18 @@ E. **Taps into the game: leftovers.** Taps and long presses work in the
     `--hook` from Node when Rust has it, and test the browser contract
     (`/feed/live/loaded`, the stream) end to end. Staged:
     1. Done 2026-12-16: the server no longer runs game wasm; `/game/manifest`
-       is gone ([worklog.md](worklog.md)). Open: measure start-up on a real
-       tablet (only emulated latency so far).
-    2. Measure the whole hook stream's bandwidth in a busy cab (36wed with
-       ETCS, E186) and the history size on connect: it decides between a dumb
-       pipe (Rust forwards the DLL stream, the relay logic runs in the browser
-       in its existing JS; ~300 lines of Rust) and a full Rust relay.
-    3. Port once the relay has gone a few weeks without fixes: the server in
-       `native/cabview-app` with a headless `serve` mode, findGame and the
-       inject loop; status read directly.
-    4. Delete the Node `--hook` relay (if ported), `release/cli.mjs` and the
-       SEA build; Node stays for the developer tools.
+       is gone ([worklog.md](worklog.md)). Testers report iPads over Wi-Fi
+       with latency close to undetectable.
+    2. Decided 2026-12-16: a full Rust relay, not a dumb pipe. From the
+       captures, a busy 36WEd cab alone is ~0.8 MiB/s (`pyscreen` + `io`
+       ~780 KiB/s, evc ~31, dmi ~15-20; [capture.md](capture.md)) and the
+       history on connect is up to 32 MiB; a pipe would send every module's
+       traffic and that history to each tablet.
+    3. Port once the relay has gone a few weeks without fixes: the relay and
+       server in `native/cabview-app` with a headless `serve` mode, findGame
+       and the inject loop; status read directly.
+    4. Delete the Node `--hook` relay, `release/cli.mjs` and the SEA build;
+       Node stays for the developer tools.
     Alternatives looked at: a smaller Node build, bun or deno compile (~40-100
     MB, little gain).
 
@@ -201,6 +173,14 @@ the memtap relay (`mise run live`, `--live`).
     about 160 KB/s, 36wed pyscreen + io ~780 KiB/s); the relay replays at most
     the last 32 MiB plus the prologue to a new client. A rotating or
     size-capped memtap output would bound disk use.
+15. **36wed ring silences in memtap captures**: the 36wed block stops
+    growing for minutes while the evc and dmi rings keep growing
+    (`163055`'s `ring_1f39a3ea270.bin` 17:30:03 to ~17:32:20; `150934`'s
+    `1dee4afa270`: 11 gaps > 1 s, largest 229 s, memtap 10,756 B lost; the
+    dmi `-2` blocks: 3 shared gaps, largest 91 s). Unknown whether the game
+    stopped sending, the module stopped running, or memtap stopped draining
+    that block. Nothing like it seen through the hook since 0.2.0 (the
+    page-side `io` fix, worklog), so only for memtap use.
 
 ## Known issues
 
