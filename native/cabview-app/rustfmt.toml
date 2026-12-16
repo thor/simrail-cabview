@@ -1,0 +1,4 @@
+# The crate's long-line style (rustfmt's default is 100).
+max_width = 160
+use_small_heuristics = "Max"
+newline_style = "Unix"

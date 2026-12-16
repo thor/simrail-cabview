@@ -1,5 +1,5 @@
 // Offline stand-in for the proxy runtime DLL's stream (docs/bus-hook.md) when
-// testing `server/main.mjs --hook`: replays capture blocks as hook records
+// testing the app's relay (`simrail-cabview serve --hook`): replays capture blocks as hook records
 // on 127.0.0.1. Per block, its sends (kinds 5/6/7) are sent by the block's
 // module (own tag from its open record, a made-up index), and what it
 // received (kind 3) is sent by the recorded sender as a broadcast_tid to the
@@ -27,7 +27,7 @@
 // `--late` greets with `hook late` (injected after the cab loaded).
 //
 // usage: node tools/fake_hook.mjs <captures/session> --block <b>[@from] [--block ...] [--silent <name> ...] [--unnamed <name> ...] [--instance <module>:<env> ...] [--switch <s>=<module>:<env>,... ...] [--late] [--port 8765] [--speed 1]
-//   then: node server/main.mjs --hook
+//   then: simrail-cabview serve --hook 127.0.0.1:8765 --no-attach (cargo run -- serve ... in native/cabview-app)
 import { createServer } from 'node:net';
 import { parseArgs } from 'node:util';
 import { encodeRecord, blockRecords, peerParts, peerOf } from '../src/tap.mjs';
