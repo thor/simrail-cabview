@@ -77,7 +77,7 @@ Every train in SimRail that has screen modules, and how far each one works.
 | Impuls 2 (36WEd) | ETCS DMI | ✅ | ✅ up to Level 2 / FS | ✅ |
 | E186 (Traxx); also EU43, likely BR285 | Main, speedometer, radio | ✅ (E186) | ✅ | not yet |
 | E186, BR285 (likely), ED250, Dragon2 | ETCS DMI (same as the Impuls 2) | ❌ | not tested | ❌ |
-| Dragon2 (E6ACTa, ET25) | Main display | ❌ | ⚠️ draws offline with Impuls data, partly | ❌ |
+| Dragon2 (E6ACTa, ET25) | Main display, TDD | ❌ | ⚠️ both draw offline with test data | ❌ |
 | Pendolino ED250 | Main display, radio | ❌ | ⚠️ draws offline with Impuls data | ❌ |
 | EN76 / EN96 (Elf) | Status display, speedometer | ❌ | ⚠️ draws offline with Impuls data | ❌ |
 | ČD 163 | LCD, radio (likely) | ❌ | not tested | ❌ |

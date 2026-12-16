@@ -500,7 +500,7 @@ Regions are estimates from PNGs.
 |---|---|---|---|---|---|
 | `36wed` | Impuls 2 (36WEd) | `pyscreen`, `io` | 1024x768 | main | high |
 | `traxx_renderer` | E186, EU43, likely BR285 (F160) | `pyscreen`, `io` | 2048x2048 | main, speedo, radio | high (E186), medium |
-| `dragon2` | Dragon2 (E6ACTa, E6ACTadb, ET25) | `pyscreen`, `io` | 1024x2304 | ~0,0,1024,768 seen; rest blank with Impuls data | high |
+| `dragon2` | Dragon2 (E6ACTa, E6ACTadb, ET25) | `pyscreen`, `io` | 1024x2304 | main 0,0,1024,768; TDD 0,768,1024,768; 0,1536 never drawn (measured, worklog) | high |
 | `pendolino` | ED250 | `pyscreen` | 2048x2048 | main ~0,0,1024,1570; radio ~1285,15,470,290 | high |
 | `en76_renderer`, `en96_renderer` | Elf EN76 / EN96 | `pyscreen` | 2048x1024 | status ~0,0,640,480; speedo ~664,0,800,600 | high |
 | `cd_163` | ČD 163 | `pyscreen` | 256x256 | one LCD | medium-high |
@@ -517,4 +517,4 @@ Lua name matches. The proxy DLL sees every instance a cab creates, its
 module (from the `createModule` path) and every channel name, so a live
 cab tells which of these modules a train runs (`/feed/live/loaded`).
 `web/screens.mjs` has all screen modules; the regions of all but `36wed`,
-`traxx_renderer` and `dmi` are these estimates (`estimate: true`).
+`traxx_renderer`, `dmi` and `dragon2` are these estimates (`estimate: true`).
