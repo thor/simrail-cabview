@@ -153,6 +153,19 @@ E. **DMI taps into the game: check `tap` in the game.** First runs
      serve the E186 alone: on hold until a second train's keys become
      topics. Touch on the module is no route for `traxx_renderer`,
      `dragon2` or `pendolino` (they ignore it).
+   - **Button presses from areas on the display** (user, 2026-12-16): tap
+     areas drawn on or around a screen in the view (the ED250's F-keys under
+     each display, Dragon2's TDD bar and keypad, the E186's soft keys) that
+     press the game's own hardware button. The keys exist in the game
+     (`Physics_Input_ED250` `display1/2_F*`, Dragon2's page and keypad
+     handling in its cab controller), just not on MQTT. Routes to look into:
+     the hook calling the game's own input path for a key (IL2CPP: find
+     what a cab click on that button writes, e.g. the input enum member or
+     the controller field, and whether it can be set from outside without
+     side effects); synthesizing the click on the 3D cab button (Unity
+     raycast: brittle); MQTT for the E186 only. Then a per-train key map
+     (hit area → key) in `web/`, sent like `tap` through `/hook/cmd`
+     (`--inject` only).
    - ETCS DMI in the game: taps through the hook's `input`, built (item E).
 8. **Code signing** (no certificate yet): CA certificate, Azure Artifact
    Signing or SignPath Foundation; see [release.md](release.md#code-signing).
