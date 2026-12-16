@@ -52,7 +52,7 @@ Per train (display sizes from rendering each module with `src/probe.mjs`):
 | E186 | `traxx_renderer:main`, `:speedo`, `:radio` |
 | Impuls 2 (36WEd) | `36wed:main` (the EMU's own screen, title `EZT: Ekran główny`; its menu pages, speedometer included, take the same place), `dmi:dmi` (ETCS; the train has two DMI instances, pick one with `dmi.block`) |
 | Dragon2 (E6ACTa, ET25) | `dragon2:main` (`0,0,1024,768`: speed, traction force, tempomat, CA/SHP), `dragon2:tdd` (`0,768,1024,768`: the TDD with its TDD 1 / TDD 2 / NAPĘD ... bar). Its sheet is 1024x2304: the third slot (`0,1536`) is never drawn (the cab's unused screen). Measured with a synthetic pyscreen feed of the module's own field names (worklog); no Dragon2 capture yet |
-| EN76 / EN96 (Elf), not in the table | `en76_renderer` / `en96_renderer` draw a 2048x1024 sheet with two screens side by side: a status display at about `0,0,640,480` and the speedometer at `664,0,800,600` (rendered with the Impuls's pyscreen data, as there is no Elf capture yet) |
+| EN76 / EN96 (Elf) | `en76_renderer` / `en96_renderer` draw a 2048x1024 sheet with two screens side by side: a status display at `0,0,640,480` and the speedometer at `664,0,800,600`; confirmed live for the EN76 (2026-12-16), the EN96 still marked estimated |
 
 The pyscreen data doesn't say which train it is (the E186 and the 36WEd
 schemas both have 173 bool, 51 int, 142 double and 3 string fields), so the
