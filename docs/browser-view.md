@@ -131,12 +131,14 @@ Parameters: `modules=a,b` (overrides the list), `preview=0` (no guests),
 `selected=module:id,...`; everything else (feed parameters below, `scale`,
 `status`) is used for the previews' feeds and passed on to the view.
 
-**Multi-screen view** (`web/view.html`): shows one selected screen at a time.
+**Multi-screen view** (`web/view.html`): shows one selected screen at a time,
+or all of them at once (grid layout).
 
 | Parameter | Meaning |
 |---|---|
 | `screens` | `module:id,...`; an id may also be `full` or `x;y;w;h`; with `module` instead, `<module>:<region>`; with neither, the current train (above) or the picker |
 | `at` | index of the screen shown (kept in the URL) |
+| `layout` | `grid`: every screen at once; `one`: a screen at a time. Without it, this device's last choice (`localStorage` `cabview.layout`), else `one` |
 | `feed`, `block`, `from`, `to`, `speed`, `loop` | as below, for every module; `<module>.<param>` overrides one module's (e.g. `dmi.block=1ac`) |
 | `scale`, `maxtex`, `status=0` | as below; `status=0` hides all controls |
 
@@ -150,6 +152,23 @@ too. A press that moves less than 12 px is a tap and goes to
 the default records it in `cabview.taps`), which is the place to route tablet
 input to `ui.input` later. A vertical swipe only brings back the controls;
 short drags do nothing.
+
+**Grid layout**: the layout button in the top bar (two screens above one;
+shown with two or more screens) switches between one at a time and all at
+once, without a reload, and keeps the choice on the device (and in the URL
+when it has `layout`). `web/layout.mjs` picks the column count in which the
+screens (their regions' mean aspect, 4:3 for whole displays) show largest:
+two side by side on a landscape window and stacked on a portrait one, three
+as two plus one below on 16:9; a short last row is centred, cells 4 px
+apart. Each cell is a 2D canvas: its screen is drawn fitted into the
+module's (hidden) WebGL canvas and copied in, so several screens of one
+module (the E186's sheet) share its context and textures. The grid has no
+swipe or arrow-key navigation; a tap goes to the screen under it (`tapCell()`
+on the cells' letterboxed pictures; `cabview.onTap` and, with `--inject`, the
+game as above) and makes it the current screen (title, warning button). The
+pill and notice show the best state of the screens (as the picker); a
+numeric `scale` is ignored in the grid. In the current-train mode the cells
+follow the train (the page reloads with its screens).
 
 ### UI
 
@@ -183,6 +202,7 @@ Shared pieces: `web/ui.css` (dark theme, 48 px touch targets, state colours),
 node server/main.mjs --capture captures\20261203-033154
 # http://127.0.0.1:8080/web/picker.html?from=40000
 # http://127.0.0.1:8080/web/view.html?from=40000&screens=traxx_renderer:main,traxx_renderer:speedo,traxx_renderer:radio
+# all three at once: the same with &layout=grid
 node server/main.mjs --capture captures\20261203-043012
 # http://127.0.0.1:8080/web/picker.html?modules=dmi&block=1ac&from=6470000
 node server/main.mjs --capture captures\20261203-150934

@@ -10,6 +10,10 @@
   #stage { position: fixed; inset: 0; }
   #stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: none; }
   #stage canvas.on { display: block; }
+  /* Grid layout: a cell canvas per screen, placed by web/view.mjs. */
+  #stage canvas.cell { inset: auto; }
+  body.grid #stage canvas.cell { display: block; }
+  body.grid .hint { display: none; }
   #stage.snap canvas { transition: transform 0.15s ease-out; }
   @media (prefers-reduced-motion: reduce) { #stage.snap canvas { transition: none; } }
   /* Page dots and the swipe hints show with the controls, and briefly
@@ -40,6 +44,7 @@
     <a id="back" class="btn icon-only chrome-ui" href="picker.html" aria-label="Screens" title="Screens"><span data-icon="grid"></span></a>
     <span id="title" class="title"></span>
     <button id="estimate" class="btn icon-only chrome-ui" hidden><span data-icon="alert"></span></button>
+    <button id="layout" class="btn icon-only chrome-ui" hidden><span data-icon="tiles"></span></button>
     <span class="spacer"></span>
     <span id="conn" class="pill"><i class="dot"></i><span class="text">Starting</span></span>
     <button id="wake" class="btn icon-only chrome-ui" aria-label="Keep screen on"></button>

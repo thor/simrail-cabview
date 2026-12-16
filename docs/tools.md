@@ -138,7 +138,8 @@ PNGs at chosen recorded times.
   `<out dir>` from a capture block in real time (records before `--from` at once).
 - `node tools/screenshot.mjs <url> <out.png> [--wait 8000] [--size 1024x1024] [--dpr 1] [--browser <msedge.exe>] [--gl swiftshader] [--port 9333]`:
   headless Edge screenshot over DevTools after a real-time wait; prints the
-  page's console, title, status line and WebGL renderer, then kills the Edge
+  page's console, title, status line, the view's recorded taps
+  (`cabview.taps`) and WebGL renderer, then kills the Edge
   process tree and deletes its temporary profile. `--touch "ms:x:y[:hold[:x2:y2]];..."`
   sends DevTools touch events (CSS pixels, ms after navigation; held 100 ms or
   `hold`, dragged to `x2, y2`), `--shots ms,ms` writes `<out>-<ms>.png` at
